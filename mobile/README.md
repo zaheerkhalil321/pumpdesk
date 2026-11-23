@@ -20,13 +20,12 @@ Scan the QR code with Expo Go.
 
 ## Data
 
-`EXPO_PUBLIC_API_MODE=mock` (default) uses on-phone demo data. `supabase` uses the real backend.
+The app always uses the real backend (Supabase). There is no on-phone demo data.
 
 ### Run against local Supabase
 
 1. In the web repo (branch `feature/operator-backend`): `supabase start`, then `supabase status` for the API URL and anon key.
 2. Copy `.env.example` to `.env.local` and set:
-   - `EXPO_PUBLIC_API_MODE=supabase`
    - `EXPO_PUBLIC_SUPABASE_URL=http://<this computer's Wi-Fi IP>:54321` (`ipconfig getifaddr en0`; not 127.0.0.1, the phone could not reach it)
    - `EXPO_PUBLIC_SUPABASE_ANON_KEY=<anon key>`
 3. `npx expo start --clear` (env values are read at start), phone on the same Wi-Fi, scan the QR code.

@@ -18,9 +18,16 @@ export default function ReadyScreen() {
   const { operator } = useAuth();
   const [showHelpSheet, setShowHelpSheet] = useState(false);
 
-  const firstName = operator?.firstName || 'Rob';
-  const companyName = operator?.company?.name || 'Midcoast Concrete Pumping';
-  const town = operator?.company?.town || 'Warren, Maine';
+  const firstName = operator?.firstName ?? '';
+  const companyName = operator?.company?.name ?? '';
+  const town = operator?.company?.town ?? '';
+  // "Midcoast Concrete Pumping" -> "MC"
+  const companyInitials = companyName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => word.charAt(0).toUpperCase())
+    .join('');
 
   const handleContinue = () => {
     router.push('/(auth)/location');
@@ -34,7 +41,7 @@ export default function ReadyScreen() {
 
           <View style={styles.titleSection}>
             <AppText variant="display" tone="heading" style={styles.title}>
-              You&apos;re ready, {firstName}
+              You&apos;re ready{firstName ? `, ${firstName}` : ''}
             </AppText>
             <AppText variant="small" tone="muted" style={styles.subtitle}>
               Your jobs and work tickets,{'\n'}all in one place.
@@ -58,7 +65,7 @@ export default function ReadyScreen() {
                 tone="navyForeground"
                 style={styles.initialsText}
               >
-                MC
+                {companyInitials}
               </AppText>
             </View>
 

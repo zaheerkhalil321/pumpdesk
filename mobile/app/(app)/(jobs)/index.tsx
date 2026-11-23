@@ -52,7 +52,7 @@ export default function JobsScreen() {
 
   const acknowledgeMutation = useAcknowledgeJob();
 
-  const firstName = operator?.firstName || 'Rob';
+  const firstName = operator?.firstName ?? '';
   const todayDateString = formatDateInZone(new Date(), DEFAULT_TIMEZONE);
 
   // v2: notification bell is hidden for now
@@ -133,7 +133,7 @@ export default function JobsScreen() {
         <View style={styles.headerSection}>
           <View style={styles.topTitleRow}>
             <AppText style={[styles.title, { color: colors.heading }]}>
-              Hi, {firstName}
+              {firstName ? `Hi, ${firstName}` : 'Hi'}
             </AppText>
             {/* v2: notification bell is hidden for now
             <TouchableOpacity
@@ -211,8 +211,8 @@ export default function JobsScreen() {
         {tabIndex === 1 ? (
           Object.keys(upcomingByDate).length === 0 && !loadingUpcoming ? (
             <EmptyState
-              title="No upcoming jobs yet"
-              subtitle="Dispatch will assign and notify you as new pours are scheduled."
+              title="No more jobs this week"
+              subtitle="Dispatched jobs for the rest of the week show here."
             >
               <ContactDispatchButtons />
             </EmptyState>

@@ -16,7 +16,8 @@ export interface OperatorApi {
   onSignedOut(listener: () => void): () => void;
 
   listToday(): Promise<OperatorJob[]>;
-  listUpcoming(days: number): Promise<OperatorJob[]>;
+  /** Dispatched jobs for the rest of this week (tomorrow through Saturday). */
+  listUpcoming(): Promise<OperatorJob[]>;
   getJob(jobId: string): Promise<OperatorJob>;
   markSeen(jobId: string): Promise<void>;
 
@@ -36,6 +37,4 @@ export interface OperatorApi {
   clockIn(at: string): Promise<ClockEntry>;
   /** Closes the open shift. With none open, returns the latest closed shift, or null. */
   clockOut(at: string): Promise<ClockEntry | null>;
-
-  resetDemoData?(): Promise<void>;
 }

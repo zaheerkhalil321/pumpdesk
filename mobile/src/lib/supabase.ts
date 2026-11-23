@@ -6,7 +6,7 @@ const anonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '';
 
 let client: SupabaseClient | null = null;
 
-/** The one Supabase client. Created on first use so mock mode never needs the env values. */
+/** The one Supabase client, created on first use. */
 export function getSupabase(): SupabaseClient {
   if (!client) {
     if (!url || !anonKey) {

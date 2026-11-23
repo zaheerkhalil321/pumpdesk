@@ -5,15 +5,14 @@ import { Screen, AppText, Button, PhoneField, ContactDispatchSheet } from '@/com
 import { AuthHeader } from '@/components/auth/AuthHeader';
 import { useAuth } from '@/hooks/useAuth';
 import { CountryCode, isValidPhone, toE164 } from '@/lib/phone';
-import { ApiError, isMockMode } from '@/api';
+import { ApiError } from '@/api';
 
 export default function SignInScreen() {
   const router = useRouter();
   const { sendCode } = useAuth();
 
   const [country, setCountry] = useState<CountryCode>('US');
-  // Demo data: the seed operator's number is filled in. Real backend: start empty.
-  const [phone, setPhone] = useState(isMockMode ? '(207) 555-0168' : '');
+  const [phone, setPhone] = useState('');
   const [error, setError] = useState<string | undefined>();
   const [loading, setLoading] = useState(false);
   const [showHelpSheet, setShowHelpSheet] = useState(false);

@@ -1,7 +1,7 @@
 import { SupabaseClient } from '@supabase/supabase-js';
 import { getSupabase } from '@/lib/supabase';
 import { OperatorApi } from './operator-api';
-import { todayWindow, upcomingWindow } from './day-window';
+import { restOfWeekWindow, todayWindow } from './day-window';
 import { mapSupabaseError } from './supabase-errors';
 import {
   mapClockEntries,
@@ -38,7 +38,7 @@ function blobToDataUrl(blob: Blob): Promise<string> {
 }
 
 export class SupabaseApi implements OperatorApi {
-  // The client is created on first use so mock mode never needs the env values.
+  // The client is created on first use (tests pass their own factory).
   constructor(private readonly clientFactory: () => SupabaseClient = getSupabase) {}
 
   private get db(): SupabaseClient {
@@ -94,8 +94,9 @@ export class SupabaseApi implements OperatorApi {
     return mapJobs(await this.rpc('operator_jobs', { p_from: w.from, p_to: w.to }));
   }
 
-  async listUpcoming(days: number): Promise<OperatorJob[]> {
-    const w = upcomingWindow(days);
+  async listUpcoming(): Promise<OperatorJob[]> {
+    const w = restOfWeekWindow();
+    if (w.from >= w.to) return []; // Saturday: nothing left this week
     return mapJobs(await this.rpc('operator_jobs', { p_from: w.from, p_to: w.to }));
   }
 

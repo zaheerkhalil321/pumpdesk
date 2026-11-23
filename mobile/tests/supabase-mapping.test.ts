@@ -9,7 +9,7 @@ import {
   pngDataUrlToBytes,
   ticketToPayload,
 } from '@/api/supabase-mapping';
-import { todayWindow, upcomingWindow } from '@/api/day-window';
+import { isInWindow, restOfWeekWindow, todayWindow } from '@/api/day-window';
 
 const rawJob = {
   id: 'job-1',
@@ -141,10 +141,32 @@ describe('day windows (America/New_York)', () => {
     expect(w).toEqual({ from: '2026-07-01T04:00:00.000Z', to: '2026-07-02T04:00:00.000Z' });
   });
 
-  it('upcoming runs from tomorrow through N days ahead', () => {
-    const w = upcomingWindow(14, new Date('2026-11-19T17:08:00.000Z'));
-    expect(w.from).toBe('2026-11-20T05:00:00.000Z');
-    expect(w.to).toBe('2026-12-04T05:00:00.000Z');
+  it('upcoming runs from tomorrow to the end of Saturday', () => {
+    // Thursday Nov 19 -> Friday 20 and Saturday 21
+    const w = restOfWeekWindow(new Date('2026-11-19T17:08:00.000Z'));
+    expect(w).toEqual({ from: '2026-11-20T05:00:00.000Z', to: '2026-11-22T05:00:00.000Z' });
+  });
+
+  it('on Sunday, upcoming is Monday through Saturday', () => {
+    const w = restOfWeekWindow(new Date('2026-11-22T15:00:00.000Z'));
+    expect(w).toEqual({ from: '2026-11-23T05:00:00.000Z', to: '2026-11-29T05:00:00.000Z' });
+  });
+
+  it('on Saturday, nothing is left this week', () => {
+    const w = restOfWeekWindow(new Date('2026-11-21T15:00:00.000Z'));
+    expect(w.from >= w.to).toBe(true);
+  });
+
+  it('uses the zone day: Saturday night in Maine is already Sunday in UTC', () => {
+    // 03:00 UTC Sunday Nov 22 = 10 PM Saturday in Maine
+    const w = restOfWeekWindow(new Date('2026-11-22T03:00:00.000Z'));
+    expect(w.from >= w.to).toBe(true);
+  });
+
+  it('isInWindow includes the start and excludes the end', () => {
+    const w = { from: '2026-11-20T05:00:00.000Z', to: '2026-11-22T05:00:00.000Z' };
+    expect(isInWindow('2026-11-20T05:00:00.000Z', w)).toBe(true);
+    expect(isInWindow('2026-11-22T05:00:00.000Z', w)).toBe(false);
   });
 });
 

@@ -8,10 +8,10 @@ export function useTodayJobs() {
   });
 }
 
-export function useUpcomingJobs(days: number = 14) {
+export function useUpcomingJobs() {
   return useQuery<OperatorJob[]>({
-    queryKey: ['jobs', 'upcoming', days],
-    queryFn: () => api.listUpcoming(days),
+    queryKey: ['jobs', 'upcoming'],
+    queryFn: () => api.listUpcoming(),
   });
 }
 

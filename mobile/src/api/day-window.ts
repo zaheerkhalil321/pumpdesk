@@ -22,14 +22,20 @@ export function todayWindow(now: Date = new Date(), timeZone: string = DEFAULT_T
   };
 }
 
-/** Tomorrow up to and including the day `days` from now. */
-export function upcomingWindow(
-  days: number,
-  now: Date = new Date(),
-  timeZone: string = DEFAULT_TIMEZONE
-): DayWindow {
+/**
+ * The rest of this week, in the jobs' time zone: tomorrow up to the end of Saturday.
+ * Weeks run Sunday to Saturday (the US calendar), so on a Saturday the window is empty.
+ */
+export function restOfWeekWindow(now: Date = new Date(), timeZone: string = DEFAULT_TIMEZONE): DayWindow {
+  const dayOfWeek = Number(formatInTimeZone(now, timeZone, 'i')) % 7; // 0 = Sunday … 6 = Saturday
   return {
     from: dayStart(now, 1, timeZone).toISOString(),
-    to: dayStart(now, Math.max(1, days) + 1, timeZone).toISOString(),
+    to: dayStart(now, 7 - dayOfWeek, timeZone).toISOString(),
   };
+}
+
+/** True when `iso` falls inside the window. */
+export function isInWindow(iso: string, w: DayWindow): boolean {
+  const t = new Date(iso).getTime();
+  return t >= new Date(w.from).getTime() && t < new Date(w.to).getTime();
 }

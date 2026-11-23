@@ -1,11 +1,10 @@
-import { api } from '@/api';
 import { AppearanceRow } from '@/components/profile/AppearanceRow';
 import { PhotoViewer } from '@/components/profile/PhotoViewer';
 import { ProfileHeader } from '@/components/profile/ProfileHeader';
 import { ProfileStats } from '@/components/profile/ProfileStats';
 import { SettingsRow } from '@/components/profile/SettingsRow';
 import { SettingsSection } from '@/components/profile/SettingsSection';
-import { AppText, OptionSheet, Screen, useTopAlert } from '@/components/ui';
+import { AppText, OptionSheet, Screen } from '@/components/ui';
 import { useAuth } from '@/hooks/useAuth';
 import { useNavigationApp } from '@/hooks/useNavigationApp';
 import { useLocationPermission } from '@/hooks/useLocationPermission';
@@ -16,7 +15,7 @@ import { formatPhoneForDisplay } from '@/lib/phone';
 import { useTheme } from '@/theme';
 import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
-import { LogOut, MapPin, Navigation, RotateCcw } from 'lucide-react-native';
+import { LogOut, MapPin, Navigation } from 'lucide-react-native';
 import { useState } from 'react';
 import { Alert, Platform, Pressable, StyleSheet, Switch, View } from 'react-native';
 
@@ -29,7 +28,6 @@ export default function ProfileScreen() {
   const router = useRouter();
   const { colors, spacing } = useTheme();
   const { operator, signOut } = useAuth();
-  const { showAlert } = useTopAlert();
   const photo = usePhotoEditor();
   const stats = useProfileStats();
 
@@ -37,21 +35,11 @@ export default function ProfileScreen() {
   const [navSheetOpen, setNavSheetOpen] = useState(false);
   const location = useLocationPermission();
 
-  const fullName = operator
-    ? `${operator.firstName} ${operator.lastName}`
-    : 'Rob Black';
+  const fullName = operator ? `${operator.firstName} ${operator.lastName}`.trim() : '';
   const initials = operator
-    ? `${operator.firstName[0]}${operator.lastName[0]}`
-    : 'RB';
-  const companyName = operator?.company?.name || 'Midcoast Concrete Pumping';
-  // Demo-data reset is for development only: never in a store build, never on the real backend.
-  const showDemoReset = __DEV__ && !!api.resetDemoData;
-
-  const handleResetDemoData = async () => {
-    if (!api.resetDemoData) return;
-    await api.resetDemoData();
-    showAlert('Demo data reset');
-  };
+    ? `${operator.firstName.charAt(0)}${operator.lastName.charAt(0)}`
+    : '';
+  const companyName = operator?.company?.name ?? '';
 
   const handleSignOut = () => {
     Alert.alert(
@@ -113,21 +101,6 @@ export default function ProfileScreen() {
             }
           />
         </SettingsSection>
-
-        {showDemoReset ? (
-          <SettingsSection
-            title="Developer"
-            footer="Only shown in development builds."
-          >
-            <SettingsRow
-              icon={RotateCcw}
-              tint="navy"
-              label="Reset demo data"
-              showDivider={false}
-              onPress={handleResetDemoData}
-            />
-          </SettingsSection>
-        ) : null}
 
         <SettingsSection>
           <SettingsRow

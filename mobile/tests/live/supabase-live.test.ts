@@ -77,7 +77,7 @@ const storage = {
     const job = today.find((j) => j.acknowledgedAt === null && !j.isCancelled && j.ticketStatus === 'not_started');
     expect(job).toBeDefined();
     const jobId = job!.id;
-    const upcoming = await live_api.listUpcoming(14);
+    const upcoming = await live_api.listUpcoming();
     expect(upcoming.every((j) => !today.some((t) => t.id === j.id))).toBe(true);
 
     await live_api.markSeen(jobId);
