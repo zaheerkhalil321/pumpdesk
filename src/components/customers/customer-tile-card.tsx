@@ -16,6 +16,7 @@ import * as m from 'motion/react-m';
 import { listItemMotion } from '@/lib/motion';
 import { Button } from '@/components/ui/button';
 import type { CustomerItem } from '@/features/crm/types';
+import { MoreEmailsBadge } from '@/components/customers/more-emails-badge';
 
 interface CustomerTileCardProps {
   customer: CustomerItem;
@@ -154,6 +155,7 @@ export function CustomerTileCard({
                 >
                   {customer.email}
                 </a>
+                <MoreEmailsBadge emails={customer.extraEmails} />
               </div>
               <button
                 type="button"

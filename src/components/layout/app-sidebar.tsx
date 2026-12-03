@@ -406,13 +406,13 @@ export function AppSidebar({
                   'h-10 w-10 rounded-full bg-brand text-white font-bold text-xs flex items-center justify-center tracking-wider shadow-2xs hover:opacity-90 transition-all relative block cursor-pointer',
                   isSettingsActive && 'border-2 border-slate-900'
                 )}
-                aria-label={isSettingsActive ? 'Close Settings' : 'Jessie Black profile'}
+                aria-label={isSettingsActive ? 'Close Settings' : `${workspace.user.name} profile`}
               >
-                JB
+                {workspace.user.initials}
                 <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-emerald-500 border-2 border-white" />
               </button>
               <div className="pointer-events-none absolute left-full ml-3 top-1/2 -translate-y-1/2 px-2.5 py-1 rounded-lg bg-slate-900 text-white text-xs font-medium whitespace-nowrap shadow-md opacity-0 group-hover:opacity-100 transition-opacity duration-150 z-50">
-                {isSettingsActive ? 'Close Settings (Esc)' : 'Jessie Black (Dispatcher)'}
+                {isSettingsActive ? 'Close Settings (Esc)' : `${workspace.user.name} (${workspace.user.roleLabel})`}
                 <div className="absolute right-full top-1/2 -translate-y-1/2 border-4 border-transparent border-r-slate-900" />
               </div>
             </div>
@@ -459,10 +459,10 @@ export function AppSidebar({
                 className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer"
                 title={isSettingsActive ? 'Close Settings (Esc)' : 'Open Settings'}
               >
-                {/* Jessie Black Circle Avatar */}
+                {/* Signed-in user's avatar */}
                 <div className="relative shrink-0">
                   <div className="h-8.5 w-8.5 rounded-full bg-brand text-white font-bold text-xs flex items-center justify-center tracking-wider shadow-2xs group-hover:opacity-90 transition-all">
-                    JB
+                    {workspace.user.initials}
                   </div>
                   {/* Online Green Status Dot */}
                   <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-emerald-500 border-2 border-white" />
@@ -470,10 +470,10 @@ export function AppSidebar({
 
                 <div className="min-w-0">
                   <p className="font-bold text-xs text-slate-800 truncate leading-tight group-hover:text-brand transition-colors">
-                    Jessie Black
+                    {workspace.user.name}
                   </p>
                   <p className="text-[10.5px] text-slate-500 truncate leading-tight mt-0.5 flex items-center gap-1">
-                    Dispatcher
+                    {workspace.user.roleLabel}
                   </p>
                 </div>
               </button>

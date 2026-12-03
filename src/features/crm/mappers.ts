@@ -12,7 +12,7 @@ import type {
 } from '@/features/crm/types';
 
 export const CUSTOMER_COLUMNS =
-  'id, customer_number, business_name, status, phone, email, billing_address_line_1, billing_city, billing_state, billing_postal_code, dispatch_note, version, created_at';
+  'id, customer_number, business_name, status, phone, email, extra_emails, address_line_1, city, state, postal_code, billing_same_as_address, billing_address_line_1, billing_city, billing_state, billing_postal_code, dispatch_note, version, created_at';
 export const CONTACT_COLUMNS =
   'id, first_name, last_name, job_title, email, phone, phone_type, is_active, created_at';
 export const LINK_COLUMNS =
@@ -28,6 +28,12 @@ export type CustomerRow = Pick<
   | 'status'
   | 'phone'
   | 'email'
+  | 'extra_emails'
+  | 'address_line_1'
+  | 'city'
+  | 'state'
+  | 'postal_code'
+  | 'billing_same_as_address'
   | 'billing_address_line_1'
   | 'billing_city'
   | 'billing_state'
@@ -70,10 +76,15 @@ export function formatAddress(parts: {
   state?: string | null;
   postalCode?: string | null;
 }): string {
+  // A street box that holds a whole address (e.g. "Camden, NJ, USA" typed or pasted) is used as it is,
+  // without ", USA", so the town is not added a second time.
+  const line1 = (parts.line1 ?? '').trim().replace(/,\s*(usa|us|united states)$/i, '');
+  const city = (parts.city ?? '').trim().toLowerCase();
+  if (city && line1.split(',').some((part) => part.trim().toLowerCase() === city)) return line1;
   const cityState = [parts.city, [parts.state, parts.postalCode].filter(Boolean).join(' ')]
     .filter(Boolean)
     .join(', ');
-  return [parts.line1, cityState].filter(Boolean).join(', ');
+  return [line1, cityState].filter(Boolean).join(', ');
 }
 
 function customerStatus(status: CustomerRow['status']): 'Active' | 'Inactive' {
@@ -100,6 +111,7 @@ export function mapCustomerListItem(
     contactRole: contact?.job_title ?? '',
     phone: formatE164(row.phone),
     email: row.email ?? '',
+    extraEmails: row.extra_emails ?? [],
     activeSites,
     createdDate: formatInTimeZone(row.created_at, timezone, 'MMM d, yyyy'),
     createdTime: formatInTimeZone(row.created_at, timezone, 'h:mm a'),
@@ -162,8 +174,8 @@ export function mapCustomerDetail(
       ? `Accounting · ${row.email}`
       : 'Not set';
 
-  const stateName = row.billing_state === 'ME' ? 'Maine' : row.billing_state;
-  const location = [row.billing_city, stateName].filter(Boolean).join(', ');
+  const stateName = row.state === 'ME' ? 'Maine' : row.state;
+  const location = [row.city, stateName].filter(Boolean).join(', ');
 
   return {
     id: row.id,
@@ -172,17 +184,28 @@ export function mapCustomerDetail(
     name: row.business_name,
     phone: formatE164(row.phone),
     email: row.email ?? '',
-    addressLine1: row.billing_address_line_1 ?? '',
-    city: row.billing_city ?? '',
-    state: row.billing_state ?? '',
-    postalCode: row.billing_postal_code ?? '',
-    address:
-      formatAddress({
-        line1: row.billing_address_line_1,
-        city: row.billing_city,
-        state: row.billing_state,
-        postalCode: row.billing_postal_code,
-      }),
+    extraEmails: row.extra_emails ?? [],
+    addressLine1: row.address_line_1 ?? '',
+    city: row.city ?? '',
+    state: row.state ?? '',
+    postalCode: row.postal_code ?? '',
+    address: formatAddress({
+      line1: row.address_line_1,
+      city: row.city,
+      state: row.state,
+      postalCode: row.postal_code,
+    }),
+    billingSameAsAddress: row.billing_same_as_address,
+    billingAddressLine1: row.billing_address_line_1 ?? '',
+    billingCity: row.billing_city ?? '',
+    billingState: row.billing_state ?? '',
+    billingPostalCode: row.billing_postal_code ?? '',
+    billingAddress: formatAddress({
+      line1: row.billing_address_line_1,
+      city: row.billing_city,
+      state: row.billing_state,
+      postalCode: row.billing_postal_code,
+    }),
     customerSince: formatInTimeZone(row.created_at, timezone, 'MMMM d, yyyy'),
     location,
     status: customerStatus(row.status),

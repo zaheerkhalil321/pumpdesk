@@ -5,6 +5,7 @@ import { requireSession } from '@/server/session';
 import { formatE164 } from '@/lib/phone';
 import type { CompanyProfile } from '@/features/company/types';
 import { routableAddress } from '@/features/company/shop-address';
+import { toVolumeUnit, type VolumeUnit } from '@/features/company/volume';
 
 /** The public link to the company logo, or null when none is uploaded. */
 export async function getCompanyLogoUrl(): Promise<string | null> {
@@ -32,6 +33,7 @@ export async function getShopAddress(): Promise<string | null> {
     .from('branches')
     .select('address_line_1, city, state, postal_code')
     .eq('is_active', true)
+    .is('deleted_at', null)
     .order('is_hq', { ascending: false });
   if (branchError) throw branchError;
   for (const branch of branches ?? []) {
@@ -48,6 +50,24 @@ export async function getShopAddress(): Promise<string | null> {
   return routableAddress(company);
 }
 
+/** The address of the branch a pump works out of, or null when it has none (or none Google can route from). */
+export async function getPumpBranchAddress(pumpId: string): Promise<string | null> {
+  await requireSession();
+  const supabase = await createClient();
+  const { data: pump, error } = await supabase.from('equipment').select('branch_id').eq('id', pumpId).maybeSingle();
+  if (error) throw error;
+  if (!pump?.branch_id) return null;
+  const { data: branch, error: branchError } = await supabase
+    .from('branches')
+    .select('address_line_1, city, state, postal_code')
+    .eq('id', pump.branch_id)
+    .eq('is_active', true)
+    .is('deleted_at', null)
+    .maybeSingle();
+  if (branchError) throw branchError;
+  return routableAddress(branch);
+}
+
 /** The company profile shown in Settings > Company. Read through the user client, so RLS applies. */
 export async function getCompanyProfile(): Promise<CompanyProfile> {
   const session = await requireSession();
@@ -58,7 +78,7 @@ export async function getCompanyProfile(): Promise<CompanyProfile> {
       .select('display_name, legal_name, phone, email, website, address_line_1, address_line_2, city, state, postal_code, logo_text')
       .eq('id', session.companyId)
       .single(),
-    supabase.from('company_settings').select('use_address_on_invoices').eq('company_id', session.companyId).maybeSingle(),
+    supabase.from('company_settings').select('use_address_on_invoices, terms_url').eq('company_id', session.companyId).maybeSingle(),
   ]);
   if (company.error) throw company.error;
   const c = company.data;
@@ -75,5 +95,19 @@ export async function getCompanyProfile(): Promise<CompanyProfile> {
     state: c.state ?? '',
     zipCode: c.postal_code ?? '',
     useAddressOnInvoices: settings.data?.use_address_on_invoices ?? false,
+    termsUrl: settings.data?.terms_url ?? '',
   };
+}
+
+/** Yards or meters, from Settings > Company. Every volume in the app is shown in this unit. */
+export async function getVolumeUnit(): Promise<VolumeUnit> {
+  const session = await requireSession();
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from('company_settings')
+    .select('volume_unit')
+    .eq('company_id', session.companyId)
+    .maybeSingle();
+  if (error) throw error;
+  return toVolumeUnit(data?.volume_unit);
 }

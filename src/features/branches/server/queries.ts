@@ -6,6 +6,18 @@ import { formatE164 } from '@/lib/phone';
 import { monogramOf } from '@/features/branches/code';
 import type { BranchItem, Workspace } from '@/features/branches/types';
 
+/** How each role reads under the user's name in the sidebar. */
+const ROLE_LABELS: Record<Awaited<ReturnType<typeof requireSession>>['role'], string> = {
+  owner: 'Owner',
+  admin: 'Admin',
+  dispatcher: 'Dispatcher',
+  office: 'Office',
+  operator: 'Operator',
+  mechanic: 'Mechanic',
+  accountant: 'Accountant',
+  read_only: 'View only',
+};
+
 /** The main branch first, then active ones by name, then inactive ones. Read through the user client, so RLS applies. */
 export async function listBranches(): Promise<BranchItem[]> {
   await requireSession();
@@ -14,6 +26,7 @@ export async function listBranches(): Promise<BranchItem[]> {
     supabase
       .from('branches')
       .select('id, name, code, address_line_1, city, state, postal_code, latitude, longitude, phone, is_hq, is_active')
+      .is('deleted_at', null)
       .order('is_hq', { ascending: false })
       .order('is_active', { ascending: false })
       .order('name'),
@@ -47,18 +60,23 @@ export async function listBranches(): Promise<BranchItem[]> {
 export async function getWorkspace(): Promise<Workspace> {
   const session = await requireSession();
   const supabase = await createClient();
-  const [company, branches] = await Promise.all([
+  const [company, branches, me, claims] = await Promise.all([
     supabase.from('companies').select('display_name').eq('id', session.companyId).maybeSingle(),
     supabase
       .from('branches')
       .select('id, name, code, city, state, is_hq')
       .eq('is_active', true)
+      .is('deleted_at', null)
       .order('is_hq', { ascending: false })
       .order('name'),
+    supabase.from('app_users').select('full_name').eq('id', session.userId).maybeSingle(),
+    supabase.auth.getClaims(),
   ]);
   if (company.error) throw company.error;
   if (branches.error) throw branches.error;
   const companyName = company.data?.display_name ?? 'PumpDesk';
+  const email = typeof claims.data?.claims?.email === 'string' ? claims.data.claims.email : '';
+  const userName = me.data?.full_name?.trim() || email.split('@')[0] || 'You';
   return {
     companyName,
     monogram: monogramOf(companyName),
@@ -69,5 +87,6 @@ export async function getWorkspace(): Promise<Workspace> {
       place: [b.city, b.state].filter(Boolean).join(', '),
       isHq: b.is_hq,
     })),
+    user: { name: userName, initials: monogramOf(userName), roleLabel: ROLE_LABELS[session.role] },
   };
 }

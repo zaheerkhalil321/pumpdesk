@@ -65,14 +65,14 @@ isOneToOne: false
                   ]
                 },"branches": {
                   Row: {
-                    "address_line_1": string | null,"city": string | null,"code": string,"company_id": string,"created_at": string,"id": string,"is_active": boolean,"is_hq": boolean,"latitude": number | null,"longitude": number | null,"name": string,"phone": string | null,"postal_code": string | null,"state": string | null,"updated_at": string
+                    "address_line_1": string | null,"city": string | null,"code": string,"company_id": string,"created_at": string,"deleted_at": string | null,"id": string,"is_active": boolean,"is_hq": boolean,"latitude": number | null,"longitude": number | null,"name": string,"phone": string | null,"postal_code": string | null,"state": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "address_line_1"?: string | null,"city"?: string | null,"code": string,"company_id"?: string,"created_at"?: string,"id"?: string,"is_active"?: boolean,"is_hq"?: boolean,"latitude"?: number | null,"longitude"?: number | null,"name": string,"phone"?: string | null,"postal_code"?: string | null,"state"?: string | null,"updated_at"?: string
+                    "address_line_1"?: string | null,"city"?: string | null,"code": string,"company_id"?: string,"created_at"?: string,"deleted_at"?: string | null,"id"?: string,"is_active"?: boolean,"is_hq"?: boolean,"latitude"?: number | null,"longitude"?: number | null,"name": string,"phone"?: string | null,"postal_code"?: string | null,"state"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "address_line_1"?: string | null,"city"?: string | null,"code"?: string,"company_id"?: string,"created_at"?: string,"id"?: string,"is_active"?: boolean,"is_hq"?: boolean,"latitude"?: number | null,"longitude"?: number | null,"name"?: string,"phone"?: string | null,"postal_code"?: string | null,"state"?: string | null,"updated_at"?: string
+                    "address_line_1"?: string | null,"city"?: string | null,"code"?: string,"company_id"?: string,"created_at"?: string,"deleted_at"?: string | null,"id"?: string,"is_active"?: boolean,"is_hq"?: boolean,"latitude"?: number | null,"longitude"?: number | null,"name"?: string,"phone"?: string | null,"postal_code"?: string | null,"state"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -181,14 +181,14 @@ isOneToOne: false
                   ]
                 },"company_settings": {
                   Row: {
-                    "accepted_payment_methods": string | null,"billing_email": string | null,"company_id": string,"default_cancellation_fee": number | null,"default_job_minutes": number,"default_minimum_hours": number,"default_tax_rate": number,"invoice_due_days": number,"remit_to": string | null,"require_operator_ticket_approval": boolean,"require_ticket_signature": boolean,"terms_url": string | null,"updated_at": string,"use_address_on_invoices": boolean
+                    "accepted_payment_methods": string | null,"billing_email": string | null,"company_id": string,"default_cancellation_fee": number | null,"default_job_minutes": number,"default_minimum_hours": number,"default_tax_rate": number,"invoice_due_days": number,"remit_to": string | null,"require_operator_ticket_approval": boolean,"require_ticket_signature": boolean,"terms_url": string | null,"updated_at": string,"use_address_on_invoices": boolean,"volume_unit": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "accepted_payment_methods"?: string | null,"billing_email"?: string | null,"company_id": string,"default_cancellation_fee"?: number | null,"default_job_minutes"?: number,"default_minimum_hours"?: number,"default_tax_rate"?: number,"invoice_due_days"?: number,"remit_to"?: string | null,"require_operator_ticket_approval"?: boolean,"require_ticket_signature"?: boolean,"terms_url"?: string | null,"updated_at"?: string,"use_address_on_invoices"?: boolean
+                    "accepted_payment_methods"?: string | null,"billing_email"?: string | null,"company_id": string,"default_cancellation_fee"?: number | null,"default_job_minutes"?: number,"default_minimum_hours"?: number,"default_tax_rate"?: number,"invoice_due_days"?: number,"remit_to"?: string | null,"require_operator_ticket_approval"?: boolean,"require_ticket_signature"?: boolean,"terms_url"?: string | null,"updated_at"?: string,"use_address_on_invoices"?: boolean,"volume_unit"?: string
                   }
                   Update: {
-                    "accepted_payment_methods"?: string | null,"billing_email"?: string | null,"company_id"?: string,"default_cancellation_fee"?: number | null,"default_job_minutes"?: number,"default_minimum_hours"?: number,"default_tax_rate"?: number,"invoice_due_days"?: number,"remit_to"?: string | null,"require_operator_ticket_approval"?: boolean,"require_ticket_signature"?: boolean,"terms_url"?: string | null,"updated_at"?: string,"use_address_on_invoices"?: boolean
+                    "accepted_payment_methods"?: string | null,"billing_email"?: string | null,"company_id"?: string,"default_cancellation_fee"?: number | null,"default_job_minutes"?: number,"default_minimum_hours"?: number,"default_tax_rate"?: number,"invoice_due_days"?: number,"remit_to"?: string | null,"require_operator_ticket_approval"?: boolean,"require_ticket_signature"?: boolean,"terms_url"?: string | null,"updated_at"?: string,"use_address_on_invoices"?: boolean,"volume_unit"?: string
                   }
                   Relationships: [
                     {
@@ -218,6 +218,20 @@ isOneToOne: false
       referencedRelation: "companies"
       referencedColumns: ["id"]
     }
+                  ]
+                },"confirmation_rate_hits": {
+                  Row: {
+                    "at": string,"key": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "at"?: string,"key": string
+                  }
+                  Update: {
+                    "at"?: string,"key"?: string
+                  }
+                  Relationships: [
+                    
                   ]
                 },"contacts": {
                   Row: {
@@ -299,14 +313,14 @@ isOneToOne: false
                   ]
                 },"customers": {
                   Row: {
-                    "billing_address_line_1": string | null,"billing_address_line_2": string | null,"billing_city": string | null,"billing_country_code": string,"billing_postal_code": string | null,"billing_state": string | null,"business_name": string,"company_id": string,"created_at": string,"credit_hold": boolean,"credit_limit": number | null,"customer_number": string | null,"customer_type": string | null,"dispatch_note": string | null,"email": string | null,"id": string,"internal_notes": string | null,"is_active": boolean,"legal_name": string | null,"payment_terms_days": number | null,"phone": string | null,"requires_po": boolean,"status": Database["public"]['Enums']["customer_status"],"tax_exempt": boolean,"tax_exempt_number": string | null,"tier": string | null,"updated_at": string,"version": number,"website": string | null
+                    "address_line_1": string | null,"billing_address_line_1": string | null,"billing_address_line_2": string | null,"billing_city": string | null,"billing_country_code": string,"billing_postal_code": string | null,"billing_same_as_address": boolean,"billing_state": string | null,"business_name": string,"city": string | null,"company_id": string,"created_at": string,"credit_hold": boolean,"credit_limit": number | null,"customer_number": string | null,"customer_type": string | null,"deleted_at": string | null,"dispatch_note": string | null,"email": string | null,"extra_emails": (string)[],"id": string,"internal_notes": string | null,"is_active": boolean,"legal_name": string | null,"payment_terms_days": number | null,"phone": string | null,"postal_code": string | null,"requires_po": boolean,"state": string | null,"status": Database["public"]['Enums']["customer_status"],"tax_exempt": boolean,"tax_exempt_number": string | null,"tier": string | null,"updated_at": string,"version": number,"website": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "billing_address_line_1"?: string | null,"billing_address_line_2"?: string | null,"billing_city"?: string | null,"billing_country_code"?: string,"billing_postal_code"?: string | null,"billing_state"?: string | null,"business_name": string,"company_id"?: string,"created_at"?: string,"credit_hold"?: boolean,"credit_limit"?: number | null,"customer_number"?: string | null,"customer_type"?: string | null,"dispatch_note"?: string | null,"email"?: string | null,"id"?: string,"internal_notes"?: string | null,"is_active"?: boolean,"legal_name"?: string | null,"payment_terms_days"?: number | null,"phone"?: string | null,"requires_po"?: boolean,"status"?: Database["public"]['Enums']["customer_status"],"tax_exempt"?: boolean,"tax_exempt_number"?: string | null,"tier"?: string | null,"updated_at"?: string,"version"?: number,"website"?: string | null
+                    "address_line_1"?: string | null,"billing_address_line_1"?: string | null,"billing_address_line_2"?: string | null,"billing_city"?: string | null,"billing_country_code"?: string,"billing_postal_code"?: string | null,"billing_same_as_address"?: boolean,"billing_state"?: string | null,"business_name": string,"city"?: string | null,"company_id"?: string,"created_at"?: string,"credit_hold"?: boolean,"credit_limit"?: number | null,"customer_number"?: string | null,"customer_type"?: string | null,"deleted_at"?: string | null,"dispatch_note"?: string | null,"email"?: string | null,"extra_emails"?: (string)[],"id"?: string,"internal_notes"?: string | null,"is_active"?: boolean,"legal_name"?: string | null,"payment_terms_days"?: number | null,"phone"?: string | null,"postal_code"?: string | null,"requires_po"?: boolean,"state"?: string | null,"status"?: Database["public"]['Enums']["customer_status"],"tax_exempt"?: boolean,"tax_exempt_number"?: string | null,"tier"?: string | null,"updated_at"?: string,"version"?: number,"website"?: string | null
                   }
                   Update: {
-                    "billing_address_line_1"?: string | null,"billing_address_line_2"?: string | null,"billing_city"?: string | null,"billing_country_code"?: string,"billing_postal_code"?: string | null,"billing_state"?: string | null,"business_name"?: string,"company_id"?: string,"created_at"?: string,"credit_hold"?: boolean,"credit_limit"?: number | null,"customer_number"?: string | null,"customer_type"?: string | null,"dispatch_note"?: string | null,"email"?: string | null,"id"?: string,"internal_notes"?: string | null,"is_active"?: boolean,"legal_name"?: string | null,"payment_terms_days"?: number | null,"phone"?: string | null,"requires_po"?: boolean,"status"?: Database["public"]['Enums']["customer_status"],"tax_exempt"?: boolean,"tax_exempt_number"?: string | null,"tier"?: string | null,"updated_at"?: string,"version"?: number,"website"?: string | null
+                    "address_line_1"?: string | null,"billing_address_line_1"?: string | null,"billing_address_line_2"?: string | null,"billing_city"?: string | null,"billing_country_code"?: string,"billing_postal_code"?: string | null,"billing_same_as_address"?: boolean,"billing_state"?: string | null,"business_name"?: string,"city"?: string | null,"company_id"?: string,"created_at"?: string,"credit_hold"?: boolean,"credit_limit"?: number | null,"customer_number"?: string | null,"customer_type"?: string | null,"deleted_at"?: string | null,"dispatch_note"?: string | null,"email"?: string | null,"extra_emails"?: (string)[],"id"?: string,"internal_notes"?: string | null,"is_active"?: boolean,"legal_name"?: string | null,"payment_terms_days"?: number | null,"phone"?: string | null,"postal_code"?: string | null,"requires_po"?: boolean,"state"?: string | null,"status"?: Database["public"]['Enums']["customer_status"],"tax_exempt"?: boolean,"tax_exempt_number"?: string | null,"tier"?: string | null,"updated_at"?: string,"version"?: number,"website"?: string | null
                   }
                   Relationships: [
                     {
@@ -443,6 +457,32 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "companies"
       referencedColumns: ["id"]
+    }
+                  ]
+                },"job_confirmation_links": {
+                  Row: {
+                    "company_id": string,"created_at": string,"expires_at": string,"id": string,"job_id": string,"responded_at": string | null,"response": string | null,"response_ip": string | null,"response_user_agent": string | null,"revoked_at": string | null,"terms_url": string | null,"token_hash": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "company_id": string,"created_at"?: string,"expires_at": string,"id"?: string,"job_id": string,"responded_at"?: string | null,"response"?: string | null,"response_ip"?: string | null,"response_user_agent"?: string | null,"revoked_at"?: string | null,"terms_url"?: string | null,"token_hash": string
+                  }
+                  Update: {
+                    "company_id"?: string,"created_at"?: string,"expires_at"?: string,"id"?: string,"job_id"?: string,"responded_at"?: string | null,"response"?: string | null,"response_ip"?: string | null,"response_user_agent"?: string | null,"revoked_at"?: string | null,"terms_url"?: string | null,"token_hash"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "job_confirmation_links_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "job_confirmation_links_company_id_job_id_fkey"
+      columns: ["company_id","job_id"]
+isOneToOne: false
+      referencedRelation: "jobs"
+      referencedColumns: ["company_id","id"]
     }
                   ]
                 },"job_contacts": {
@@ -645,14 +685,14 @@ isOneToOne: false
                   ]
                 },"jobs": {
                   Row: {
-                    "arrive_by": string | null,"billing_service": string | null,"booking_status": Database["public"]['Enums']["booking_status"],"cancellation_reason": string | null,"cancelled_at": string | null,"cleanup_minutes": number,"collect_on_delivery": boolean,"company_id": string,"completed_at": string | null,"confirmed_at": string | null,"created_at": string,"created_by": string | null,"customer_id": string,"customer_notes": string | null,"dispatch_status": Database["public"]['Enums']["dispatch_status"],"dispatched_at": string | null,"estimated_yards": number,"extra_items": NonNullable<Json>,"field_status": Database["public"]['Enums']["field_status"],"id": string,"internal_note": string | null,"job_name": string | null,"job_number": string,"job_site_id": string | null,"lines_on_site": boolean,"linked_to_previous": boolean,"max_pump_size": string | null,"min_pump_size": string | null,"pour_type": string | null,"prep_minutes": number,"priority": Database["public"]['Enums']["job_priority"],"pump_minutes": number,"purchase_order_number": string | null,"scheduled_end": string,"scheduled_start": string,"service_date": string,"site_instructions": string | null,"site_label": string,"site_latitude": number | null,"site_longitude": number | null,"supplier_name": string | null,"timezone": string,"travel_minutes": number,"updated_at": string,"updated_by": string | null,"version": number
+                    "arrive_by": string | null,"billing_service": string | null,"booking_status": Database["public"]['Enums']["booking_status"],"cancellation_reason": string | null,"cancelled_at": string | null,"cleanup_minutes": number,"collect_on_delivery": boolean,"company_id": string,"completed_at": string | null,"confirmed_at": string | null,"created_at": string,"created_by": string | null,"customer_id": string,"customer_notes": string | null,"deleted_at": string | null,"deleted_by": string | null,"dispatch_status": Database["public"]['Enums']["dispatch_status"],"dispatched_at": string | null,"estimated_yards": number,"extra_items": NonNullable<Json>,"field_status": Database["public"]['Enums']["field_status"],"id": string,"internal_note": string | null,"job_name": string | null,"job_number": string,"job_site_id": string | null,"lines_on_site": boolean,"linked_to_previous": boolean,"max_pump_size": string | null,"min_pump_size": string | null,"pour_type": string | null,"prep_minutes": number,"priority": Database["public"]['Enums']["job_priority"],"pump_minutes": number,"purchase_order_number": string | null,"scheduled_end": string,"scheduled_start": string,"service_date": string,"site_instructions": string | null,"site_label": string,"site_latitude": number | null,"site_longitude": number | null,"supplier_name": string | null,"timezone": string,"travel_minutes": number,"unfold_side": string | null,"updated_at": string,"updated_by": string | null,"version": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "arrive_by"?: string | null,"billing_service"?: string | null,"booking_status"?: Database["public"]['Enums']["booking_status"],"cancellation_reason"?: string | null,"cancelled_at"?: string | null,"cleanup_minutes"?: number,"collect_on_delivery"?: boolean,"company_id"?: string,"completed_at"?: string | null,"confirmed_at"?: string | null,"created_at"?: string,"created_by"?: string | null,"customer_id": string,"customer_notes"?: string | null,"dispatch_status"?: Database["public"]['Enums']["dispatch_status"],"dispatched_at"?: string | null,"estimated_yards": number,"extra_items"?: NonNullable<Json>,"field_status"?: Database["public"]['Enums']["field_status"],"id"?: string,"internal_note"?: string | null,"job_name"?: string | null,"job_number": string,"job_site_id"?: string | null,"lines_on_site"?: boolean,"linked_to_previous"?: boolean,"max_pump_size"?: string | null,"min_pump_size"?: string | null,"pour_type"?: string | null,"prep_minutes"?: number,"priority"?: Database["public"]['Enums']["job_priority"],"pump_minutes"?: number,"purchase_order_number"?: string | null,"scheduled_end": string,"scheduled_start": string,"service_date": string,"site_instructions"?: string | null,"site_label": string,"site_latitude"?: number | null,"site_longitude"?: number | null,"supplier_name"?: string | null,"timezone": string,"travel_minutes"?: number,"updated_at"?: string,"updated_by"?: string | null,"version"?: number
+                    "arrive_by"?: string | null,"billing_service"?: string | null,"booking_status"?: Database["public"]['Enums']["booking_status"],"cancellation_reason"?: string | null,"cancelled_at"?: string | null,"cleanup_minutes"?: number,"collect_on_delivery"?: boolean,"company_id"?: string,"completed_at"?: string | null,"confirmed_at"?: string | null,"created_at"?: string,"created_by"?: string | null,"customer_id": string,"customer_notes"?: string | null,"deleted_at"?: string | null,"deleted_by"?: string | null,"dispatch_status"?: Database["public"]['Enums']["dispatch_status"],"dispatched_at"?: string | null,"estimated_yards": number,"extra_items"?: NonNullable<Json>,"field_status"?: Database["public"]['Enums']["field_status"],"id"?: string,"internal_note"?: string | null,"job_name"?: string | null,"job_number": string,"job_site_id"?: string | null,"lines_on_site"?: boolean,"linked_to_previous"?: boolean,"max_pump_size"?: string | null,"min_pump_size"?: string | null,"pour_type"?: string | null,"prep_minutes"?: number,"priority"?: Database["public"]['Enums']["job_priority"],"pump_minutes"?: number,"purchase_order_number"?: string | null,"scheduled_end": string,"scheduled_start": string,"service_date": string,"site_instructions"?: string | null,"site_label": string,"site_latitude"?: number | null,"site_longitude"?: number | null,"supplier_name"?: string | null,"timezone": string,"travel_minutes"?: number,"unfold_side"?: string | null,"updated_at"?: string,"updated_by"?: string | null,"version"?: number
                   }
                   Update: {
-                    "arrive_by"?: string | null,"billing_service"?: string | null,"booking_status"?: Database["public"]['Enums']["booking_status"],"cancellation_reason"?: string | null,"cancelled_at"?: string | null,"cleanup_minutes"?: number,"collect_on_delivery"?: boolean,"company_id"?: string,"completed_at"?: string | null,"confirmed_at"?: string | null,"created_at"?: string,"created_by"?: string | null,"customer_id"?: string,"customer_notes"?: string | null,"dispatch_status"?: Database["public"]['Enums']["dispatch_status"],"dispatched_at"?: string | null,"estimated_yards"?: number,"extra_items"?: NonNullable<Json>,"field_status"?: Database["public"]['Enums']["field_status"],"id"?: string,"internal_note"?: string | null,"job_name"?: string | null,"job_number"?: string,"job_site_id"?: string | null,"lines_on_site"?: boolean,"linked_to_previous"?: boolean,"max_pump_size"?: string | null,"min_pump_size"?: string | null,"pour_type"?: string | null,"prep_minutes"?: number,"priority"?: Database["public"]['Enums']["job_priority"],"pump_minutes"?: number,"purchase_order_number"?: string | null,"scheduled_end"?: string,"scheduled_start"?: string,"service_date"?: string,"site_instructions"?: string | null,"site_label"?: string,"site_latitude"?: number | null,"site_longitude"?: number | null,"supplier_name"?: string | null,"timezone"?: string,"travel_minutes"?: number,"updated_at"?: string,"updated_by"?: string | null,"version"?: number
+                    "arrive_by"?: string | null,"billing_service"?: string | null,"booking_status"?: Database["public"]['Enums']["booking_status"],"cancellation_reason"?: string | null,"cancelled_at"?: string | null,"cleanup_minutes"?: number,"collect_on_delivery"?: boolean,"company_id"?: string,"completed_at"?: string | null,"confirmed_at"?: string | null,"created_at"?: string,"created_by"?: string | null,"customer_id"?: string,"customer_notes"?: string | null,"deleted_at"?: string | null,"deleted_by"?: string | null,"dispatch_status"?: Database["public"]['Enums']["dispatch_status"],"dispatched_at"?: string | null,"estimated_yards"?: number,"extra_items"?: NonNullable<Json>,"field_status"?: Database["public"]['Enums']["field_status"],"id"?: string,"internal_note"?: string | null,"job_name"?: string | null,"job_number"?: string,"job_site_id"?: string | null,"lines_on_site"?: boolean,"linked_to_previous"?: boolean,"max_pump_size"?: string | null,"min_pump_size"?: string | null,"pour_type"?: string | null,"prep_minutes"?: number,"priority"?: Database["public"]['Enums']["job_priority"],"pump_minutes"?: number,"purchase_order_number"?: string | null,"scheduled_end"?: string,"scheduled_start"?: string,"service_date"?: string,"site_instructions"?: string | null,"site_label"?: string,"site_latitude"?: number | null,"site_longitude"?: number | null,"supplier_name"?: string | null,"timezone"?: string,"travel_minutes"?: number,"unfold_side"?: string | null,"updated_at"?: string,"updated_by"?: string | null,"version"?: number
                   }
                   Relationships: [
                     {
@@ -676,6 +716,12 @@ isOneToOne: false
     },{
       foreignKeyName: "jobs_created_by_fkey"
       columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "app_users"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "jobs_deleted_by_fkey"
+      columns: ["deleted_by"]
 isOneToOne: false
       referencedRelation: "app_users"
       referencedColumns: ["id"]
@@ -941,6 +987,15 @@ isOneToOne: false
 "clock_out":
 { Args: { "p_at": string }; Returns: Json
                            },
+"confirmation_rate_ok":
+{ Args: { "p_key": string,"p_max": number,"p_minutes": number }; Returns: boolean
+                           },
+"delete_customer":
+{ Args: { "p_customer": string }; Returns: Json
+                           },
+"delete_job":
+{ Args: { "p_job": string,"p_version": number }; Returns: Json
+                           },
 "delete_operator":
 { Args: { "p_id": string }; Returns: undefined
                            },
@@ -950,8 +1005,14 @@ isOneToOne: false
 "finish_notification_delivery":
 { Args: { "p_id": string,"p_reason"?: string,"p_sms_message_id"?: string,"p_status": string }; Returns: undefined
                            },
+"get_confirmation":
+{ Args: { "p_token": string }; Returns: Json
+                           },
 "get_work_ticket":
 { Args: { "p_job_id": string }; Returns: Json
+                           },
+"issue_confirmation_link":
+{ Args: { "p_job_id": string }; Returns: string
                            },
 "link_operator_login":
 { Args: Record<PropertyKey, never>; Returns: Json
@@ -976,6 +1037,12 @@ isOneToOne: false
                            },
 "record_job_step":
 { Args: { "p_at": string,"p_job_id": string,"p_step": Database["public"]['Enums']["job_step"] }; Returns: Json
+                           },
+"request_customer_confirmation":
+{ Args: { "p_job_id": string }; Returns: Json
+                           },
+"respond_to_confirmation":
+{ Args: { "p_action": string,"p_ip": string,"p_token": string,"p_user_agent": string }; Returns: Json
                            },
 "save_work_ticket":
 { Args: { "p_draft": Json }; Returns: Json

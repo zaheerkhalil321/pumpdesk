@@ -21,7 +21,7 @@ export const createYard = authedAction({
   run: async ({ input, supabase }) => {
     const { data, error } = await supabase
       .from('yards')
-      .insert({ name: input.name, address: input.address })
+      .insert({ branch_id: input.branchId, name: input.name, address: input.address })
       .select('id')
       .single();
     if (error) throw error;
@@ -37,7 +37,7 @@ export const updateYard = authedAction({
   run: async ({ input, supabase }) => {
     const { data, error } = await supabase
       .from('yards')
-      .update({ name: input.name, address: input.address, is_active: input.isActive })
+      .update({ branch_id: input.branchId, name: input.name, address: input.address, is_active: input.isActive })
       .eq('id', input.id)
       .select('id');
     if (error) throw error;

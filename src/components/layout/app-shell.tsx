@@ -9,6 +9,8 @@ import { SettingsOverlay } from "@/components/settings/settings-overlay";
 import { cn } from "@/lib/utils";
 import type { NavCounts } from "@/features/orders/types";
 import type { Workspace } from "@/features/branches/types";
+import type { VolumeUnit } from "@/features/company/volume";
+import { VolumeUnitProvider } from "@/components/providers/volume-unit-provider";
 
 import { usePathname } from "next/navigation";
 
@@ -60,16 +62,20 @@ export function AppShell({
   navCounts,
   logoUrl,
   workspace,
+  volumeUnit,
 }: {
   children: React.ReactNode;
   navCounts: NavCounts;
   logoUrl: string | null;
   workspace: Workspace;
+  volumeUnit: VolumeUnit;
 }) {
   return (
     <MotionProvider>
       <SettingsProvider>
-        <AppShellInner navCounts={navCounts} logoUrl={logoUrl} workspace={workspace}>{children}</AppShellInner>
+        <VolumeUnitProvider unit={volumeUnit}>
+          <AppShellInner navCounts={navCounts} logoUrl={logoUrl} workspace={workspace}>{children}</AppShellInner>
+        </VolumeUnitProvider>
       </SettingsProvider>
     </MotionProvider>
   );

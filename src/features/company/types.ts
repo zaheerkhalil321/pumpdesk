@@ -14,4 +14,6 @@ export interface CompanyProfile {
   state: string;
   zipCode: string;
   useAddressOnInvoices: boolean;
+  /** The customer agrees to these on the pour confirmation page. Empty when not set. */
+  termsUrl: string;
 }

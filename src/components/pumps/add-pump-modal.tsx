@@ -15,6 +15,7 @@ import { UserPlus } from 'lucide-react';
 import { toast } from 'sonner';
 import { createPump } from '@/features/fleet/server/actions';
 import { createPumpSchema } from '@/features/fleet/schemas';
+import { pickableBranches } from '@/features/fleet/mappers';
 import type { BranchOption, OperatorItem, PumpItem } from '@/features/fleet/types';
 import { reportAction } from '@/lib/action-feedback';
 import { AddOperatorModal } from '@/components/operators/add-operator-modal';
@@ -33,14 +34,15 @@ export function AddPumpModal({ open, onOpenChange, pumps, operators, branchOptio
   const [isSaving, startSaving] = useTransition();
 
   const [unitNumber, setUnitNumber] = useState('');
-  const [make, setMake] = useState('Putzmeister');
+  const [make, setMake] = useState('');
   const [model, setModel] = useState('');
   const [type, setType] = useState<'boom_pump' | 'line_pump'>('boom_pump');
   const [boomSize, setBoomSize] = useState<string>('38'); // in meters
   const [horizontalReach, setHorizontalReach] = useState<string>('124'); // in feet
   const [operatorId, setOperatorId] = useState('none');
   // A company with one branch gets it picked already.
-  const onlyBranch = branchOptions.length === 1 ? branchOptions[0].value : 'none';
+  const activeBranches = pickableBranches(branchOptions, null);
+  const onlyBranch = activeBranches.length === 1 ? activeBranches[0].value : 'none';
   const [branchId, setBranchId] = useState(onlyBranch);
   const [isAddOperatorOpen, setIsAddOperatorOpen] = useState(false);
   const [hourlyRate, setHourlyRate] = useState<string>('195'); // number only
@@ -89,6 +91,10 @@ export function AddPumpModal({ open, onOpenChange, pumps, operators, branchOptio
     }
     if (cleanUnit.length > 15) {
       setError('Unit number must be 15 characters or fewer');
+      return;
+    }
+    if (!make) {
+      setError('Pick the manufacturer');
       return;
     }
     if (isBoomInvalid) {
@@ -214,10 +220,17 @@ export function AddPumpModal({ open, onOpenChange, pumps, operators, branchOptio
           {/* Make & Model */}
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <label className="flex h-5 items-center text-xs font-semibold text-slate-700">Manufacturer</label>
+              <label className="flex h-5 items-center text-xs font-semibold text-slate-700">
+                Manufacturer <span className="text-red-500 ml-0.5">*</span>
+              </label>
               <AppSelect
                 value={make}
-                onChange={setMake}
+                onChange={(value) => {
+                  setMake(value);
+                  setError(null);
+                }}
+                placeholder="Select manufacturer"
+                error={error === 'Pick the manufacturer'}
                 options={[
                   { value: 'Putzmeister', label: 'Putzmeister' },
                   { value: 'Schwing', label: 'Schwing' },
@@ -381,7 +394,7 @@ export function AddPumpModal({ open, onOpenChange, pumps, operators, branchOptio
             <AppSelect
               value={branchId}
               onChange={setBranchId}
-              options={[{ value: 'none', label: 'No branch' }, ...branchOptions]}
+              options={[{ value: 'none', label: 'No branch' }, ...activeBranches]}
             />
           </div>
 

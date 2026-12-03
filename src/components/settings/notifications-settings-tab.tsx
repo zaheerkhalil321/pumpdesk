@@ -109,13 +109,13 @@ export function NotificationsSettingsTab({ notificationRules, canEditNotificatio
           <div className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-2xs flex flex-wrap items-center justify-between gap-3 text-xs">
             <div className="flex items-center gap-2 text-slate-600">
               <Info className="h-4 w-4 text-slate-400 shrink-0" />
-              <span>Contact preferences and opt-outs take priority.</span>
+              <span>Each customer can have these texts turned off on their own page. That choice comes first.</span>
             </div>
             <Link
-              href="/contacts"
+              href="/customers"
               className="text-brand font-semibold hover:underline inline-flex items-center gap-1"
             >
-              <span>Manage contact preferences</span>
+              <span>Go to customers</span>
               <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </div>

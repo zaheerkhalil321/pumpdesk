@@ -15,6 +15,7 @@ import { createOperator, updateOperator } from '@/features/fleet/server/actions'
 import { createOperatorSchema, updateOperatorSchema } from '@/features/fleet/schemas';
 import { getYardOptions } from '@/features/yards/server/actions';
 import { getPumpDisplayName } from '@/features/fleet/format';
+import { pickableBranches } from '@/features/fleet/mappers';
 import type { BranchOption, OperatorItem, PumpItem } from '@/features/fleet/types';
 import { reportAction } from '@/lib/action-feedback';
 import { cn } from '@/lib/utils';
@@ -106,7 +107,8 @@ export function OperatorForm({
     };
   }, []);
   const yardSelectOptions = [{ value: NO_YARD, label: 'Shop (no home yard)' }, ...yardOptions];
-  const branchSelectOptions = [{ value: NO_BRANCH, label: 'No branch' }, ...branchOptions];
+  // Active branches, plus the operator's own branch with an "Inactive" badge if it was switched off.
+  const branchSelectOptions = [{ value: NO_BRANCH, label: 'No branch' }, ...pickableBranches(branchOptions, operator?.branchId)];
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();

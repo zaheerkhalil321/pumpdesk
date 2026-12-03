@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo, useRef, useEffect, useTransition } from 'react';
+import { useState, useMemo, useRef, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -16,16 +16,8 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { PhoneInput } from '@/components/ui/phone-input';
 import { PageHeader } from '@/components/ui/page-header';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { AppSelect } from '@/components/ui/app-select';
-import { StatusSwitch } from '@/components/ui/status-switch';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import * as m from 'motion/react-m';
@@ -33,9 +25,8 @@ import { listItemMotion } from '@/lib/motion';
 import { useIsMobile, useIsTablet } from '@/hooks/use-mobile';
 import { CustomerTileCard } from '@/components/customers/customer-tile-card';
 import { openCall, openText } from '@/lib/reach-out';
-import { createCustomer } from '@/features/crm/server/actions';
-import { createCustomerSchema } from '@/features/crm/schemas';
-import { reportAction } from '@/lib/action-feedback';
+import { MoreEmailsBadge } from '@/components/customers/more-emails-badge';
+import { CustomerFormDialog } from '@/components/customers/customer-form-dialog';
 import type { CustomerItem } from '@/features/crm/types';
 
 type StatusFilter = 'All' | 'Active' | 'Inactive';
@@ -44,7 +35,6 @@ type ViewLayout = 'table' | 'tiles';
 
 export function CustomersDirectory({ customers }: { customers: CustomerItem[] }) {
   const router = useRouter();
-  const [isSaving, startSaving] = useTransition();
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('All');
   const [sortBy, setSortBy] = useState<SortOption>('name_asc');
@@ -54,32 +44,8 @@ export function CustomersDirectory({ customers }: { customers: CustomerItem[] })
   const [userLayout, setUserLayout] = useState<ViewLayout | null>(null);
   const currentLayout: ViewLayout = userLayout ?? (isTablet && !isMobile ? 'tiles' : 'table');
 
-  // Add New Customer Modal State
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
-  const [newCustomerName, setNewCustomerName] = useState('');
-  const [newCustomerNameError, setNewCustomerNameError] = useState<string | null>(null);
-  const [newContactPerson, setNewContactPerson] = useState('');
-  const [newCustomerPhone, setNewCustomerPhone] = useState('');
-  const [newCustomerEmail, setNewCustomerEmail] = useState('');
-  const [newCustomerAddress, setNewCustomerAddress] = useState('');
-  const [newCustomerCity, setNewCustomerCity] = useState('');
-  const [newCustomerState, setNewCustomerState] = useState('');
-  const [newCustomerPostal, setNewCustomerPostal] = useState('');
-  const [newCustomerStatus, setNewCustomerStatus] = useState<'Active' | 'Inactive'>('Active');
-
-  const handleOpenAddModal = () => {
-    setNewCustomerNameError(null);
-    setNewCustomerName('');
-    setNewContactPerson('');
-    setNewCustomerPhone('');
-    setNewCustomerEmail('');
-    setNewCustomerAddress('');
-    setNewCustomerCity('');
-    setNewCustomerState('');
-    setNewCustomerPostal('');
-    setNewCustomerStatus('Active');
-    setIsAddModalOpen(true);
-  };
+  const handleOpenAddModal = () => setIsAddModalOpen(true);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
 
@@ -109,7 +75,7 @@ export function CustomersDirectory({ customers }: { customers: CustomerItem[] })
           const cleanPhone = cust.phone.replace(/\D/g, '');
           const searchDigits = q.replace(/\D/g, '');
           const matchName = cust.name.toLowerCase().includes(q);
-          const matchEmail = cust.email.toLowerCase().includes(q);
+          const matchEmail = [cust.email, ...cust.extraEmails].some((e) => e.toLowerCase().includes(q));
           const matchContact = cust.contactName.toLowerCase().includes(q);
           const matchPhone =
             cust.phone.toLowerCase().includes(q) ||
@@ -136,47 +102,6 @@ export function CustomersDirectory({ customers }: { customers: CustomerItem[] })
   // Aggregate Metrics
   const activeCount = useMemo(() => customers.filter((c) => c.status === 'Active').length, [customers]);
   const inactiveCount = useMemo(() => customers.filter((c) => c.status === 'Inactive').length, [customers]);
-
-  // Handle Create Customer
-  const handleCreateCustomer = (e: React.FormEvent) => {
-    e.preventDefault();
-    const payload = {
-      businessName: newCustomerName,
-      contactName: newContactPerson,
-      phone: newCustomerPhone,
-      email: newCustomerEmail,
-      addressLine1: newCustomerAddress,
-      city: newCustomerCity,
-      state: newCustomerState,
-      postalCode: newCustomerPostal,
-      status: newCustomerStatus === 'Active' ? ('active' as const) : ('inactive' as const),
-    };
-
-    const check = createCustomerSchema.safeParse(payload);
-    if (!check.success) {
-      const fields = check.error.flatten().fieldErrors;
-      if (fields.businessName) {
-        setNewCustomerNameError(fields.businessName[0] ?? 'Company name is required');
-      } else {
-        toast.error(Object.values(fields).flat()[0] ?? 'Please check the form.');
-      }
-      return;
-    }
-
-    startSaving(async () => {
-      const result = await createCustomer(payload);
-      if (!reportAction(result, { entity: 'customer', refresh: () => router.refresh() })) return;
-
-      setNewCustomerNameError(null);
-      setIsAddModalOpen(false);
-      toast.success('Customer account created', {
-        description: `${newCustomerName.trim()} added to master CRM directory.`,
-      });
-      if (!result.data.contactSaved) {
-        toast.warning('The lead contact could not be saved. Add it from the customer page.');
-      }
-    });
-  };
 
   const handleCall = (cust: CustomerItem) => {
     openCall({
@@ -489,6 +414,7 @@ export function CustomersDirectory({ customers }: { customers: CustomerItem[] })
                           >
                             {cust.email}
                           </a>
+                          <MoreEmailsBadge emails={cust.extraEmails} />
                           <button
                             type="button"
                             onClick={(e) => {
@@ -578,153 +504,7 @@ export function CustomersDirectory({ customers }: { customers: CustomerItem[] })
 
 
       {/* ── 6. Dialog: Add New Customer ── */}
-      <Dialog
-        open={isAddModalOpen}
-        onOpenChange={(open) => {
-          setIsAddModalOpen(open);
-          if (!open) setNewCustomerNameError(null);
-        }}
-      >
-        <DialogContent fullScreenOnMobile className="sm:max-w-[440px] p-6 rounded-2xl bg-white border border-slate-200 shadow-2xl space-y-4">
-          <DialogHeader>
-            <DialogTitle className="text-base font-bold text-slate-900 tracking-tight">
-              Add new customer
-            </DialogTitle>
-          </DialogHeader>
-
-          <form onSubmit={handleCreateCustomer} noValidate className="space-y-4">
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-700 block">
-                Company name <span className="text-red-500">*</span>
-              </label>
-              <Input
-                value={newCustomerName}
-                onChange={(e) => {
-                  setNewCustomerName(e.target.value);
-                  if (newCustomerNameError) setNewCustomerNameError(null);
-                }}
-                placeholder="e.g. Acme Concrete Contractors"
-                className={cn(
-                  "h-10 text-xs sm:text-sm font-medium rounded-lg shadow-2xs transition-colors",
-                  newCustomerNameError
-                    ? "border-red-500 focus-visible:border-red-500 text-red-900 bg-red-50/20"
-                    : "border-slate-200 text-slate-900 bg-white placeholder:text-slate-400 focus-visible:border-brand"
-                )}
-              />
-              {newCustomerNameError && (
-                <p className="text-[11px] text-red-500 font-medium mt-1">
-                  {newCustomerNameError}
-                </p>
-              )}
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-700 block">Lead contact person</label>
-              <Input
-                value={newContactPerson}
-                onChange={(e) => setNewContactPerson(e.target.value)}
-                placeholder="e.g. John Doe"
-                className="h-10 text-xs sm:text-sm font-medium text-slate-900 border-slate-200 bg-white placeholder:text-slate-400 focus-visible:border-brand focus:border-brand outline-none rounded-lg shadow-2xs transition-colors"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-700 block">Phone number</label>
-                <PhoneInput
-                  value={newCustomerPhone}
-                  onValueChange={setNewCustomerPhone}
-                  placeholder="(207) 555-0188"
-                  className="h-10 text-xs sm:text-sm font-medium text-slate-900 border-slate-200 bg-white placeholder:text-slate-400 focus-visible:border-brand focus:border-brand outline-none rounded-lg shadow-2xs transition-colors"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-700 block">Status</label>
-                <StatusSwitch
-                  compact
-                  ariaLabel="Customer is active"
-                  checked={newCustomerStatus === 'Active'}
-                  onCheckedChange={(on) => setNewCustomerStatus(on ? 'Active' : 'Inactive')}
-                  className="h-10"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-700 block">Email address</label>
-              <Input
-                type="email"
-                value={newCustomerEmail}
-                onChange={(e) => setNewCustomerEmail(e.target.value)}
-                placeholder="e.g. office@acmeconcrete.example"
-                className="h-10 text-xs sm:text-sm font-medium text-slate-900 border-slate-200 bg-white placeholder:text-slate-400 focus-visible:border-brand focus:border-brand outline-none rounded-lg shadow-2xs transition-colors"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-700 block">Street address <span className="font-normal text-slate-400">(optional)</span></label>
-              <Input
-                value={newCustomerAddress}
-                onChange={(e) => setNewCustomerAddress(e.target.value)}
-                placeholder="e.g. 18 Main Street"
-                className="h-10 text-xs sm:text-sm font-medium text-slate-900 border-slate-200 bg-white placeholder:text-slate-400 focus-visible:border-brand focus:border-brand outline-none rounded-lg shadow-2xs transition-colors"
-              />
-            </div>
-
-            <div className="grid grid-cols-3 gap-3">
-              <div className="col-span-2 space-y-1.5">
-                <label className="text-xs font-semibold text-slate-700 block">City <span className="font-normal text-slate-400">(optional)</span></label>
-                <Input
-                  value={newCustomerCity}
-                  onChange={(e) => setNewCustomerCity(e.target.value)}
-                  placeholder="e.g. Rockland"
-                  className="h-10 text-xs sm:text-sm font-medium text-slate-900 border-slate-200 bg-white placeholder:text-slate-400 focus-visible:border-brand focus:border-brand outline-none rounded-lg shadow-2xs transition-colors"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-700 block">State <span className="font-normal text-slate-400">(optional)</span></label>
-                <Input
-                  value={newCustomerState}
-                  onChange={(e) => setNewCustomerState(e.target.value.toUpperCase())}
-                  maxLength={2}
-                  placeholder="ME"
-                  className="h-10 text-xs sm:text-sm font-medium text-slate-900 border-slate-200 bg-white placeholder:text-slate-400 focus-visible:border-brand focus:border-brand outline-none rounded-lg shadow-2xs transition-colors"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-700 block">ZIP code <span className="font-normal text-slate-400">(optional)</span></label>
-              <Input
-                value={newCustomerPostal}
-                onChange={(e) => setNewCustomerPostal(e.target.value)}
-                maxLength={10}
-                placeholder="e.g. 04841"
-                className="h-10 text-xs sm:text-sm font-medium text-slate-900 border-slate-200 bg-white placeholder:text-slate-400 focus-visible:border-brand focus:border-brand outline-none rounded-lg shadow-2xs transition-colors"
-              />
-            </div>
-
-            <div className="pt-3 flex items-center justify-end gap-2.5">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setIsAddModalOpen(false)}
-                className="h-9 px-4 text-sm font-medium border-slate-200 bg-white hover:bg-slate-50 text-slate-700 rounded-lg cursor-pointer shadow-2xs transition-colors focus-visible:outline-none"
-              >
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                disabled={isSaving}
-                className="h-9 px-4.5 text-sm font-semibold bg-brand hover:bg-brand-hover text-white rounded-lg cursor-pointer shadow-xs transition-colors focus-visible:outline-none"
-              >
-                {isSaving ? 'Saving...' : 'Add customer'}
-              </Button>
-            </div>
-          </form>
-        </DialogContent>
-      </Dialog>
+      <CustomerFormDialog open={isAddModalOpen} onOpenChange={setIsAddModalOpen} existingCustomers={customers} />
 
     </div>
   );

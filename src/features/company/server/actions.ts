@@ -10,6 +10,7 @@ import type { ActionResult } from '@/server/action';
 import { getSession } from '@/server/session';
 import { createClient } from '@/server/supabase';
 import { detectLogoType, LOGO_MAX_BYTES } from '@/features/company/logo';
+import { volumeUnitSchema } from '@/features/company/volume';
 
 const BUCKET = 'company-logos';
 const LOGO_EDITORS = ['owner', 'admin'] as const;
@@ -122,11 +123,26 @@ export const updateCompanyProfile = authedAction({
 
     const settings = await supabase
       .from('company_settings')
-      .update({ use_address_on_invoices: input.useAddressOnInvoices })
+      .update({ use_address_on_invoices: input.useAddressOnInvoices, terms_url: input.termsUrl })
       .eq('company_id', session.companyId);
     if (settings.error) throw settings.error;
 
     revalidatePath('/settings');
     return { saved: true };
+  },
+});
+
+/** Saves yards or meters from Settings > Company. Owners and admins only. */
+export const updateVolumeUnit = authedAction({
+  schema: volumeUnitSchema,
+  roles: LOGO_EDITORS,
+  run: async ({ input, session, supabase }) => {
+    const { error } = await supabase
+      .from('company_settings')
+      .update({ volume_unit: input.unit })
+      .eq('company_id', session.companyId);
+    if (error) throw error;
+    revalidatePath('/', 'layout');
+    return { unit: input.unit };
   },
 });

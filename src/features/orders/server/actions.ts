@@ -11,6 +11,8 @@ import { toInstant } from '@/features/orders/mappers';
 import {
   bookOrderSchema,
   cancelOrderSchema,
+  deleteOrderSchema,
+  orderWorkSchema,
   dayBlocksSchema,
   dayCountsSchema,
   driveTimeSchema,
@@ -18,7 +20,8 @@ import {
   updateOrderSchema,
 } from '@/features/orders/schemas';
 import { listDayBlocks, listDayCounts, listOperatorJobs } from '@/features/orders/server/queries';
-import { getShopAddress } from '@/features/company/server/queries';
+import { getPumpBranchAddress, getShopAddress } from '@/features/company/server/queries';
+import { DEFAULT_TRAVEL_MINUTES } from '@/features/orders/travel';
 import { estimateDriveMinutes } from '@/features/orders/server/drive-time';
 import { previousBlock } from '@/features/orders/travel';
 import { getOperatorYard } from '@/features/yards/server/queries';
@@ -124,6 +127,33 @@ async function saveSiteWhenConfirmed(
   }
 }
 
+/**
+ * Where the crew drives from into a job: the operator's home yard, else the branch the pump works out of,
+ * else the main branch (the shop).
+ */
+async function driveOrigin(operatorId: string | null | undefined, pumpId: string | null | undefined) {
+  const yard = operatorId ? await getOperatorYard(operatorId) : null;
+  if (yard) return { address: yard.address, from: 'yard' as const, yardName: yard.name };
+  const branch = pumpId ? await getPumpBranchAddress(pumpId) : null;
+  if (branch) return { address: branch, from: 'shop' as const, yardName: null };
+  const shop = await getShopAddress();
+  return shop ? { address: shop, from: 'shop' as const, yardName: null } : null;
+}
+
+/** Google's drive time into a job, or null when Google can't say. Worked out when the order is saved. */
+async function travelMinutesFor(
+  destination: string,
+  operatorId: string | null | undefined,
+  pumpId: string | null | undefined,
+): Promise<number | null> {
+  try {
+    const origin = await driveOrigin(operatorId, pumpId);
+    return origin ? await estimateDriveMinutes(origin.address, destination) : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Form field -> database field, for the fields that need no conversion. */
 const FIELD_COLUMNS = {
   customerId: 'customer_id',
@@ -147,6 +177,7 @@ const FIELD_COLUMNS = {
   internalNote: 'internal_note',
   billingService: 'billing_service',
   maxPumpSize: 'max_pump_size',
+  unfoldSide: 'unfold_side',
   extraItems: 'extra_items',
   bookingStatus: 'booking_status',
   contactId: 'contact_id',
@@ -202,6 +233,11 @@ export const createOrder = authedAction({
       if (field in input) payload[column] = input[field as keyof typeof input];
     }
     Object.assign(payload, siteCoordColumns(input));
+    // The form has no travel field: the drive time comes from Google when the order is saved.
+    if (input.travelMinutes === undefined) {
+      payload.travel_minutes =
+        (await travelMinutesFor(input.siteLabel, input.employeeId, input.equipmentId)) ?? DEFAULT_TRAVEL_MINUTES;
+    }
 
     const { data, error } = await supabase.rpc('book_job', { p: payload as Json });
     if (error) throw error;
@@ -225,6 +261,12 @@ export const updateOrder = authedAction({
     }
 
     Object.assign(payload, await updatedSiteCoords(supabase, id, fields));
+
+    // A new address, pump or operator can mean a new drive: ask Google again, unless a drive time was sent.
+    if (fields.travelMinutes === undefined && fields.siteLabel !== undefined) {
+      const minutes = await travelMinutesFor(fields.siteLabel, fields.employeeId, fields.equipmentId);
+      if (minutes !== null) payload.travel_minutes = minutes;
+    }
 
     // Moving the pour: work out the new start, end and arrival in the order's own timezone.
     if (date || pourTime || arriveBy || estimatedFinish || durationMinutes !== undefined) {
@@ -290,6 +332,66 @@ export const cancelOrder = authedAction({
   },
 });
 
+/** Delete order: owners and admins only. Hidden everywhere; an upcoming order is also cancelled. */
+export const deleteOrder = authedAction({
+  schema: deleteOrderSchema,
+  roles: ['owner', 'admin'],
+  run: async ({ input, supabase }) => {
+    const { data, error } = await supabase.rpc('delete_job', { p_job: input.id, p_version: input.version });
+    if (error) throw error;
+    const result = data as OrderResult;
+    revalidateOrders(result.job_number);
+    return result;
+  },
+});
+
+/** Where the operator is with a job, in words, for the delete warning. */
+const STEP_WORDS: Record<string, string> = {
+  arrived_shop: 'at the shop',
+  departed_shop: 'on the way',
+  arrived_site: 'on site',
+  departed_site: 'done on site, work ticket not sent yet',
+};
+
+/**
+ * Whether an operator is working on this order right now: they have tapped a step and not sent the
+ * work ticket. Delete order shows a red warning then, because deleting stops their work ticket.
+ */
+export const getOrderWork = authedAction({
+  schema: orderWorkSchema,
+  roles: ['owner', 'admin'],
+  run: async ({ input, supabase }) => {
+    const [steps, ticket, job] = await Promise.all([
+      supabase
+        .from('job_step_events')
+        .select('step, at, employee_id')
+        .eq('job_id', input.id)
+        .is('undone_at', null)
+        .order('at', { ascending: false })
+        .limit(1),
+      supabase.from('work_tickets').select('status').eq('job_id', input.id).maybeSingle(),
+      supabase.from('jobs').select('timezone').eq('id', input.id).maybeSingle(),
+    ]);
+    if (steps.error) throw steps.error;
+    if (ticket.error) throw ticket.error;
+    if (job.error) throw job.error;
+    const last = steps.data?.[0];
+    if (!last || ticket.data?.status === 'submitted') return null;
+
+    const { data: operator, error } = await supabase
+      .from('employees')
+      .select('first_name, last_name')
+      .eq('id', last.employee_id)
+      .maybeSingle();
+    if (error) throw error;
+    return {
+      operatorName: [operator?.first_name, operator?.last_name].filter(Boolean).join(' ') || 'The operator',
+      where: STEP_WORDS[last.step] ?? 'working on it',
+      since: formatInTimeZone(last.at, job.data?.timezone ?? 'America/New_York', 'h:mm a'),
+    };
+  },
+});
+
 /** Day counts for the schedule calendar when it is moved to another month. Read only. */
 export const getDayCounts = authedAction({
   schema: dayCountsSchema,
@@ -306,21 +408,22 @@ export const getDayBlocks = authedAction({
 
 /**
  * Drive time into a new job, from Google: from the pump's previous job when linked, else from the
- * operator's home yard, else from the shop. Read only. Minutes is null when Google could not say; the form keeps its own value.
+ * operator's home yard, else the pump's branch, else the main branch. Read only. Minutes is null when Google could not say; the form keeps its own value.
  */
 export const getDriveTime = authedAction({
   schema: driveTimeSchema,
   roles: ORDER_EDITORS,
   run: async ({ input }) => {
     const blocks = await listDayBlocks(input.date);
-    const previous = input.linked === false ? null : previousBlock(blocks, input.pumpId, input.startHour, input.ignoreId);
-    // Not linked: the operator drives from their home yard, or from the shop when they have none.
-    const yard = previous || !input.operatorId ? null : await getOperatorYard(input.operatorId);
-    const origin = previous?.siteAddress ?? yard?.address ?? (await getShopAddress());
-    const from = previous ? ('job' as const) : yard ? ('yard' as const) : ('shop' as const);
-    if (!origin) return { minutes: null, from, yardName: yard?.name ?? null };
-    const minutes = await estimateDriveMinutes(origin, input.destination);
-    return { minutes, from, yardName: yard?.name ?? null };
+    const previous = input.linked ? previousBlock(blocks, input.pumpId, input.startHour, input.ignoreId) : null;
+    if (previous) {
+      return { minutes: await estimateDriveMinutes(previous.siteAddress, input.destination), from: 'job' as const, yardName: null };
+    }
+    // Not linked: from the operator's yard, else the pump's branch, else the main branch.
+    const origin = await driveOrigin(input.operatorId, input.pumpId);
+    if (!origin) return { minutes: null, from: 'shop' as const, yardName: null };
+    const minutes = await estimateDriveMinutes(origin.address, input.destination);
+    return { minutes, from: origin.from, yardName: origin.yardName };
   },
 });
 

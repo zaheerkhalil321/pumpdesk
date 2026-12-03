@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { ThemeProvider } from "@/components/providers/ThemeProvider"
 import { Toaster } from "@/components/ui/sonner";
 import { Geist, Geist_Mono, Figtree } from "next/font/google";
@@ -27,6 +27,14 @@ export const metadata: Metadata = {
     apple: "/icon.svg",
     shortcut: "/icon.svg",
   },
+};
+
+// Phones zoom in when a small text box is tapped and then stay zoomed. A fixed scale stops that,
+// and fields also use 16px text on touch screens (see globals.css), so iPhone never zooms them.
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 1,
 };
 
 export default function RootLayout({

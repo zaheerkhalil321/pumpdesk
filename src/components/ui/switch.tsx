@@ -13,6 +13,8 @@ export interface SwitchProps {
   name?: string;
   label?: string;
   "aria-label"?: string;
+  /** "danger" turns the switch red when on, for a safety warning such as power lines. */
+  tone?: "brand" | "danger";
 }
 
 export const Switch = React.forwardRef<HTMLButtonElement, SwitchProps>(
@@ -27,6 +29,7 @@ export const Switch = React.forwardRef<HTMLButtonElement, SwitchProps>(
       name,
       label,
       "aria-label": ariaLabel,
+      tone = "brand",
     },
     ref
   ) => {
@@ -72,7 +75,7 @@ export const Switch = React.forwardRef<HTMLButtonElement, SwitchProps>(
           onKeyDown={handleKeyDown}
           className={cn(
             "peer relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-200 ease-in-out focus-visible:outline-none focus-visible:opacity-90",
-            isChecked ? "bg-brand" : "bg-slate-300 hover:bg-slate-400/80",
+            isChecked ? (tone === "danger" ? "bg-red-600" : "bg-brand") : "bg-slate-300 hover:bg-slate-400/80",
             disabled && "cursor-not-allowed opacity-50",
             className
           )}

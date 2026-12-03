@@ -1,0 +1,114 @@
+import 'server-only';
+
+import { createHash } from 'node:crypto';
+import { headers } from 'next/headers';
+import { formatInTimeZone } from 'date-fns-tz';
+
+import { createAdminClient } from '@/server/supabase-admin';
+import { formatVolume, toVolumeUnit } from '@/features/company/volume';
+import { formatE164 } from '@/lib/phone';
+import { CONFIRMATION_TOKEN_PATTERN } from '@/features/confirmations/link';
+import type { ConfirmationDetails, ConfirmationPageState } from '@/features/confirmations/types';
+
+/** Tries allowed per caller address (or per link) in 10 minutes. Far above what a real customer needs. */
+export const VIEW_LIMIT = 60;
+export const ANSWER_LIMIT = 20;
+export const ANSWER_PER_LINK_LIMIT = 10;
+const WINDOW_MINUTES = 10;
+
+type Admin = NonNullable<ReturnType<typeof createAdminClient>>;
+
+/** One-way hash, so neither addresses nor tokens are stored as they are. */
+export function hashKey(value: string): string {
+  return createHash('sha256').update(value).digest('hex');
+}
+
+/** The caller's address as the host (Vercel) reports it; the first entry is the one the visitor can't fake. */
+export async function callerAddress(): Promise<{ ip: string; userAgent: string }> {
+  const h = await headers();
+  const forwarded = h.get('x-forwarded-for')?.split(',')[0]?.trim();
+  const ip = forwarded || h.get('x-real-ip')?.trim() || 'unknown';
+  return { ip, userAgent: h.get('user-agent') ?? '' };
+}
+
+/** Counts one try. False when this key is over its limit. */
+export async function underLimit(admin: Admin, key: string, max: number): Promise<boolean> {
+  const { data, error } = await admin.rpc('confirmation_rate_ok', {
+    p_key: key,
+    p_max: max,
+    p_minutes: WINDOW_MINUTES,
+  });
+  if (error) throw error;
+  return data === true;
+}
+
+export function logoUrlFor(path: unknown): string | null {
+  const base = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  if (typeof path !== 'string' || !path || !base) return null;
+  return `${base}/storage/v1/object/public/company-logos/${path}`;
+}
+
+function text(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() !== '' ? value : null;
+}
+
+/** Turns the database answer into what the page shows, in the order's time zone. */
+export function toDetails(row: Record<string, unknown>): ConfirmationDetails {
+  const tz = text(row.timezone) ?? 'America/New_York';
+  const start = String(row.scheduled_start);
+  const arrive = text(row.arrive_by);
+  const yards = Number(row.estimated_yards ?? 0);
+  return {
+    companyName: String(row.company_name ?? ''),
+    companyPhone: text(row.company_phone) ? formatE164(String(row.company_phone)) : null,
+    logoUrl: logoUrlFor(row.logo_path),
+    termsUrl: text(row.terms_url),
+    firstName: text(row.first_name),
+    jobNumber: String(row.job_number ?? ''),
+    dayLabel: formatInTimeZone(start, tz, 'EEEE, MMMM d'),
+    pourTime: formatInTimeZone(start, tz, 'h:mm a'),
+    arriveBy: arrive ? formatInTimeZone(arrive, tz, 'h:mm a') : null,
+    siteLabel: String(row.site_label ?? ''),
+    pourType: text(row.pour_type),
+    volume: yards > 0 ? formatVolume(yards, toVolumeUnit(text(row.volume_unit))) : null,
+    pumpSize: text(row.min_pump_size),
+    timezone: tz,
+    confirmedByDispatch: row.booking_status === 'confirmed',
+  };
+}
+
+/** What /c/<token> shows. Opening the page never changes anything. */
+export async function loadConfirmation(token: string): Promise<ConfirmationPageState> {
+  if (!CONFIRMATION_TOKEN_PATTERN.test(token)) return { state: 'invalid' };
+  const admin = createAdminClient();
+  if (!admin) return { state: 'invalid' };
+
+  const { ip } = await callerAddress();
+  if (!(await underLimit(admin, `view:${hashKey(ip)}`, VIEW_LIMIT))) return { state: 'busy' };
+
+  const { data, error } = await admin.rpc('get_confirmation', { p_token: token });
+  if (error) throw error;
+  const row = (data ?? {}) as Record<string, unknown>;
+
+  switch (row.state) {
+    case 'active':
+      return { state: 'active', details: toDetails(row) };
+    case 'answered':
+      return {
+        state: 'answered',
+        details: toDetails(row),
+        answer: row.response === 'inspection' ? 'inspection' : 'confirmed',
+        answeredAt: String(row.responded_at),
+      };
+    case 'expired':
+    case 'closed':
+      return {
+        state: row.state,
+        companyName: String(row.company_name ?? ''),
+        companyPhone: text(row.company_phone) ? formatE164(String(row.company_phone)) : null,
+        logoUrl: logoUrlFor(row.logo_path),
+      };
+    default:
+      return { state: 'invalid' };
+  }
+}

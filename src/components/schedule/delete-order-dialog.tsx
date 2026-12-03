@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Trash2, AlertTriangle, MapPin, Truck, Clock } from 'lucide-react';
 import { ScheduleBooking } from './schedule-types';
 import { clockFromHour } from '@/features/orders/mappers';
+import { useVolumeUnit } from '@/components/providers/volume-unit-provider';
 
 interface DeleteOrderDialogProps {
   isOpen: boolean;
@@ -26,6 +27,7 @@ export function DeleteOrderDialog({
   booking,
   onConfirmDelete,
 }: DeleteOrderDialogProps) {
+  const volume = useVolumeUnit();
   if (!booking) return null;
 
   const handleConfirm = () => {
@@ -69,7 +71,7 @@ export function DeleteOrderDialog({
             </span>
             {booking.volumeYards > 0 && (
               <span className="font-semibold text-slate-600 bg-white border border-slate-200 px-2 py-0.5 rounded-md text-[11px] shadow-2xs shrink-0">
-                {booking.volumeYards} yd³
+                {volume.format(booking.volumeYards)}
               </span>
             )}
           </div>

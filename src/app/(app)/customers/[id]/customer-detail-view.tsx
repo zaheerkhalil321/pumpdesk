@@ -34,36 +34,49 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { AppSelect } from '@/components/ui/app-select';
-import { StatusSwitch } from '@/components/ui/status-switch';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import {
   deleteJobSite,
   createContact,
   createJobSite,
-  updateCustomer,
   updateJobSite,
 } from '@/features/crm/server/actions';
 import {
   createContactSchema,
   createJobSiteSchema,
-  updateCustomerSchema,
   updateJobSiteSchema,
 } from '@/features/crm/schemas';
 import { reportAction } from '@/lib/action-feedback';
 import type { CustomerDetail, JobSiteItem } from '@/features/crm/types';
 import { CopyButton } from '@/components/ui/copy-button';
+import { CustomerFormDialog } from '@/components/customers/customer-form-dialog';
+import { DeleteCustomerDialog } from '@/components/customers/delete-customer-dialog';
 
 interface CustomerDetailViewProps {
   customer: CustomerDetail;
   notificationRows: CustomerNotificationRow[];
   canEditNotifications: boolean;
+  /** Owners and admins may delete a customer. */
+  canDelete: boolean;
+  /** Orders booked for this customer; with any, Delete offers Inactive instead. */
+  orderCount: number;
+  /** The company's other active customers, to warn when a rename matches one of them. */
+  otherCustomers: readonly { id: string; name: string }[];
 }
 
 type ActiveTab = 'overview' | 'contacts_sites';
 type NewContactRole = 'Site contact' | 'Primary contact' | 'Invoicing';
 
-export function CustomerDetailView({ customer, notificationRows, canEditNotifications }: CustomerDetailViewProps) {
+export function CustomerDetailView({
+  customer,
+  notificationRows,
+  canEditNotifications,
+  canDelete,
+  orderCount,
+  otherCustomers,
+}: CustomerDetailViewProps) {
+  const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const router = useRouter();
   const [isSaving, startSaving] = useTransition();
   const refresh = () => router.refresh();
@@ -104,16 +117,6 @@ export function CustomerDetailView({ customer, notificationRows, canEditNotifica
   const [siteState, setSiteState] = useState('ME');
   const [sitePostal, setSitePostal] = useState('');
 
-  // Edit Customer Form State
-  const [editCustName, setEditCustName] = useState(customer.name);
-  const [editCustPhone, setEditCustPhone] = useState(customer.phone);
-  const [editCustEmail, setEditCustEmail] = useState(customer.email);
-  const [editCustAddress, setEditCustAddress] = useState(customer.addressLine1);
-  const [editCustCity, setEditCustCity] = useState(customer.city);
-  const [editCustState, setEditCustState] = useState(customer.state);
-  const [editCustPostal, setEditCustPostal] = useState(customer.postalCode);
-  const [editCustStatus, setEditCustStatus] = useState<'Active' | 'Inactive'>(customer.status);
-
   // Actions
   const copyValue = (value: string, label: string) => {
     if (!value) return;
@@ -137,17 +140,7 @@ export function CustomerDetailView({ customer, notificationRows, canEditNotifica
     window.open(url, '_blank');
   };
 
-  const openEditCustomer = () => {
-    setEditCustName(customer.name);
-    setEditCustPhone(customer.phone);
-    setEditCustEmail(customer.email);
-    setEditCustAddress(customer.addressLine1);
-    setEditCustCity(customer.city);
-    setEditCustState(customer.state);
-    setEditCustPostal(customer.postalCode);
-    setEditCustStatus(customer.status);
-    setIsEditCustomerModalOpen(true);
-  };
+  const openEditCustomer = () => setIsEditCustomerModalOpen(true);
 
   const openAddSite = () => {
     setSiteName('');
@@ -269,36 +262,6 @@ export function CustomerDetailView({ customer, notificationRows, canEditNotifica
     });
   };
 
-  // Edit Customer Submit
-  const handleSaveCustomer = (e: React.FormEvent) => {
-    e.preventDefault();
-    const payload = {
-      id: customer.id,
-      version: customer.version,
-      businessName: editCustName,
-      phone: editCustPhone,
-      email: editCustEmail,
-      addressLine1: editCustAddress,
-      city: editCustCity,
-      state: editCustState,
-      postalCode: editCustPostal,
-      status: editCustStatus === 'Active' ? ('active' as const) : ('inactive' as const),
-    };
-    const check = updateCustomerSchema.safeParse(payload);
-    if (!check.success) {
-      const first = Object.values(check.error.flatten().fieldErrors).flat()[0];
-      toast.error(first ?? 'Please check the form.');
-      return;
-    }
-
-    startSaving(async () => {
-      const result = await updateCustomer(payload);
-      if (!reportAction(result, { entity: 'customer', refresh })) return;
-      setIsEditCustomerModalOpen(false);
-      toast.success('Customer details updated');
-    });
-  };
-
   // Filter contacts by search
   const filteredContacts = customer.contacts.filter((c) => {
     if (!contactSearchQuery.trim()) return true;
@@ -353,7 +316,20 @@ export function CustomerDetailView({ customer, notificationRows, canEditNotifica
               <span className="sm:hidden">Edit</span>
             </Button>
 
-            <Link href="/schedule">
+            {canDelete && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setIsDeleteOpen(true)}
+                aria-label="Delete customer"
+                className="h-9 px-2.5 text-xs font-semibold text-red-600 hover:bg-red-50 cursor-pointer gap-1.5"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Delete</span>
+              </Button>
+            )}
+
+            <Link href={`/orders/new?from=customer&customer=${customer.id}`}>
               <Button
                 size="sm"
                 className="h-9 px-3 sm:px-4 bg-brand hover:bg-brand-hover text-white text-xs font-semibold rounded-lg shadow-xs cursor-pointer gap-1.5"
@@ -496,6 +472,31 @@ export function CustomerDetailView({ customer, notificationRows, canEditNotifica
                     )}
                     </div>
                   </div>
+                </div>
+
+                {customer.extraEmails.length > 0 && (
+                  <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between py-1.5 border-b border-slate-100">
+                    <span className="text-slate-500 font-medium sm:w-32">More emails</span>
+                    <div className="flex-1 min-w-0 space-y-0.5">
+                      {customer.extraEmails.map((email) => (
+                        <button
+                          key={email}
+                          type="button"
+                          onClick={() => handleEmail(email)}
+                          className="block truncate text-left text-slate-900 font-medium hover:text-brand hover:underline cursor-pointer"
+                        >
+                          {email}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex items-start justify-between py-1.5 border-b border-slate-100">
+                  <span className="text-slate-500 font-medium w-32">Billing address</span>
+                  <span className="flex-1 text-slate-900 font-medium">
+                    {customer.billingSameAsAddress ? 'Same as physical address' : customer.billingAddress || 'Not set'}
+                  </span>
                 </div>
 
                 <div className="flex items-start justify-between py-1.5">
@@ -1193,119 +1194,13 @@ export function CustomerDetailView({ customer, notificationRows, canEditNotifica
       </Dialog>
 
       {/* ── 9. Dialog: Edit Customer ── */}
-      <Dialog open={isEditCustomerModalOpen} onOpenChange={setIsEditCustomerModalOpen}>
-        <DialogContent fullScreenOnMobile className="sm:max-w-[430px] p-6 rounded-2xl bg-white border border-slate-200 shadow-2xl space-y-4">
-          <DialogHeader>
-            <DialogTitle className="text-base font-bold text-slate-900 tracking-tight">
-              Edit {customer.name}
-            </DialogTitle>
-          </DialogHeader>
-
-          <form onSubmit={handleSaveCustomer} className="space-y-4">
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-700 block">Company name</label>
-              <Input
-                value={editCustName}
-                onChange={(e) => setEditCustName(e.target.value)}
-                className="h-10 text-xs sm:text-sm font-medium text-slate-900 border-slate-200 bg-white focus-visible:border-brand focus:border-brand outline-none rounded-lg shadow-2xs"
-                required
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-700 block">Main phone</label>
-              <PhoneInput
-                value={editCustPhone}
-                onValueChange={setEditCustPhone}
-                className="h-10 text-xs sm:text-sm font-medium text-slate-900 border-slate-200 bg-white focus-visible:border-brand focus:border-brand outline-none rounded-lg shadow-2xs"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-700 block">Email</label>
-              <Input
-                type="email"
-                value={editCustEmail}
-                onChange={(e) => setEditCustEmail(e.target.value)}
-                className="h-10 text-xs sm:text-sm font-medium text-slate-900 border-slate-200 bg-white focus-visible:border-brand focus:border-brand outline-none rounded-lg shadow-2xs"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-700 block">Street address <span className="font-normal text-slate-400">(optional)</span></label>
-              <Input
-                value={editCustAddress}
-                onChange={(e) => setEditCustAddress(e.target.value)}
-                placeholder="Optional: street or cross streets"
-                className="h-10 text-xs sm:text-sm font-medium text-slate-900 border-slate-200 bg-white placeholder:text-slate-400 focus-visible:border-brand focus:border-brand outline-none rounded-lg shadow-2xs transition-colors"
-              />
-            </div>
-
-            <div className="grid grid-cols-3 gap-3">
-              <div className="col-span-2 space-y-1.5">
-                <label className="text-xs font-semibold text-slate-700 block">City <span className="font-normal text-slate-400">(optional)</span></label>
-                <Input
-                  value={editCustCity}
-                  onChange={(e) => setEditCustCity(e.target.value)}
-                  placeholder="e.g. Rockland"
-                  className="h-10 text-xs sm:text-sm font-medium text-slate-900 border-slate-200 bg-white placeholder:text-slate-400 focus-visible:border-brand focus:border-brand outline-none rounded-lg shadow-2xs transition-colors"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-700 block">State <span className="font-normal text-slate-400">(optional)</span></label>
-                <Input
-                  value={editCustState}
-                  onChange={(e) => setEditCustState(e.target.value.toUpperCase())}
-                  maxLength={2}
-                  placeholder="ME"
-                  className="h-10 text-xs sm:text-sm font-medium text-slate-900 border-slate-200 bg-white placeholder:text-slate-400 focus-visible:border-brand focus:border-brand outline-none rounded-lg shadow-2xs transition-colors"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-700 block">ZIP code <span className="font-normal text-slate-400">(optional)</span></label>
-              <Input
-                value={editCustPostal}
-                onChange={(e) => setEditCustPostal(e.target.value)}
-                maxLength={10}
-                placeholder="e.g. 04841"
-                className="h-10 text-xs sm:text-sm font-medium text-slate-900 border-slate-200 bg-white placeholder:text-slate-400 focus-visible:border-brand focus:border-brand outline-none rounded-lg shadow-2xs transition-colors"
-              />
-            </div>
-
-            <StatusSwitch
-              title="Account status"
-              ariaLabel="Customer is active"
-              checked={editCustStatus === 'Active'}
-              onCheckedChange={(on) => setEditCustStatus(on ? 'Active' : 'Inactive')}
-              description={(on) =>
-                on
-                  ? 'Active: shows first in the customer list.'
-                  : 'Inactive: kept on file, listed after active customers.'
-              }
-            />
-
-            <div className="pt-3 flex items-center justify-end gap-2.5">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setIsEditCustomerModalOpen(false)}
-                className="h-9 px-4 text-xs font-semibold border-slate-200 bg-white hover:bg-slate-50 text-slate-700 rounded-lg cursor-pointer shadow-2xs transition-colors focus-visible:outline-none"
-              >
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                disabled={isSaving}
-                className="h-9 px-4.5 text-xs font-semibold bg-brand hover:bg-brand-hover text-white rounded-lg cursor-pointer shadow-xs transition-colors focus-visible:outline-none"
-              >
-                {isSaving ? 'Saving...' : 'Save changes'}
-              </Button>
-            </div>
-          </form>
-        </DialogContent>
-      </Dialog>
+<CustomerFormDialog
+  open={isEditCustomerModalOpen}
+  onOpenChange={setIsEditCustomerModalOpen}
+  customer={customer}
+  existingCustomers={otherCustomers}
+/>
+      <DeleteCustomerDialog open={isDeleteOpen} onOpenChange={setIsDeleteOpen} customer={customer} orderCount={orderCount} />
 
       {/* ── 10. Dialog: Edit / Delete Job Site ── */}
       <Dialog open={siteBeingEdited !== null} onOpenChange={(open) => !open && setSiteBeingEdited(null)}>

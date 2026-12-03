@@ -106,9 +106,11 @@ export async function listBranchOptions(): Promise<BranchOption[]> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from('branches')
-    .select('id, name')
-    .eq('is_active', true)
+    .select('id, name, is_active')
+    .is('deleted_at', null)
+    .order('is_active', { ascending: false })
     .order('name');
   if (error) throw error;
+  // Inactive branches come too, flagged, so a pump or operator already on one still shows it.
   return toBranchOptions(data ?? []);
 }

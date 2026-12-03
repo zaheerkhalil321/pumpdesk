@@ -2,7 +2,16 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { DndContext, DragOverlay, pointerWithin, type DragEndEvent, type DragMoveEvent } from '@dnd-kit/core';
-import { Truck, Plus, GripVertical, Clock, Check, TriangleAlert, FileText } from 'lucide-react';
+import {
+  Truck,
+  Plus,
+  GripVertical,
+  Clock,
+  Check,
+  TriangleAlert,
+  FileText,
+  Zap,
+} from 'lucide-react';
 import { DraggableCard, DroppableLane, useTimelineSensors } from './timeline-dnd';
 import { cn } from '@/lib/utils';
 import { PumpLane, ScheduleBooking } from './schedule-types';
@@ -13,6 +22,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { LiveBadge } from './live-badge';
 import { liveStateOf, progressStepOf, stageLabelOf, stageToneOf } from './live-status';
 import { useBoardClock, useLiveRefresh } from './use-board-clock';
+import { useVolumeUnit } from '@/components/providers/volume-unit-provider';
 
 /** "7:00 - 10:00 AM": a span between two hours, shortened when both are in the same half of the day. */
 function hourRangeLabel(startHour: number, endHour: number): string {
@@ -188,21 +198,37 @@ function NowLine({ hour, variant }: { hour: number; variant: 'header' | 'lane' }
 const HATCH = 'bg-slate-50 bg-[repeating-linear-gradient(135deg,transparent_0_5px,var(--color-slate-200)_5px_6px)]';
 
 /** A hatched strip beside a pour, for prep before it or clean-up after it. The label shows once the strip is wide enough. */
-function StripLabel({ kind, range, percent, className }: { kind: string; range: string; percent: number; className?: string }) {
+/**
+ * The words on a strip follow its real width on the board (its hours: one hour is one column), not its
+ * share of the card, so a half-hour setup is labelled the same on a short pour and a long one.
+ */
+function StripLabel({
+  kind,
+  range,
+  percent,
+  hours,
+  className,
+}: {
+  kind: string;
+  range: string;
+  percent: number;
+  hours: number;
+  className?: string;
+}) {
   return (
     <div
       className={cn('flex shrink-0 flex-col items-center justify-center overflow-hidden px-0.5 text-center', HATCH, STRIP_BASIS[percent], className)}
       title={`${kind} ${range}`}
     >
-      {percent >= 12 && <span className="text-[9px] font-bold leading-tight text-slate-600">{kind}</span>}
-      {percent >= 14 && <span className="text-[8px] font-medium leading-tight text-slate-500">{range.replace(' - ', '–').replace(/ (AM|PM)$/, '')}</span>}
+      {hours >= 0.4 && <span className="text-[10.5px] font-bold leading-tight text-slate-700">{kind}</span>}
+      {hours >= 0.45 && <span className="text-[9.5px] font-medium leading-tight text-slate-600">{range.replace(' - ', '–').replace(/ (AM|PM)$/, '')}</span>}
     </div>
   );
 }
 
 // Pours that overlap on one pump are stacked in tracks so none is hidden. Three tracks is the cap.
 const MAX_TRACKS = 3;
-const LANE_MIN_HEIGHT = ['min-h-[96px]', 'min-h-[192px]', 'min-h-[288px]'];
+const LANE_MIN_HEIGHT = ['min-h-[112px]', 'min-h-[224px]', 'min-h-[336px]'];
 const OVERLAY_ROWS = ['grid-rows-1', 'grid-rows-2', 'grid-rows-3'];
 const ROW_STARTS = ['row-start-1 row-end-2', 'row-start-2 row-end-3', 'row-start-3 row-end-4'];
 
@@ -224,8 +250,9 @@ const colIndex = (hour: number) => Math.max(0, Math.min(23, Math.floor(hour)));
 const colSpan = (durationHours: number) => Math.max(1, Math.min(24, Math.round(durationHours)));
 
 /**
- * The route of one pump through the day: from the shop to the first job, between jobs, and back to the shop.
- * A line between two jobs shows the drive time; it turns red when the gap is shorter than the drive.
+ * The drive into each job, drawn in the free space just before it: "Travel 30 min" over a line.
+ * It turns red when a job driven straight from the one before it has less time than the drive.
+ * After the day's last job, a short line shows the pump heading back.
  */
 function TravelConnectors({ ordered, trackOf }: { ordered: ScheduleBooking[]; trackOf: Map<string, number> }) {
   if (ordered.length === 0) return null;
@@ -236,48 +263,39 @@ function TravelConnectors({ ordered, trackOf }: { ordered: ScheduleBooking[]; tr
     return start + Math.min(colSpan(b.durationHours), 24 - start);
   };
 
-  const first = ordered[0];
-  const firstCol = colIndex(first.startHour);
-  if (firstCol >= 1) {
-    items.push(
-      <div
-        key="shop-out"
-        title="From the shop"
-        className={cn('flex items-center self-center', ROW_STARTS[trackOf.get(first.id) ?? 0], COL_STARTS[firstCol - 1], COL_SPANS[0])}
-      >
-        <span className="h-2 w-2 shrink-0 rounded-full bg-slate-400" />
-        <span className="h-px flex-1 bg-slate-400" />
-      </div>,
-    );
-  }
+  // Where the last job on each track ends, so a drive line never runs under another card.
+  const freeFrom = new Map<number, number>();
+  ordered.forEach((booking, i) => {
+    const track = trackOf.get(booking.id) ?? 0;
+    const start = colIndex(booking.startHour);
+    const free = start - (freeFrom.get(track) ?? 0);
+    freeFrom.set(track, Math.max(freeFrom.get(track) ?? 0, endCol(booking)));
+    if (free < 1 || booking.travelMinutes <= 0) return;
 
-  ordered.forEach((current, i) => {
-    const next = ordered[i + 1];
-    if (!next) return;
-    const track = trackOf.get(current.id) ?? 0;
-    if (!next.linkedToPrevious || trackOf.get(next.id) !== track) return;
-    const from = endCol(current);
-    const to = colIndex(next.startHour);
-    if (to - from < 1) return;
-    const gapMinutes = Math.round((next.startHour - (current.startHour + current.durationHours)) * 60);
-    const short = gapMinutes < next.travelMinutes;
+    const previous = ordered.slice(0, i).reverse().find((b) => (trackOf.get(b.id) ?? 0) === track);
+    const gapMinutes = previous
+      ? Math.round((booking.startHour - (previous.startHour + previous.durationHours)) * 60)
+      : Number.POSITIVE_INFINITY;
+    const short = booking.linkedToPrevious && gapMinutes < booking.travelMinutes;
+    const span = Math.min(free, Math.max(1, Math.ceil(booking.travelMinutes / 60)));
+    const label = `Travel ${formatDuration(booking.travelMinutes)}`;
+
     items.push(
       <div
-        key={`${current.id}-${next.id}`}
-        title={`${next.travelMinutes > 0 ? `${formatDuration(next.travelMinutes)} drive` : 'No drive time set'}${short ? ` - only ${formatDuration(Math.max(0, gapMinutes))} between jobs` : ''}`}
-        className={cn('relative flex items-center self-center', ROW_STARTS[track], COL_STARTS[from], COL_SPANS[to - from - 1])}
+        key={`travel-${booking.id}`}
+        title={`${label}${short ? ` - only ${formatDuration(Math.max(0, gapMinutes))} after the job before` : ''}`}
+        className={cn('relative flex items-center self-center', ROW_STARTS[track], COL_STARTS[start - span], COL_SPANS[span - 1])}
       >
+        <span className={cn('h-2 w-2 shrink-0 rounded-full', short ? 'bg-rose-500' : 'bg-slate-400')} />
         <span className={cn('h-0.5 flex-1', short ? 'bg-rose-500' : 'bg-slate-400')} />
-        {next.travelMinutes > 0 && (
-          <span
-            className={cn(
-              'absolute bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap text-[9px] font-bold leading-none',
-              short ? 'text-rose-600' : 'text-slate-500',
-            )}
-          >
-            {formatDuration(next.travelMinutes)}
-          </span>
-        )}
+        <span
+          className={cn(
+            'absolute bottom-1.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded bg-white/90 px-1 text-[11px] font-bold leading-tight',
+            short ? 'text-rose-600' : 'text-slate-600',
+          )}
+        >
+          {label}
+        </span>
       </div>,
     );
   });
@@ -288,7 +306,7 @@ function TravelConnectors({ ordered, trackOf }: { ordered: ScheduleBooking[]; tr
     items.push(
       <div
         key="shop-back"
-        title="Back to the shop"
+        title="Back to the yard"
         className={cn('flex items-center self-center', ROW_STARTS[trackOf.get(last.id) ?? 0], COL_STARTS[lastEnd], COL_SPANS[0])}
       >
         <span className="h-px flex-1 bg-slate-400" />
@@ -324,6 +342,7 @@ export function TimelineGrid({
   onBookingClick,
   onRescheduleBooking,
 }: TimelineGridProps) {
+  const volume = useVolumeUnit();
   const scrollRef = useRef<HTMLDivElement>(null);
 
   // Live board: a clock that ticks every 30 seconds, and fresh data while today is on screen.
@@ -559,7 +578,7 @@ export function TimelineGrid({
                         // Only a job that is really under way fills up; a late one has not started.
                         const progress = live === 'live' ? progressStepOf(booking, now) : null;
 
-                        const cardTooltip = `${booking.customerName}${booking.volumeYards > 0 ? ` • ${booking.volumeYards} yd³` : ''}\nSite: ${booking.jobSiteName}\nOperator: ${booking.operator || "Needs operator"} (${booking.dispatchStatus || "draft"})\nTime: ${timeRangeLabel(booking)} (${booking.durationHours}h)${overlap ? `\nOverlaps ${overlap.customerName} (${overlap.orderNumber}) at ${timeRangeLabel(overlap)}` : ""}\nDrag to reschedule (on a tablet, hold then drag) • Click to view details`;
+                        const cardTooltip = `${booking.customerName}${booking.volumeYards > 0 ? ` • ${volume.format(booking.volumeYards)}` : ''}\nSite: ${booking.jobSiteName}\nOperator: ${booking.operator || "Needs operator"} (${booking.dispatchStatus || "draft"})\nTime: ${timeRangeLabel(booking)} (${booking.durationHours}h)${overlap ? `\nOverlaps ${overlap.customerName} (${overlap.orderNumber}) at ${timeRangeLabel(overlap)}` : ""}\nDrag to reschedule (on a tablet, hold then drag) • Click to view details`;
 
                         return (
                           <DraggableCard
@@ -595,9 +614,10 @@ export function TimelineGrid({
                             )}
                             {prepPercent > 0 && (
                               <StripLabel
-                                kind="Prep"
+                                kind="Setup"
                                 range={hourRangeLabel(booking.startHour, booking.pourHour)}
                                 percent={prepPercent}
+                                hours={booking.pourHour - booking.startHour}
                                 className="rounded-l-lg"
                               />
                             )}
@@ -611,12 +631,14 @@ export function TimelineGrid({
                               !booking.operator && 'border-l-rose-500',
                               booking.operator && booking.dispatchStatus === 'dispatched' && 'border-l-emerald-500',
                               booking.operator && booking.dispatchStatus !== 'dispatched' && 'border-l-amber-500',
-                              booking.status === 'onsite' &&
+                              !overlap && booking.status === 'onsite' &&
                                 'bg-brand-light border-brand/40 text-brand hover:border-brand',
-                              booking.status === 'travel' &&
+                              !overlap && booking.status === 'travel' &&
                                 'bg-slate-100 border-slate-300 text-slate-700 hover:border-slate-400',
-                              booking.status === 'washout' &&
+                              !overlap && booking.status === 'washout' &&
                                 'bg-amber-50 border-amber-300 text-amber-900 hover:border-amber-400',
+                              // Two jobs on one pump at once: the whole block turns red so nobody misses it.
+                              overlap && 'bg-red-100 border-red-500 text-red-900 hover:border-red-600',
                               )}
                             >
                             {/* Row 1: Customer Name & Yards */}
@@ -628,18 +650,27 @@ export function TimelineGrid({
                                 <span
                                   className={cn(
                                     'font-bold truncate min-w-0 leading-tight',
-                                    isNarrow ? 'text-[11px]' : 'text-xs'
+                                    isNarrow ? 'text-xs' : 'text-sm'
                                   )}
                                 >
                                   {booking.customerName}
                                 </span>
+                                {booking.linesOnSite && (
+                                  <Zap className="h-3.5 w-3.5 shrink-0 text-red-600" aria-label="Power lines on site" />
+                                )}
                               </div>
                               {overlap && (
                                 <Tooltip>
                                   <TooltipTrigger
-                                    render={<span aria-label={`Overlaps ${overlap.customerName}`} className="shrink-0" />}
+                                    render={
+                                      <span
+                                        aria-label={`Overlaps ${overlap.customerName}`}
+                                        className="inline-flex shrink-0 items-center gap-0.5 rounded bg-red-600 px-1 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white"
+                                      />
+                                    }
                                   >
-                                    <TriangleAlert className="h-3.5 w-3.5 text-amber-600" />
+                                    <TriangleAlert className="h-3.5 w-3.5" />
+                                    {!isNarrow && <span>Overlap</span>}
                                   </TooltipTrigger>
                                   <TooltipContent side="top">
                                     Overlaps {overlap.customerName} ({overlap.orderNumber}) at {timeRangeLabel(overlap)}
@@ -659,10 +690,10 @@ export function TimelineGrid({
                                 <span
                                   className={cn(
                                     'font-bold uppercase tracking-wider rounded bg-white/90 shrink-0 shadow-2xs text-slate-800',
-                                    isNarrow ? 'text-[9px] px-1 py-0.2' : 'text-[10px] px-1.5 py-0.5',
+                                    isNarrow ? 'text-[10px] px-1 py-0.2' : 'text-xs px-1.5 py-0.5',
                                   )}
                                 >
-                                  {isNarrow ? `${booking.volumeYards}y` : `${booking.volumeYards} yd³`}
+                                  {isNarrow ? `${booking.volumeYards}${volume.unit === 'meters' ? 'm' : 'y'}` : volume.format(booking.volumeYards)}
                                 </span>
                               )}
                             </div>
@@ -671,7 +702,7 @@ export function TimelineGrid({
                             {isNarrow ? (
                               /* Short job: operator and status on one line, the time on its own line below. */
                               <>
-                                <div className="flex items-center gap-1 text-[9.5px] mt-0.5 min-w-0">
+                                <div className="flex items-center gap-1 text-[11px] mt-0.5 min-w-0">
                                   <span
                                     className={cn(
                                       'h-1.5 w-1.5 rounded-full shrink-0',
@@ -688,30 +719,30 @@ export function TimelineGrid({
                                   {/* Short labels here: "Late" instead of "Late · Not On Site". */}
                                   {live !== 'idle' && <LiveBadge tone={tone} label={live === 'late' ? 'Late' : stage} />}
                                 </div>
-                                <span className="mt-0.5 self-start whitespace-nowrap text-[9px] font-bold text-slate-600 bg-white/80 px-1 py-0.2 rounded">
+                                <span className="mt-0.5 self-start whitespace-nowrap text-[10.5px] font-bold text-slate-700 bg-white/80 px-1 py-0.2 rounded">
                                   {timeRangeLabel(booking).replace(' - ', '–')}
                                 </span>
                               </>
                             ) : (
                               /* Standard wide card row */
-                              <div className="flex items-center justify-between gap-1.5 text-[10.5px] opacity-90 mt-1 min-w-0">
+                              <div className="flex items-center justify-between gap-1.5 text-xs opacity-90 mt-1 min-w-0">
                                 <div className="flex items-center gap-1.5 min-w-0 flex-1">
                                   {/* Driver Status Micro Pill */}
                                   {!booking.operator ? (
-                                    <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[9.5px] font-bold bg-rose-50 border border-rose-200 text-rose-700 shrink-0 shadow-2xs">
+                                    <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[11px] font-bold bg-rose-50 border border-rose-200 text-rose-700 shrink-0 shadow-2xs">
                                       <span className="h-1.5 w-1.5 rounded-full bg-rose-500 shrink-0" />
                                       <span>No Operator</span>
                                     </span>
                                   ) : booking.dispatchStatus === 'dispatched' ? (
-                                    <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[9.5px] font-bold bg-emerald-50 border border-emerald-300 text-emerald-800 shrink-0 shadow-2xs">
+                                    <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[11px] font-bold bg-emerald-50 border border-emerald-300 text-emerald-800 shrink-0 shadow-2xs">
                                       <Check className="h-2.5 w-2.5 text-emerald-600 shrink-0" />
-                                      <span className="truncate max-w-[85px]">{booking.operator}</span>
+                                      <span className="truncate max-w-[110px]">{booking.operator}</span>
                                     </span>
                                   ) : (
-                                    <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[9.5px] font-bold bg-amber-50 border border-amber-300 border-dashed text-amber-900 shrink-0 shadow-2xs">
+                                    <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[11px] font-bold bg-amber-50 border border-amber-300 border-dashed text-amber-900 shrink-0 shadow-2xs">
                                       <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse shrink-0" />
-                                      <span className="truncate max-w-[75px]">{booking.operator}</span>
-                                      <span className="text-[8px] opacity-75 font-normal">Draft</span>
+                                      <span className="truncate max-w-[100px]">{booking.operator}</span>
+                                      <span className="text-[10px] opacity-75 font-normal">Draft</span>
                                     </span>
                                   )}
                                   {live !== 'idle' && <LiveBadge tone={tone} label={stage} />}
@@ -721,11 +752,11 @@ export function TimelineGrid({
                             {/* Row 3: pour time, then the site. Kept off row 2 so the status badge never gets squeezed. */}
                             {!isNarrow && (
                               <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
-                                <span className="shrink-0 flex items-center gap-0.5 text-[9.5px] font-semibold text-slate-600 bg-white/70 px-1 rounded">
-                                  <Clock className="h-2.5 w-2.5 inline" />
+                                <span className="shrink-0 flex items-center gap-0.5 text-[11px] font-semibold text-slate-700 bg-white/70 px-1 rounded">
+                                  <Clock className="h-3 w-3 inline" />
                                   {timeRangeLabel(booking)}
                                 </span>
-                                <span className="truncate text-[10.5px] font-medium text-slate-600">{booking.jobSiteName}</span>
+                                <span className="truncate text-xs font-medium text-slate-700">{booking.jobSiteName}</span>
                               </div>
                             )}
                             </div>
@@ -734,6 +765,7 @@ export function TimelineGrid({
                                 kind="Clean-up"
                                 range={hourRangeLabel(booking.pourHour + booking.pourHours, booking.startHour + booking.durationHours)}
                                 percent={cleanupPercent}
+                                hours={booking.startHour + booking.durationHours - (booking.pourHour + booking.pourHours)}
                                 className="rounded-r-lg"
                               />
                             )}

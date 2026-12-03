@@ -2,13 +2,18 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { MapPin, Pencil, Phone, Plus, Truck } from 'lucide-react';
+import { MapPin, Pencil, Phone, Plus, Trash2, Truck } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { StatusSwitch } from '@/components/ui/status-switch';
 import { BranchDialog } from '@/components/settings/branch-dialog';
+import { BranchYardsList } from '@/components/settings/branch-yards-list';
+import { DeleteBranchDialog } from '@/components/settings/delete-branch-dialog';
+import { YardDialog } from '@/components/settings/yard-dialog';
 import { updateBranch } from '@/features/branches/server/actions';
 import type { BranchItem } from '@/features/branches/types';
+import { updateYard } from '@/features/yards/server/actions';
+import type { YardItem } from '@/features/yards/types';
 import { reportAction } from '@/lib/action-feedback';
 import { cn } from '@/lib/utils';
 
@@ -17,12 +22,39 @@ function addressLine(b: BranchItem): string {
   return [b.streetAddress, b.city, [b.state, b.zipCode].filter(Boolean).join(' ')].filter(Boolean).join(', ');
 }
 
-/** The company's branches. Owners and admins add and edit them; the main one is the shop drive time starts from. */
-export function BranchesCard({ branches, canEdit }: { branches: BranchItem[]; canEdit: boolean }) {
+interface BranchesCardProps {
+  branches: BranchItem[];
+  yards: YardItem[];
+  /** Owners and admins add, edit and delete branches. */
+  canEdit: boolean;
+}
+
+/**
+ * The company's branches, each with its yards. Owners and admins add, edit and delete branches;
+ * the main one is the shop drive time starts from.
+ */
+export function BranchesCard({ branches, yards, canEdit }: BranchesCardProps) {
   const router = useRouter();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<BranchItem | null>(null);
+  const [deleting, setDeleting] = useState<BranchItem | null>(null);
+  const [yardDialog, setYardDialog] = useState<{ yard: YardItem | null; branchId: string | null } | null>(null);
   const refresh = () => router.refresh();
+
+  const branchIds = new Set(branches.map((b) => b.id));
+  const yardsOf = (branchId: string) => yards.filter((y) => y.branchId === branchId);
+  // Yards added before yards sat under a branch: shown apart until someone picks their branch.
+  const looseYards = yards.filter((y) => !y.branchId || !branchIds.has(y.branchId));
+  const activeBranches = branches.filter((b) => b.isActive).map((b) => ({ id: b.id, name: b.name }));
+
+  const setYardActive = async (yard: YardItem, isActive: boolean) => {
+    if (!yard.branchId) {
+      setYardDialog({ yard, branchId: null });
+      return;
+    }
+    const result = await updateYard({ id: yard.id, branchId: yard.branchId, name: yard.name, address: yard.address, isActive });
+    reportAction(result, { entity: 'yard', refresh });
+  };
 
   const open = (branch: BranchItem | null) => {
     setEditing(branch);
@@ -38,6 +70,8 @@ export function BranchesCard({ branches, canEdit }: { branches: BranchItem[]; ca
       city: b.city,
       state: b.state,
       zipCode: b.zipCode,
+      latitude: b.latitude,
+      longitude: b.longitude,
       phone: b.phone,
       isHq: b.isHq,
       isActive,
@@ -51,7 +85,8 @@ export function BranchesCard({ branches, canEdit }: { branches: BranchItem[]; ca
         <div>
           <h3 className="font-bold text-base text-slate-900">Branches</h3>
           <p className="text-xs text-slate-500 mt-0.5">
-            Locations the company runs from. The main branch is the shop that drive time starts from.
+            Locations the company runs from, with their yards. Drive time starts from the operator&apos;s yard, or the
+            main branch when they have none.
           </p>
         </div>
         {canEdit && (
@@ -103,6 +138,18 @@ export function BranchesCard({ branches, canEdit }: { branches: BranchItem[]; ca
                           <Pencil className="h-3.5 w-3.5" />
                         </Button>
                       )}
+                      {canEdit && !b.isHq && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-7 w-7 p-0 text-red-600 hover:bg-red-50 hover:text-red-700"
+                          aria-label={`Delete ${b.name}`}
+                          onClick={() => setDeleting(b)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      )}
                     </div>
                   </div>
                   <h4 className="text-sm font-bold text-slate-900">{b.name}</h4>
@@ -115,6 +162,12 @@ export function BranchesCard({ branches, canEdit }: { branches: BranchItem[]; ca
                       Add a street or town so drive time can start here.
                     </p>
                   )}
+                  <BranchYardsList
+                    yards={yardsOf(b.id)}
+                    onAdd={b.isActive ? () => setYardDialog({ yard: null, branchId: b.id }) : undefined}
+                    onEdit={(yard) => setYardDialog({ yard, branchId: b.id })}
+                    onSetActive={(yard, next) => void setYardActive(yard, next)}
+                  />
                 </div>
 
                 <div className="mt-4 flex items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs text-slate-600">
@@ -142,6 +195,32 @@ export function BranchesCard({ branches, canEdit }: { branches: BranchItem[]; ca
         </div>
       )}
 
+      {looseYards.length > 0 && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-4">
+          <h4 className="text-sm font-bold text-slate-900">Yards without a branch</h4>
+          <p className="mt-0.5 text-xs text-slate-600">Edit each one and pick the branch it belongs to.</p>
+          <BranchYardsList
+            yards={looseYards}
+            onEdit={(yard) => setYardDialog({ yard, branchId: null })}
+            onSetActive={(yard, next) => void setYardActive(yard, next)}
+          />
+        </div>
+      )}
+
+      <YardDialog
+        open={yardDialog !== null}
+        onOpenChange={(next) => !next && setYardDialog(null)}
+        yard={yardDialog?.yard ?? null}
+        defaultBranchId={yardDialog?.branchId ?? null}
+        branches={activeBranches}
+        onSaved={refresh}
+      />
+      <DeleteBranchDialog
+        branch={deleting}
+        yardCount={deleting ? yardsOf(deleting.id).filter((y) => y.isActive).length : 0}
+        onOpenChange={(next) => !next && setDeleting(null)}
+        onDeleted={refresh}
+      />
       <BranchDialog
         open={dialogOpen}
         onOpenChange={setDialogOpen}

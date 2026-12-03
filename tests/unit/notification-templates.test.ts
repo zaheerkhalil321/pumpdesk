@@ -45,7 +45,7 @@ describe('notification texts', () => {
 
   it('summarizes the pour', () => {
     expect(renderNotificationText('work_ticket_review', data)).toBe(
-      'Hi Dave, the pour for ORD-1524 is done: 36.5 yd³ pumped, 2.2 pump hours. Thank you! - Midcoast Concrete Pumping',
+      'Hi Dave, the pour for ORD-1524 is done: 36.5 yards pumped, 2.2 pump hours. Thank you! - Midcoast Concrete Pumping',
     );
   });
 
@@ -65,6 +65,7 @@ describe('notification texts', () => {
   it('has no text for the two messages that are not sent yet', () => {
     expect(renderNotificationText('pre_work_authorization', data)).toBeNull();
     expect(renderNotificationText('missing_job_details', data)).toBeNull();
-    expect(NOTIFICATION_EVENTS.filter((e) => NOTIFICATION_EVENT_INFO[e].automatic)).toHaveLength(4);
+    // The four status texts plus the confirmation request (which needs a link, so it has its own test).
+    expect(NOTIFICATION_EVENTS.filter((e) => NOTIFICATION_EVENT_INFO[e].automatic)).toHaveLength(5);
   });
 });

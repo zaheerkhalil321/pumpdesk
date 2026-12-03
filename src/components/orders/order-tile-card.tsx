@@ -18,6 +18,7 @@ import { cn } from '@/lib/utils';
 import * as m from 'motion/react-m';
 import { listItemMotion } from '@/lib/motion';
 import type { OrderItem } from '@/features/orders/types';
+import { useVolumeUnit } from '@/components/providers/volume-unit-provider';
 
 interface OrderTileCardProps {
   order: OrderItem;
@@ -25,6 +26,7 @@ interface OrderTileCardProps {
 }
 
 export function OrderTileCard({ order, onClick }: OrderTileCardProps) {
+  const volumeUnit = useVolumeUnit();
   const isUnassigned = order.isUnassigned || order.pump === 'Unassigned';
   const hasOperator = order.operator && order.operator !== 'Operator needed' && !isUnassigned;
   const operatorPhone = hasOperator ? order.operatorPhone : '';
@@ -112,7 +114,7 @@ export function OrderTileCard({ order, onClick }: OrderTileCardProps) {
               {!!volume && volume > 0 && (
                 <div className="bg-slate-50 border border-slate-200/70 rounded-lg px-2.5 py-1 flex items-center gap-1.5 text-xs font-bold text-slate-800 shadow-2xs shrink-0">
                   <Layers className="h-3 w-3 text-brand shrink-0" />
-                  <span>{volume} yd³</span>
+                  <span>{volumeUnit.format(volume)}</span>
                 </div>
               )}
 

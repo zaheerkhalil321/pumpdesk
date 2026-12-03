@@ -35,6 +35,7 @@ import {
   formatMinHours,
   parseMinHours,
 } from '@/features/fleet/format';
+import { pickableBranches } from '@/features/fleet/mappers';
 import type { BranchOption, OperatorItem, PumpItem } from '@/features/fleet/types';
 import { assignPumpOperator, deletePump, updatePump } from '@/features/fleet/server/actions';
 import { updatePumpSchema } from '@/features/fleet/schemas';
@@ -284,17 +285,10 @@ export function PumpDetailDialog({
     })),
   ];
 
-  // The list holds active branches only; a pump on a switched-off branch still shows it.
-  const branchName = currentPump.branchId
-    ? (branchOptions.find((b) => b.value === currentPump.branchId)?.label ?? 'Inactive branch')
-    : '';
-  const branchSelectOptions = [
-    { value: 'none', label: 'No branch' },
-    ...branchOptions,
-    ...(currentPump.branchId && branchName === 'Inactive branch'
-      ? [{ value: currentPump.branchId, label: branchName }]
-      : []),
-  ];
+  // Active branches, plus this pump's own branch with an "Inactive" badge if it was switched off.
+  const currentBranch = branchOptions.find((b) => b.value === currentPump.branchId);
+  const branchName = currentBranch?.label ?? '';
+  const branchSelectOptions = [{ value: 'none', label: 'No branch' }, ...pickableBranches(branchOptions, currentPump.branchId)];
 
   return (
     <>
@@ -775,7 +769,7 @@ export function PumpDetailDialog({
                       </h5>
                       <p className="text-xs text-amber-900/90 mt-1 leading-relaxed">
                         <strong>{currentPump.unitNumber}</strong> is scheduled for mandatory DOT inspection on{' '}
-                        <strong>{currentPump.nextInspection?.date || 'Upcoming'}</strong>. Ensure the rig is available{branchName && branchName !== 'Inactive branch' ? ` at ${branchName}` : ''}.
+                        <strong>{currentPump.nextInspection?.date || 'Upcoming'}</strong>. Ensure the rig is available{branchName && !currentBranch?.inactive ? ` at ${branchName}` : ''}.
                       </p>
                     </div>
                   </div>

@@ -19,6 +19,8 @@ export type TotpEnrollment = {
   qrCode: string;
   /** The same key as text, for typing into the app by hand. */
   secret: string;
+  /** otpauth:// link: on a phone, tapping it adds the code straight to the authenticator app. */
+  uri: string;
 };
 
 export type VerifiedFactor = { id: string; createdAt: string };
@@ -71,7 +73,7 @@ export async function startEnrollment(): Promise<MfaResult<TotpEnrollment>> {
     }
     return { ok: false, error: GENERIC_ERROR };
   }
-  return { ok: true, data: { factorId: data.id, qrCode: data.totp.qr_code, secret: data.totp.secret } };
+  return { ok: true, data: { factorId: data.id, qrCode: data.totp.qr_code, secret: data.totp.secret, uri: data.totp.uri } };
 }
 
 /** Checks a six-digit code. On success the session moves up to aal2. */

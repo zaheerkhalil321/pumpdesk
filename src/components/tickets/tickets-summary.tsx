@@ -3,6 +3,7 @@ import { ClipboardCheck, Clock, FileText, Ruler } from 'lucide-react';
 
 import type { TicketTotals } from '@/features/tickets/types';
 import { cn } from '@/lib/utils';
+import { useVolumeUnit } from '@/components/providers/volume-unit-provider';
 
 interface StatProps {
   icon: ComponentType<{ className?: string }>;
@@ -44,6 +45,7 @@ function Stat({ icon: Icon, label, value, hint, highlight, onClick }: StatProps)
 
 /** Four cards over the list, for the tickets the filters show. "Needs review" also filters to them. */
 export function TicketsSummary({ totals, onShowNeedsReview }: { totals: TicketTotals; onShowNeedsReview: () => void }) {
+  const volume = useVolumeUnit();
   return (
     <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
       <Stat
@@ -55,7 +57,7 @@ export function TicketsSummary({ totals, onShowNeedsReview }: { totals: TicketTo
         onClick={onShowNeedsReview}
       />
       <Stat icon={FileText} label="Tickets" value={String(totals.count)} hint="In this view" />
-      <Stat icon={Ruler} label="Yards pumped" value={`${totals.yardsPumped} yd³`} hint="Turned-in tickets" />
+      <Stat icon={Ruler} label={volume.unit === 'meters' ? 'Meters pumped' : 'Yards pumped'} value={volume.format(totals.yardsPumped)} hint="Turned-in tickets" />
       <Stat icon={Clock} label="Pump hours" value={`${totals.pumpHours} h`} hint="Pour start to finish" />
     </div>
   );

@@ -3,7 +3,7 @@ import { formatInTimeZone, fromZonedTime } from 'date-fns-tz';
 import type { ScheduleBooking } from '@/components/schedule/schedule-types';
 import type { Tables } from '@/types/database.types';
 import { toOrderStatus } from '@/features/orders/statuses';
-import type { FullOrderData, OrderItem } from '@/features/orders/types';
+import type { FullOrderData, OrderItem, UnfoldSide } from '@/features/orders/types';
 
 export type JobRow = Tables<'jobs'>;
 
@@ -65,7 +65,7 @@ export function localHour(iso: string, timezone: string): number {
 // ── Columns each query asks for ──
 
 export const JOB_COLUMNS =
-  'id, company_id, job_number, customer_id, job_site_id, site_label, job_name, pour_type, supplier_name, scheduled_start, scheduled_end, arrive_by, timezone, service_date, travel_minutes, linked_to_previous, prep_minutes, pump_minutes, cleanup_minutes, estimated_yards, min_pump_size, lines_on_site, purchase_order_number, collect_on_delivery, customer_notes, site_instructions, internal_note, billing_service, max_pump_size, extra_items, priority, booking_status, dispatch_status, field_status, confirmed_at, dispatched_at, cancelled_at, cancellation_reason, completed_at, version, created_by, updated_by, created_at, updated_at';
+  'id, company_id, job_number, customer_id, job_site_id, site_label, job_name, pour_type, supplier_name, scheduled_start, scheduled_end, arrive_by, timezone, service_date, travel_minutes, linked_to_previous, prep_minutes, pump_minutes, cleanup_minutes, estimated_yards, min_pump_size, lines_on_site, purchase_order_number, collect_on_delivery, customer_notes, site_instructions, internal_note, billing_service, max_pump_size, unfold_side, extra_items, priority, booking_status, dispatch_status, field_status, confirmed_at, dispatched_at, cancelled_at, cancellation_reason, completed_at, version, created_by, updated_by, created_at, updated_at';
 
 /** extra_items is a JSON list of {name, quantity}; anything else reads as no items. */
 function parseExtraItems(value: unknown): { name: string; quantity: number }[] {
@@ -75,6 +75,11 @@ function parseExtraItems(value: unknown): { name: string; quantity: number }[] {
     const { name, quantity } = item as { name?: unknown; quantity?: unknown };
     return typeof name === 'string' && typeof quantity === 'number' ? [{ name, quantity }] : [];
   });
+}
+
+/** Which side the boom unfolds on, or '' when not set. */
+export function toUnfoldSide(value: string | null): UnfoldSide | '' {
+  return value === 'passenger' || value === 'driver' ? value : '';
 }
 
 // ── Status ──
@@ -128,6 +133,9 @@ export function toFullOrder(h: HydratedJob): FullOrderData {
     secondOperatorId: h.secondOperator?.id ?? null,
     secondOperatorName: h.secondOperator?.name ?? '',
     maxPumpSize: job.max_pump_size ?? '',
+    unfoldSide: toUnfoldSide(job.unfold_side),
+    travelMinutes: job.travel_minutes,
+    createdByName: '',
     supplierName: job.supplier_name ?? '',
     linesOnSite: job.lines_on_site,
     customerNotes: job.customer_notes ?? '',
@@ -193,12 +201,17 @@ export function toBooking(h: HydratedJob): ScheduleBooking {
     pumpId: h.pump?.id ?? '',
     pumpCode: h.pump?.code,
     pumpModel: h.pump?.model,
+    customerId: job.customer_id,
     customerName: h.customerName,
     jobSiteName: job.site_label,
     address: h.siteAddress && h.siteAddress !== job.site_label ? h.siteAddress : undefined,
     serviceDate: formatInTimeZone(job.scheduled_start, tz, 'yyyy-MM-dd'),
     supplierName: job.supplier_name ?? undefined,
     minPumpSize: job.min_pump_size ?? undefined,
+    maxPumpSize: job.max_pump_size ?? undefined,
+    unfoldSide: toUnfoldSide(job.unfold_side),
+    linesOnSite: job.lines_on_site,
+    bookingStatus: job.booking_status,
     arriveByLabel: job.arrive_by ? clockOf(job.arrive_by, tz) : undefined,
     pourTimeLabel: clockOf(job.scheduled_start, tz),
     contactId: h.contact?.id,

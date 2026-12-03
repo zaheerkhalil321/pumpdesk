@@ -53,6 +53,8 @@ interface ScheduleBoardProps {
   unassignedJobs: ScheduleBooking[];
   /** Orders per day around the shown day, for the calendar. */
   dayCounts: DayCounts;
+  /** Owners and admins can delete an order from its popup. */
+  canDelete: boolean;
 }
 
 export function ScheduleBoard({
@@ -64,6 +66,7 @@ export function ScheduleBoard({
   bookings: savedBookings,
   unassignedJobs,
   dayCounts,
+  canDelete,
 }: ScheduleBoardProps) {
   const router = useRouter();
   const [, startSaving] = useTransition();
@@ -549,6 +552,7 @@ export function ScheduleBoard({
         booking={selectedDossierBooking}
         pumps={pumps}
         operators={orderOptions.operators}
+        canDelete={canDelete}
         onQuickEdit={handleQuickEditFromDossier}
         overlapWith={
           selectedDossierBooking && selectedDossierBooking.pumpId

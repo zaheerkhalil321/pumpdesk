@@ -38,6 +38,13 @@ export const updateCompanyProfileSchema = z.object({
   phone,
   email,
   website: optional(200),
+  /** Where the customer reads the terms they agree to on the confirmation page. https only. */
+  termsUrl: z
+    .string()
+    .trim()
+    .max(500, 'Keep this under 500 characters')
+    .refine((v) => v === '' || /^https:\/\/[^\s]+\.[^\s]+$/i.test(v), 'Use a full https:// link')
+    .transform((v) => (v === '' ? null : v)),
   streetAddress: optional(200),
   suiteUnit: optional(60),
   city: optional(80),

@@ -9,8 +9,11 @@
 /** The code screen. It sets up the app the first time and asks for a code after that. */
 export const MFA_PATH = '/mfa';
 
-/** Pages that work without any session: sign-in, password reset and the email link. */
-const PUBLIC_AUTH_PATHS = ['/login', '/forgot-password', '/reset-password', '/auth'];
+/**
+ * Pages that work without any session: sign-in, password reset, the email link, and the customer's
+ * pour confirmation page (/c/<secret>), whose secret link is checked by the database instead.
+ */
+const PUBLIC_AUTH_PATHS = ['/login', '/forgot-password', '/reset-password', '/auth', '/c'];
 
 function matches(pathname: string, path: string): boolean {
   return pathname === path || pathname.startsWith(`${path}/`);

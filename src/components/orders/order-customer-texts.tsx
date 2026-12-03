@@ -18,6 +18,10 @@ const SKIP_LABEL: Record<string, string> = {
   rule_off: 'message turned off',
   customer_off: 'turned off for this customer',
   no_operator: 'no operator assigned',
+  already_confirmed: 'already confirmed',
+  pour_started: 'pour already started',
+  no_link_domain: 'no website address set for links',
+  not_automatic: 'not sent automatically',
 };
 
 function statusText(delivery: OrderDelivery): string {

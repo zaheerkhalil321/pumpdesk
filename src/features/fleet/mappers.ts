@@ -184,6 +184,21 @@ export function mapPump(
   };
 }
 
-export function toBranchOptions(branches: { id: string; name: string }[]): BranchOption[] {
-  return branches.map((b) => ({ value: b.id, label: b.name }));
+export function toBranchOptions(branches: { id: string; name: string; is_active?: boolean }[]): BranchOption[] {
+  return branches.map((b) =>
+    b.is_active === false
+      ? {
+          value: b.id,
+          label: b.name,
+          inactive: true,
+          badge: 'Inactive',
+          badgeClassName: 'bg-amber-50 text-amber-800 border border-amber-300',
+        }
+      : { value: b.id, label: b.name },
+  );
+}
+
+/** The branches a picker offers: the active ones, plus the one already chosen even if it was switched off. */
+export function pickableBranches(options: readonly BranchOption[], currentId: string | null | undefined): BranchOption[] {
+  return options.filter((b) => !b.inactive || b.value === currentId);
 }

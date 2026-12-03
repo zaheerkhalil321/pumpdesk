@@ -14,6 +14,36 @@ interface CopyButtonProps {
   className?: string;
 }
 
+/**
+ * Copies text. The Clipboard API only works on https and localhost, so on a plain-http page (a phone
+ * testing on the local network) it falls back to the older select-and-copy way.
+ */
+async function copyText(value: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(value);
+      return true;
+    }
+  } catch {
+    // Fall through to the older way.
+  }
+  const area = document.createElement('textarea');
+  area.value = value;
+  area.setAttribute('readonly', '');
+  area.className = 'fixed -left-[9999px] top-0 opacity-0';
+  document.body.appendChild(area);
+  area.select();
+  area.setSelectionRange(0, value.length);
+  let ok = false;
+  try {
+    ok = document.execCommand('copy');
+  } catch {
+    ok = false;
+  }
+  area.remove();
+  return ok;
+}
+
 /** Small icon button that copies a phone number or email address and confirms with a toast. */
 export function CopyButton({ value, label, className }: CopyButtonProps) {
   const [copied, setCopied] = useState(false);
@@ -21,9 +51,7 @@ export function CopyButton({ value, label, className }: CopyButtonProps) {
 
   const handleCopy = async (e: React.MouseEvent) => {
     e.stopPropagation();
-    try {
-      await navigator.clipboard.writeText(value);
-    } catch {
+    if (!(await copyText(value))) {
       toast.error('Could not copy. Please copy it by hand.');
       return;
     }

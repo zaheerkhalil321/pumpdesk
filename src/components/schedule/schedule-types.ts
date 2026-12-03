@@ -20,6 +20,8 @@ export interface ScheduleBooking {
   version?: number;
   orderNumber: string;
   pumpId: string;
+  /** The customer's id: two customers can share a name. */
+  customerId?: string;
   customerName: string;
   jobSiteName: string;
   address?: string;
@@ -48,6 +50,13 @@ export interface ScheduleBooking {
   serviceDate?: string;
   supplierName?: string;
   minPumpSize?: string;
+  maxPumpSize?: string;
+  /** Which side the boom unfolds on; '' when not set. */
+  unfoldSide?: 'passenger' | 'driver' | '';
+  /** Power lines on site: shown in red wherever the job is. */
+  linesOnSite?: boolean;
+  /** The order's booking status, e.g. 'pending' until the customer or dispatch confirms it. */
+  bookingStatus?: 'pending' | 'inspection_pending' | 'confirmed' | 'turned_in' | 'reviewed' | 'cancelled' | 'no_show';
   /** Real arrival and pour times, e.g. "6:00 AM". */
   arriveByLabel?: string;
   pourTimeLabel?: string;

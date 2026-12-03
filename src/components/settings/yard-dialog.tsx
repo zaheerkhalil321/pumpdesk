@@ -2,10 +2,12 @@
 
 import { useEffect } from 'react';
 import { Loader2 } from 'lucide-react';
-import { useForm } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from 'sonner';
 
+import { AddressAutocomplete } from '@/components/ui/address-autocomplete';
+import { AppSelect } from '@/components/ui/app-select';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { FormField } from '@/components/ui/form-field';
@@ -20,28 +22,39 @@ interface YardDialogProps {
   onOpenChange: (open: boolean) => void;
   /** The yard being edited, or null to add a new one. */
   yard: YardItem | null;
+  /** The branch a new yard goes under (the card it was added from). */
+  defaultBranchId: string | null;
+  /** The branches a yard can belong to. */
+  branches: readonly { id: string; name: string }[];
   onSaved: () => void;
 }
 
 /** Adds or edits a yard: a name and the address Google drives from. */
-export function YardDialog({ open, onOpenChange, yard, onSaved }: YardDialogProps) {
+export function YardDialog({ open, onOpenChange, yard, defaultBranchId, branches, onSaved }: YardDialogProps) {
   const {
     register,
     handleSubmit,
     reset,
+    control,
     formState: { errors, isSubmitting },
   } = useForm<YardFormValues>({
     resolver: zodResolver(createYardSchema),
-    defaultValues: { name: '', address: '' },
+    defaultValues: { branchId: '', name: '', address: '' },
   });
 
   useEffect(() => {
-    if (open) reset({ name: yard?.name ?? '', address: yard?.address ?? '' });
-  }, [open, yard, reset]);
+    if (open) {
+      reset({
+        branchId: yard?.branchId ?? defaultBranchId ?? '',
+        name: yard?.name ?? '',
+        address: yard?.address ?? '',
+      });
+    }
+  }, [open, yard, defaultBranchId, reset]);
 
   const onSubmit = async (values: YardFormValues) => {
     const result = yard
-      ? await updateYard({ id: yard.id, name: values.name, address: values.address, isActive: yard.isActive })
+      ? await updateYard({ ...values, id: yard.id, isActive: yard.isActive })
       : await createYard(values);
     if (!reportAction(result, { entity: 'yard' })) return;
     toast.success(yard ? 'Yard updated' : 'Yard added', { description: values.name.trim() });
@@ -66,12 +79,39 @@ export function YardDialog({ open, onOpenChange, yard, onSaved }: YardDialogProp
             <FormField id="yard-name" label="Name" error={errors.name?.message}>
               <Input id="yard-name" autoFocus placeholder="Yard #1" className="h-10 text-sm" {...register('name')} />
             </FormField>
+            <FormField id="yard-branch" label="Branch" error={errors.branchId?.message}>
+              <Controller
+                control={control}
+                name="branchId"
+                render={({ field }) => (
+                  <AppSelect
+                    id="yard-branch"
+                    value={field.value}
+                    onChange={field.onChange}
+                    options={branches.map((b) => ({ value: b.id, label: b.name }))}
+                    placeholder="Pick a branch"
+                    error={Boolean(errors.branchId)}
+                    className="h-10 w-full text-sm"
+                  />
+                )}
+              />
+            </FormField>
             <FormField id="yard-address" label="Address" error={errors.address?.message}>
-              <Input
-                id="yard-address"
-                placeholder="54 Montgomery Ave, Warren, ME 04864"
-                className="h-10 text-sm"
-                {...register('address')}
+              <Controller
+                control={control}
+                name="address"
+                render={({ field }) => (
+                  <AddressAutocomplete
+                    id="yard-address"
+                    value={field.value}
+                    onChange={field.onChange}
+                    onBlur={field.onBlur}
+                    onPick={(text) => field.onChange(text)}
+                    placeholder="Start typing, e.g. 54 Montgomery Ave, Warren"
+                    error={Boolean(errors.address)}
+                    className="h-10 text-sm"
+                  />
+                )}
               />
             </FormField>
             <div className="flex items-center justify-end gap-2 pt-2">

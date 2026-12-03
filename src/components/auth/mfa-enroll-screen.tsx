@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { RotateCcw } from 'lucide-react';
+import { KeyRound, RotateCcw } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { CopyButton } from '@/components/ui/copy-button';
@@ -28,10 +28,19 @@ function EnrollmentKey({ enrollment }: { enrollment: TotpEnrollment }) {
         alt="QR code for your authenticator app"
         className="size-44 rounded-md bg-white p-2"
       />
+      {/* On a phone the QR code is on the same screen, so this link adds the code straight to the app. */}
+      <a
+        href={enrollment.uri}
+        className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-hover md:hidden"
+      >
+        <KeyRound className="size-4" />
+        Add to authenticator app
+      </a>
       <div className="flex w-full flex-col gap-1 text-center">
         <span className="text-xs text-muted-foreground">Can&apos;t scan it? Type this key instead:</span>
         <span className="flex items-center justify-center gap-1.5">
-          <code className="break-all font-mono text-sm font-semibold tracking-wide text-foreground">
+          {/* One tap selects the whole key, so it is easy to copy by hand on a phone. */}
+          <code className="select-all break-all font-mono text-sm font-semibold tracking-wide text-foreground">
             {groupSecret(enrollment.secret)}
           </code>
           <CopyButton value={enrollment.secret} label="Key" />

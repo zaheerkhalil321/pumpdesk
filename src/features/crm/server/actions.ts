@@ -6,6 +6,7 @@ import { authedAction } from '@/server/action';
 import { NotFoundError, StaleVersionError } from '@/server/errors';
 import {
   deleteContactSchema,
+  deleteCustomerSchema,
   deleteJobSiteSchema,
   createContactSchema,
   createCustomerSchema,
@@ -39,6 +40,32 @@ function splitName(full: string): { first: string; last: string | null } {
 
 // ── Customers ───────────────────────────────────────────────────
 
+/** Address columns: the customer's address, and the billing address (the same one unless told otherwise). */
+function customerAddressColumns(input: {
+  addressLine1?: string | null;
+  city?: string | null;
+  state?: string | null;
+  postalCode?: string | null;
+  billingSameAsAddress: boolean;
+  billingAddressLine1?: string | null;
+  billingCity?: string | null;
+  billingState?: string | null;
+  billingPostalCode?: string | null;
+}) {
+  const same = input.billingSameAsAddress;
+  return {
+    address_line_1: input.addressLine1 ?? null,
+    city: input.city ?? null,
+    state: input.state ?? null,
+    postal_code: input.postalCode ?? null,
+    billing_same_as_address: same,
+    billing_address_line_1: (same ? input.addressLine1 : input.billingAddressLine1) ?? null,
+    billing_city: (same ? input.city : input.billingCity) ?? null,
+    billing_state: (same ? input.state : input.billingState) ?? null,
+    billing_postal_code: (same ? input.postalCode : input.billingPostalCode) ?? null,
+  };
+}
+
 export const createCustomer = authedAction({
   schema: createCustomerSchema,
   roles: CRM_EDITORS,
@@ -49,10 +76,8 @@ export const createCustomer = authedAction({
         business_name: input.businessName,
         phone: input.phone ?? null,
         email: input.email ?? null,
-        billing_address_line_1: input.addressLine1 ?? null,
-        billing_city: input.city ?? null,
-        billing_state: input.state ?? null,
-        billing_postal_code: input.postalCode ?? null,
+        extra_emails: input.extraEmails,
+        ...customerAddressColumns(input),
         status: input.status,
       })
       .select('id')
@@ -100,10 +125,8 @@ export const updateCustomer = authedAction({
         business_name: input.businessName,
         phone: input.phone,
         email: input.email,
-        billing_address_line_1: input.addressLine1,
-        billing_city: input.city,
-        billing_state: input.state,
-        billing_postal_code: input.postalCode,
+        extra_emails: input.extraEmails,
+        ...customerAddressColumns(input),
         status: input.status,
       })
       .eq('id', input.id)
@@ -114,6 +137,20 @@ export const updateCustomer = authedAction({
 
     revalidateCrm(input.id);
     return { id: input.id, version: data[0].version };
+  },
+});
+
+/** Delete customer: owners and admins, and only when the customer has no orders (else mark them Inactive). */
+export const deleteCustomer = authedAction({
+  schema: deleteCustomerSchema,
+  roles: ['owner', 'admin'],
+  run: async ({ input, supabase }) => {
+    const { error } = await supabase.rpc('delete_customer', { p_customer: input.id });
+    if (error) throw error;
+    revalidateCrm(input.id);
+    revalidatePath('/orders/new');
+    revalidatePath('/schedule');
+    return { id: input.id };
   },
 });
 

@@ -18,13 +18,14 @@ import {
   MapPin,
   Phone,
   MessageSquare,
-  FileText,
   ArrowUpRight,
+  Zap,
   User,
   UserCheck,
   Send,
   Check,
   TriangleAlert,
+  Trash2,
 } from 'lucide-react';
 import Link from 'next/link';
 import { ScheduleBooking, PumpLane } from './schedule-types';
@@ -36,6 +37,8 @@ import { toast } from 'sonner';
 import { AppSelect, SelectOption } from '@/components/ui/app-select';
 import { cn } from '@/lib/utils';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { useVolumeUnit } from '@/components/providers/volume-unit-provider';
+import { DeleteOrderConfirmDialog } from '@/components/orders/delete-order-confirm-dialog';
 
 interface OrderDossierModalProps {
   isOpen: boolean;
@@ -49,6 +52,8 @@ interface OrderDossierModalProps {
   overlapWith?: ScheduleBooking | null;
   /** Opens that other order's popup. */
   onOpenOrder?: (booking: ScheduleBooking) => void;
+  /** Owners and admins see "Delete order" in the footer. */
+  canDelete?: boolean;
 }
 
 export function OrderDossierModal({
@@ -60,7 +65,10 @@ export function OrderDossierModal({
   onQuickEdit,
   overlapWith,
   onOpenOrder,
+  canDelete = false,
 }: OrderDossierModalProps) {
+  const [isDeleteOpen, setIsDeleteOpen] = React.useState(false);
+  const volume = useVolumeUnit();
   const router = useRouter();
   const [isSaving, startSaving] = React.useTransition();
   const [isChangingOperator, setIsChangingOperator] = React.useState(false);
@@ -108,12 +116,15 @@ export function OrderDossierModal({
       : [pourTimeStr, ...QUARTER_HOUR_CLOCKS]
   ).map((clock) => ({ value: clock, label: clock }));
 
-  // Status shown in the banner, from the real dispatch state.
-  const statusText = isDispatched
-    ? 'Dispatched to operator'
+  // The dispatch state, as a small pill next to the order number.
+  const dispatchPill = isDispatched
+    ? { label: 'Dispatched', className: 'bg-emerald-50 text-emerald-800 border-emerald-200' }
     : operatorDisplayName
-    ? 'Operator assigned • Not dispatched yet'
-    : 'Needs operator';
+      ? { label: 'Awaiting dispatch', className: 'bg-slate-100 text-slate-700 border-slate-200' }
+      : { label: 'Needs operator', className: 'bg-rose-50 text-rose-700 border-rose-200' };
+  const notConfirmed = booking.bookingStatus === 'pending' || booking.bookingStatus === 'inspection_pending';
+  const operatorFirstName = operatorDisplayName.split(' ')[0] || operatorDisplayName;
+  const pumpLine = [assignedPump ? `Pump ${assignedPump.code}` : pumpCode, assignedPump?.boomLength].filter(Boolean).join(' · ');
 
   // Texts and calls open the phone's own apps.
   const personFor = (recipient: 'contact' | 'operator') =>
@@ -208,375 +219,287 @@ export function OrderDossierModal({
   const directionsQuery = [displayStreet, displayCityStateZip].filter(Boolean).join(', ');
 
   return (
-    <>
-      <Dialog open={isOpen} onOpenChange={onOpenChange}>
-        <DialogContent
-          showCloseButton={false}
-          className="w-[calc(100%-1.5rem)] sm:max-w-[450px] p-4 sm:p-6 rounded-2xl bg-white gap-3.5 sm:gap-4 border border-slate-200/90 shadow-2xl max-h-[92vh] overflow-y-auto overflow-x-hidden"
-        >
-          {/* ── Top Header: Order Number + Close Button ── */}
-          <div className="flex items-center justify-between">
-            <DialogHeader className="p-0">
-              <DialogTitle className="text-lg font-bold tracking-tight text-slate-900">
-                {booking.orderNumber}
-              </DialogTitle>
-            </DialogHeader>
-
-            <DialogClose render={<ModalCloseButton size="sm" />} />
-          </div>
-
-          {/* ── Live Operational Status Banner ── */}
-          <div className="space-y-1.5">
-            <div className="px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-xl bg-brand-light border border-brand/20 flex items-center justify-between gap-2 text-xs sm:text-sm">
-              <div className="flex items-center gap-2 font-semibold text-brand truncate min-w-0">
-                <span className="h-2 w-2 rounded-full bg-brand animate-pulse shrink-0" />
-                <span className="truncate">{statusText}</span>
-              </div>
-            </div>
-          </div>
-
-          {/* ── Overlap warning: allowed, but worth a second look ── */}
-          {overlapWith && (
-            <div className="flex items-start justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-900">
-              <div className="flex min-w-0 items-start gap-2">
-                <TriangleAlert className="mt-px h-4 w-4 shrink-0 text-amber-600" />
-                <span>
-                  <span className="font-semibold">Overlaps another pour on this pump.</span>{' '}
-                  {overlapWith.customerName} ({overlapWith.orderNumber}) is on it from{' '}
-                  {clockFromHour(overlapWith.startHour)} to {clockFromHour(overlapWith.startHour + overlapWith.durationHours)}.
+    <Dialog open={isOpen} onOpenChange={onOpenChange}>
+      <DialogContent
+        showCloseButton={false}
+        className="w-[calc(100%-1.5rem)] sm:max-w-[420px] p-5 rounded-2xl bg-white gap-4 border border-slate-200/90 shadow-2xl max-h-[92vh] overflow-y-auto overflow-x-hidden"
+      >
+        {/* ── Header: job name, order number and status, pour type and date ── */}
+        <div className="flex items-start justify-between gap-3">
+          <DialogHeader className="p-0 min-w-0 space-y-1.5">
+            <DialogTitle className="text-xl font-bold tracking-tight text-slate-900 leading-snug">
+              {booking.customerName}
+            </DialogTitle>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-sm font-bold text-slate-900">{booking.orderNumber}</span>
+              <span className={cn('rounded-full border px-2 py-0.5 text-[11px] font-semibold', dispatchPill.className)}>
+                {dispatchPill.label}
+              </span>
+              {notConfirmed && (
+                <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                  {/* Same words as the order's Status, so the popup and the order form agree. */}
+                  {booking.bookingStatus === 'inspection_pending' ? 'Inspection pending' : 'Pending'}
                 </span>
-              </div>
-              {onOpenOrder && (
-                <button
-                  type="button"
-                  onClick={() => onOpenOrder(overlapWith)}
-                  className="shrink-0 cursor-pointer rounded-md px-1.5 py-0.5 font-semibold text-amber-800 underline-offset-2 hover:underline"
-                >
-                  View {overlapWith.orderNumber}
-                </button>
               )}
             </div>
-          )}
-
-          {/* ── Customer & Pour Information ── */}
-          <div className="space-y-1">
-            <h3 className="text-xl font-bold text-[#0B1B3D] tracking-tight leading-snug">
-              {booking.customerName || 'Turner Construction'}
-            </h3>
-            <p className="text-sm text-slate-500 font-medium">
-              {[booking.pourType, booking.volumeYards ? `${booking.volumeYards} yd³` : '', serviceDateLabel].filter(Boolean).join(' • ')}
+            <p className="text-xs text-slate-500 font-medium">
+              {[booking.pourType, booking.volumeYards ? volume.format(booking.volumeYards) : '', serviceDateLabel]
+                .filter(Boolean)
+                .join(' • ')}
             </p>
-          </div>
+          </DialogHeader>
+          <DialogClose render={<ModalCloseButton size="sm" />} />
+        </div>
 
-          {/* ── Job Site Address with Directions ── */}
-          <div className="flex items-start justify-between gap-2 pt-0.5">
-            <div className="flex items-start gap-2 min-w-0">
-              <MapPin className="h-4.5 w-4.5 text-slate-400 shrink-0 mt-0.5" />
-              <div className="text-sm text-slate-700 leading-snug">
-                <p className="font-semibold text-slate-900">
-                  {displayStreet}
-                </p>
-                {displayCityStateZip && (
-                  <p className="text-slate-500 mt-0.5 text-xs">
-                    {displayCityStateZip}
-                  </p>
-                )}
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() =>
-                window.open(
-                  `https://maps.google.com/?q=${encodeURIComponent(directionsQuery)}`,
-                  '_blank'
-                )
-              }
-              className="inline-flex items-center gap-1 text-xs sm:text-sm text-brand font-semibold hover:underline shrink-0 cursor-pointer pt-0.5"
-            >
-              <span>Directions</span>
-              <ArrowUpRight className="h-3.5 w-3.5" />
-            </button>
-          </div>
-
-          {/* ── Arrival & Pour Timings Box ── */}
-          <div className="grid grid-cols-2 gap-3 py-2.5 px-4 rounded-xl border border-slate-200/90 bg-slate-50/60 text-xs">
-            <div>
-              <span className="text-xs text-slate-500 block font-medium">Arrive by</span>
-              <span className="text-base font-bold text-slate-900 block mt-0.5">
-                {arriveTimeStr}
+        {/* ── Overlap warning: allowed, but worth a second look ── */}
+        {overlapWith && (
+          <div className="flex items-start justify-between gap-2 rounded-xl border border-red-300 bg-red-50 px-3 py-2.5 text-xs text-red-900">
+            <div className="flex min-w-0 items-start gap-2">
+              <TriangleAlert className="mt-px h-4 w-4 shrink-0 text-red-600" />
+              <span>
+                <span className="font-bold">Overlap.</span> {overlapWith.customerName} ({overlapWith.orderNumber}) is on
+                this pump from {clockFromHour(overlapWith.startHour)} to{' '}
+                {clockFromHour(overlapWith.startHour + overlapWith.durationHours)}.
               </span>
             </div>
-            <div className="border-l border-slate-200/90 pl-4">
-              <span className="text-xs text-slate-500 block font-medium">Pour</span>
-              <AppSelect
-                size="sm"
-                value={pourTimeStr}
-                onChange={handlePourTimeChange}
-                options={pourTimeOptions}
-                disabled={isSaving}
-                className="mt-0.5 h-9 text-sm font-bold"
-                contentClassName="max-h-64"
-              />
-            </div>
+            {onOpenOrder && (
+              <button
+                type="button"
+                onClick={() => onOpenOrder(overlapWith)}
+                className="shrink-0 cursor-pointer rounded-md px-1.5 py-0.5 font-semibold text-red-800 underline-offset-2 hover:underline"
+              >
+                View
+              </button>
+            )}
           </div>
+        )}
 
-          {/* ── Customer Contact (only when the order has one) ── */}
-          {contactName && (
-            <div className="space-y-1.5 pt-1">
-              <label className="text-xs font-semibold text-slate-500 block">
-                Customer contact
-              </label>
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
-                  <div className="h-8 w-8 rounded-full bg-slate-100 flex items-center justify-center shrink-0 text-slate-500">
-                    <User className="h-4 w-4" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <span className="text-xs sm:text-sm font-semibold text-slate-800 truncate block">
-                      {contactName}
-                    </span>
-                  </div>
-                </div>
-                {contactPhone && (
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => handleCall('contact')}
-                      className="h-8 px-2.5 sm:px-3 rounded-lg border-slate-200 text-xs font-semibold text-slate-700 hover:bg-brand-light hover:text-brand hover:border-brand/30 gap-1 sm:gap-1.5 transition-colors cursor-pointer"
-                    >
-                      <Phone className="h-3.5 w-3.5 text-brand" />
-                      <span>Call</span>
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => handleText('contact')}
-                      className="h-8 px-2.5 sm:px-3 rounded-lg border-slate-200 text-xs font-semibold text-slate-700 hover:bg-brand-light hover:text-brand hover:border-brand/30 gap-1 sm:gap-1.5 transition-colors cursor-pointer"
-                    >
-                      <MessageSquare className="h-3.5 w-3.5 text-brand" />
-                      <span>Text</span>
-                    </Button>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* ── Operator Details & Dispatch Action ── */}
-          <div className="space-y-2 pt-1 border-t border-slate-100">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-semibold text-slate-500 block">
-                Operator • {pumpCode}
-              </label>
-              {operatorDisplayName && !isChangingOperator && (
-                <button
-                  type="button"
-                  onClick={() => setIsChangingOperator(true)}
-                  className="text-xs text-brand font-semibold hover:underline cursor-pointer"
-                >
-                  Change operator
-                </button>
+        {/* ── Job site with directions ── */}
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex items-start gap-2 min-w-0">
+            <MapPin className="h-4 w-4 text-slate-400 shrink-0 mt-0.5" />
+            <div className="text-sm leading-snug min-w-0">
+              <p className="font-semibold text-slate-900">{displayStreet}</p>
+              {displayCityStateZip && <p className="text-slate-500 mt-0.5 text-xs">{displayCityStateZip}</p>}
+              {booking.linesOnSite && (
+                <p className="mt-1 inline-flex items-center gap-1 text-xs font-bold text-red-600">
+                  <Zap className="h-3.5 w-3.5 shrink-0" />
+                  Power lines on site
+                </p>
               )}
             </div>
+          </div>
+          <a
+            href={`https://maps.google.com/?q=${encodeURIComponent(directionsQuery)}`}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-0.5 text-xs text-brand font-semibold hover:underline shrink-0"
+          >
+            <span>Directions</span>
+            <ArrowUpRight className="h-3.5 w-3.5" />
+          </a>
+        </div>
 
-            {operatorDisplayName && !isChangingOperator ? (
-              <>
-                <div className="flex items-center justify-between gap-2 p-2.5 sm:p-3 rounded-xl bg-slate-50/80 border border-slate-200/80">
-                  <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
-                    <Avatar className="h-9 w-9 rounded-full border border-slate-200/80 shrink-0">
-                      <AvatarFallback className="bg-brand-light text-brand font-bold text-xs">
-                        {operatorDisplayName
-                          .split(' ')
-                          .map((n) => n[0])
-                          .join('')}
-                      </AvatarFallback>
-                    </Avatar>
-                    <div className="min-w-0 flex-1">
-                      <span className="text-xs sm:text-sm font-bold text-slate-900 truncate block">
-                        {operatorDisplayName}
-                      </span>
-                    </div>
-                  </div>
-                  {operatorPhone && (
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => handleCall('operator')}
-                      className="h-8 px-2.5 sm:px-3 rounded-lg border-slate-200 text-xs font-semibold text-slate-700 hover:bg-brand-light hover:text-brand hover:border-brand/30 gap-1 sm:gap-1.5 transition-colors cursor-pointer"
-                    >
-                      <Phone className="h-3.5 w-3.5 text-brand" />
-                      <span>Call</span>
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => handleText('operator')}
-                      className="h-8 px-2.5 sm:px-3 rounded-lg border-slate-200 text-xs font-semibold text-slate-700 hover:bg-brand-light hover:text-brand hover:border-brand/30 gap-1 sm:gap-1.5 transition-colors cursor-pointer"
-                    >
-                      <MessageSquare className="h-3.5 w-3.5 text-brand" />
-                      <span>Text</span>
-                    </Button>
-                  </div>
-                  )}
+        {/* ── Arrive by | Pour time ── */}
+        <div className="grid grid-cols-2 gap-3 border-y border-slate-100 py-3">
+          <div>
+            <span className="text-xs text-slate-500 block font-medium">Arrive by</span>
+            <span className="text-base font-bold text-slate-900 block mt-1">{arriveTimeStr}</span>
+          </div>
+          <div className="border-l border-slate-100 pl-3">
+            <span className="text-xs text-slate-500 block font-medium">Pour time</span>
+            <AppSelect
+              size="sm"
+              value={pourTimeStr}
+              onChange={handlePourTimeChange}
+              options={pourTimeOptions}
+              disabled={isSaving}
+              className="mt-1 h-9 text-sm font-bold"
+              contentClassName="max-h-64"
+            />
+          </div>
+        </div>
+
+        {/* ── Operator and dispatch ── */}
+        {operatorDisplayName && !isChangingOperator ? (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Avatar className="h-9 w-9 rounded-full border border-slate-200/80 shrink-0">
+                  <AvatarFallback className="bg-slate-100 text-slate-700 font-bold text-xs">
+                    {operatorDisplayName
+                      .split(' ')
+                      .map((n) => n[0])
+                      .join('')}
+                  </AvatarFallback>
+                </Avatar>
+                <div className="min-w-0">
+                  <span className="text-sm font-bold text-slate-900 truncate block">{operatorDisplayName}</span>
+                  <span className="text-xs text-slate-500 truncate block">{pumpLine}</span>
                 </div>
-
-                {/* Dispatch to Operator Action Box */}
-                {isDispatched ? (
-                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs">
-                    <div className="flex items-center gap-2">
-                      <Check className="h-4 w-4 text-emerald-600 shrink-0" />
-                      <span className="text-xs font-bold text-emerald-900">
-                        Dispatched to {operatorDisplayName} {booking.dispatchedAt ? `• ${booking.dispatchedAt}` : ''}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={handleUnassignOperator}
-                      className="text-[11.5px] font-semibold text-emerald-800 hover:text-rose-600 hover:underline cursor-pointer transition-colors"
-                    >
-                      Unassign
-                    </button>
-                  </div>
-                ) : (
-                  <div className="pt-1">
-                    <Button
-                      type="button"
-                      variant="brand"
-                      onClick={handleDispatch}
-                      disabled={isSaving}
-                      className="w-full h-10 rounded-xl font-semibold text-sm shadow-xs gap-2 cursor-pointer"
-                    >
-                      <Send className="h-4 w-4" />
-                      <span>Dispatch to {operatorDisplayName}</span>
-                    </Button>
-                    <p className="text-[11px] text-slate-400 text-center mt-1 font-medium">
-                      Operator will not see this job until dispatched
-                    </p>
-                  </div>
-                )}
-              </>
-            ) : (
-              /* Unassigned or Changing Operator State */
-              <div
-                className={cn(
-                  'p-3 rounded-xl transition-all space-y-2',
-                  selectedOpToAssign
-                    ? 'bg-slate-50/60 border border-slate-200'
-                    : 'bg-rose-50/70 border border-rose-200'
-                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsChangingOperator(true)}
+                className="text-xs text-brand font-semibold hover:underline cursor-pointer shrink-0"
               >
-                {!selectedOpToAssign ? (
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-1.5 text-rose-800">
-                      <span className="h-2 w-2 rounded-full bg-rose-500 animate-pulse" />
-                      <span className="text-xs font-semibold text-rose-700">
-                        {operatorDisplayName ? 'Re-assign operator' : 'Needs operator'}
-                      </span>
-                    </div>
-                    {operatorDisplayName && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsChangingOperator(false);
-                          setSelectedOpToAssign('');
-                        }}
-                        className="text-[11px] text-slate-500 hover:underline cursor-pointer"
-                      >
-                        Cancel
-                      </button>
-                    )}
-                  </div>
-                ) : operatorDisplayName ? (
-                  <div className="flex justify-end">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsChangingOperator(false);
-                        setSelectedOpToAssign('');
-                      }}
-                      className="text-[11px] text-slate-500 hover:underline cursor-pointer"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                ) : null}
+                Change operator
+              </button>
+            </div>
 
-                <div className="space-y-2">
-                  <AppSelect
-                    options={operatorOptions}
-                    value={selectedOpToAssign || (isChangingOperator ? operatorDisplayName : undefined)}
-                    placeholder="Select an operator"
-                    onChange={(selectedName) => setSelectedOpToAssign(selectedName)}
-                    icon={User}
-                    size="sm"
-                    className={cn(
-                      'w-full bg-white shadow-2xs cursor-pointer transition-colors',
-                      selectedOpToAssign
-                        ? 'border-slate-200 hover:border-brand'
-                        : 'border-rose-200 hover:border-brand'
-                    )}
-                  />
+            {operatorPhone && (
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => handleCall('operator')}
+                  className="h-8 px-3 rounded-lg border-slate-200 text-xs font-semibold text-slate-700 hover:bg-brand-light hover:text-brand gap-1.5 cursor-pointer"
+                >
+                  <Phone className="h-3.5 w-3.5" />
+                  <span>Call</span>
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => handleText('operator')}
+                  className="h-8 px-3 rounded-lg border-slate-200 text-xs font-semibold text-slate-700 hover:bg-brand-light hover:text-brand gap-1.5 cursor-pointer"
+                >
+                  <MessageSquare className="h-3.5 w-3.5" />
+                  <span>Text</span>
+                </Button>
+              </div>
+            )}
 
-                  <Button
-                    type="button"
-                    variant="brand"
-                    disabled={!selectedOpToAssign || isSaving}
-                    onClick={() => handleAssignOperator()}
-                    className="w-full h-9 rounded-xl font-semibold text-xs shadow-xs gap-1.5 cursor-pointer bg-brand hover:bg-brand-hover text-white disabled:opacity-40 disabled:cursor-not-allowed transition-all"
-                  >
-                    <UserCheck className="h-4 w-4" />
-                    <span>
-                      {selectedOpToAssign
-                        ? `Assign ${selectedOpToAssign}`
-                        : 'Assign operator'}
-                    </span>
-                  </Button>
+            {isDispatched ? (
+              <div className="flex items-center justify-between p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs">
+                <div className="flex items-center gap-2">
+                  <Check className="h-4 w-4 text-emerald-600 shrink-0" />
+                  <span className="font-bold text-emerald-900">
+                    Dispatched to {operatorFirstName} {booking.dispatchedAt ? `• ${booking.dispatchedAt}` : ''}
+                  </span>
                 </div>
+                <button
+                  type="button"
+                  onClick={handleUnassignOperator}
+                  className="font-semibold text-emerald-800 hover:text-rose-600 hover:underline cursor-pointer"
+                >
+                  Unassign
+                </button>
+              </div>
+            ) : (
+              <div>
+                <Button
+                  type="button"
+                  onClick={handleDispatch}
+                  disabled={isSaving}
+                  className="w-full h-10 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm gap-2 cursor-pointer"
+                >
+                  <Send className="h-4 w-4" />
+                  <span>Dispatch to {operatorFirstName}</span>
+                </Button>
+                <p className="text-[11px] text-slate-400 text-center mt-1.5">
+                  {operatorFirstName} will see this job after you dispatch it.
+                </p>
               </div>
             )}
           </div>
-
-          {/* ── Site notes (only when the order has some) ── */}
-          {booking.notes && (
-            <div className="p-3 rounded-xl bg-brand-light border border-brand/20 flex items-start gap-2.5 text-sm text-brand-text font-medium">
-              <FileText className="h-4.5 w-4.5 text-brand shrink-0 mt-0.5" />
-              <p className="leading-snug">{booking.notes}</p>
+        ) : (
+          <div
+            className={cn(
+              'p-3 rounded-xl space-y-2',
+              operatorDisplayName ? 'bg-slate-50 border border-slate-200' : 'bg-rose-50/70 border border-rose-200',
+            )}
+          >
+            <div className="flex items-center justify-between">
+              <span className={cn('text-xs font-semibold', operatorDisplayName ? 'text-slate-700' : 'text-rose-700')}>
+                {operatorDisplayName ? 'Change operator' : `Needs operator • ${pumpLine}`}
+              </span>
+              {operatorDisplayName && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsChangingOperator(false);
+                    setSelectedOpToAssign('');
+                  }}
+                  className="text-[11px] text-slate-500 hover:underline cursor-pointer"
+                >
+                  Cancel
+                </button>
+              )}
             </div>
-          )}
-
-          {/* ── Bottom Action Buttons: Quick edit + Open order ── */}
-          <div className="pt-1 flex items-center gap-2.5">
+            <AppSelect
+              options={operatorOptions}
+              value={selectedOpToAssign || (isChangingOperator ? operatorDisplayName : undefined)}
+              placeholder="Select an operator"
+              onChange={(selectedName) => setSelectedOpToAssign(selectedName)}
+              icon={User}
+              size="sm"
+              className="w-full bg-white"
+            />
             <Button
               type="button"
-              variant="outline"
-              onClick={() => {
-                onOpenChange(false);
-                if (onQuickEdit) {
-                  onQuickEdit(booking);
-                }
-              }}
-              className="flex-1 h-10 rounded-xl border-slate-200 text-slate-700 hover:bg-slate-50 text-sm font-semibold shadow-2xs transition-colors cursor-pointer"
+              variant="brand"
+              disabled={!selectedOpToAssign || isSaving}
+              onClick={() => handleAssignOperator()}
+              className="w-full h-9 rounded-xl font-semibold text-xs gap-1.5 cursor-pointer disabled:opacity-40"
             >
-              Quick edit
+              <UserCheck className="h-4 w-4" />
+              <span>{selectedOpToAssign ? `Assign ${selectedOpToAssign}` : 'Assign operator'}</span>
             </Button>
-
-            <Link
-              href={`/orders/${booking.orderNumber || 'ORD-1518'}?from=schedule`}
-              onClick={() => onOpenChange(false)}
-              className="flex-1 h-10 rounded-xl bg-brand hover:bg-brand-hover text-white text-sm font-semibold shadow-2xs transition-all flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <span>Open order</span>
-              <ArrowUpRight className="h-4 w-4" />
-            </Link>
           </div>
-        </DialogContent>
-      </Dialog>
-    </>
+        )}
+
+        {/* ── Footer: Quick edit | Open order ── */}
+        <div className="flex items-center justify-between border-t border-slate-100 pt-3">
+          <button
+            type="button"
+            onClick={() => {
+              onOpenChange(false);
+              onQuickEdit?.(booking);
+            }}
+            className="text-sm font-semibold text-slate-700 hover:text-slate-900 hover:underline cursor-pointer"
+          >
+            Quick edit
+          </button>
+          {canDelete && booking.jobId && booking.version !== undefined && (
+            <button
+              type="button"
+              onClick={() => setIsDeleteOpen(true)}
+              className="inline-flex items-center gap-1 text-sm font-semibold text-red-600 hover:text-red-700 hover:underline cursor-pointer"
+            >
+              <Trash2 className="h-4 w-4" />
+              <span>Delete</span>
+            </button>
+          )}
+          <Link
+            href={`/orders/${booking.orderNumber}?from=schedule`}
+            onClick={() => onOpenChange(false)}
+            className="inline-flex items-center gap-1 text-sm font-semibold text-brand hover:underline"
+          >
+            <span>Open order</span>
+            <ArrowUpRight className="h-4 w-4" />
+          </Link>
+        </div>
+      </DialogContent>
+      {canDelete && booking.jobId && booking.version !== undefined && (
+        <DeleteOrderConfirmDialog
+          open={isDeleteOpen}
+          onOpenChange={setIsDeleteOpen}
+          order={{
+            jobId: booking.jobId,
+            version: booking.version,
+            orderNumber: booking.orderNumber,
+            customerName: booking.customerName,
+          }}
+          onDeleted={() => {
+            onOpenChange(false);
+            router.refresh();
+          }}
+          onReload={() => router.refresh()}
+        />
+      )}
+    </Dialog>
   );
 }

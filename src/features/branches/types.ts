@@ -25,4 +25,6 @@ export interface Workspace {
   /** Up to 2 letters for the badge when there is no logo. */
   monogram: string;
   branches: { id: string; name: string; code: string; place: string; isHq: boolean }[];
+  /** The signed-in person, for the profile at the bottom of the sidebar. */
+  user: { name: string; initials: string; roleLabel: string };
 }

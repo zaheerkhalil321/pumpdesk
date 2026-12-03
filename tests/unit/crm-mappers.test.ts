@@ -18,6 +18,12 @@ const customer: CustomerRow = {
   status: "active",
   phone: "+12075550101",
   email: "office@accurate.example",
+  extra_emails: [],
+  address_line_1: "318 Main Street",
+  city: "Winthrop",
+  state: "ME",
+  postal_code: "04364",
+  billing_same_as_address: true,
   billing_address_line_1: "318 Main Street",
   billing_city: "Winthrop",
   billing_state: "ME",
@@ -60,6 +66,12 @@ describe("roleDisplay", () => {
 });
 
 describe("formatAddress", () => {
+  it("does not repeat the town when the street box already holds the whole address", () => {
+    expect(formatAddress({ line1: "Camden, NJ, USA", city: "Camden", state: "NJ" })).toBe("Camden, NJ");
+    expect(formatAddress({ line1: "54 Montgomery Ave, Warren, ME, USA", city: "Warren", state: "ME" })).toBe(
+      "54 Montgomery Ave, Warren, ME",
+    );
+  });
   it("joins the parts that exist", () => {
     expect(formatAddress({ line1: "1 A St", city: "Camden", state: "ME", postalCode: "04843" })).toBe(
       "1 A St, Camden, ME 04843",

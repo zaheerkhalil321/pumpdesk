@@ -2,6 +2,9 @@ import type { OrderFormSupplier } from '@/features/suppliers/types';
 import type { OrderStatus } from '@/features/orders/statuses';
 import type { TicketItem } from '@/features/tickets/types';
 
+/** Which side of the truck the boom unfolds on. */
+export type UnfoldSide = 'passenger' | 'driver';
+
 /** Real records the New order and quick-booking forms offer in their dropdowns. */
 
 export interface OrderFormContact {
@@ -23,6 +26,8 @@ export interface OrderFormSite {
 export interface OrderFormCustomer {
   id: string;
   name: string;
+  /** Marked inactive: only loaded so an existing order of theirs can still be edited. */
+  inactive?: boolean;
   contacts: OrderFormContact[];
   sites: OrderFormSite[];
 }
@@ -140,6 +145,12 @@ export interface FullOrderData {
   secondOperatorId: string | null;
   secondOperatorName: string;
   maxPumpSize: string;
+  /** '' when not set. */
+  unfoldSide: UnfoldSide | '';
+  /** Drive time into the job, worked out from Google when the order is saved. */
+  travelMinutes: number;
+  /** Who booked the order (the person logged in). Empty when not known. */
+  createdByName: string;
   supplierName: string;
   linesOnSite: boolean;
   customerNotes: string;

@@ -4,6 +4,8 @@ import { createAdminClient } from '@/server/supabase-admin';
 import { sendSms } from '@/features/sms/server/twilio';
 import { renderNotificationText } from '@/features/notifications/templates';
 import { claimedDeliverySchema, type ClaimedDelivery } from '@/features/notifications/schemas';
+import { toVolumeUnit, type VolumeUnit } from '@/features/company/volume';
+import { confirmationBaseUrl, confirmationUrl } from '@/features/confirmations/link';
 
 export interface ProcessCounts {
   claimed: number;
@@ -22,12 +24,34 @@ function skipReason(row: ClaimedDelivery): string | null {
   if (!row.pref_enabled) return 'customer_off';
   if (!row.current_phone || !row.to_phone) return 'no_phone';
   if (row.event === 'operator_details' && !row.operator_name) return 'no_operator';
+  // Confirmed by dispatch in the meantime, or the pour has started: no point asking.
+  if (row.event === 'confirmation_request') {
+    if (!['pending', 'inspection_pending'].includes(row.booking_status)) return 'already_confirmed';
+    if (new Date(row.scheduled_start).getTime() <= Date.now()) return 'pour_started';
+  }
   return null;
+}
+
+/** Yards or meters for the company, for the "pumped" line of the work ticket text. */
+async function companyVolumeUnit(admin: Admin, companyId: string): Promise<VolumeUnit> {
+  const { data } = await admin.from('company_settings').select('volume_unit').eq('company_id', companyId).maybeSingle();
+  return toVolumeUnit(data?.volume_unit);
 }
 
 async function sendOne(admin: Admin, row: ClaimedDelivery): Promise<Outcome> {
   const reason = skipReason(row);
   if (reason) return { status: 'skipped', smsId: null, reason };
+  const volumeUnit = row.event === 'work_ticket_review' ? await companyVolumeUnit(admin, row.company_id) : undefined;
+
+  // The confirmation request carries a fresh secret link; any earlier link for the order stops working.
+  let confirmationLink: string | null = null;
+  if (row.event === 'confirmation_request') {
+    const base = confirmationBaseUrl();
+    if (!base) return { status: 'skipped', smsId: null, reason: 'no_link_domain' };
+    const { data: token, error: linkError } = await admin.rpc('issue_confirmation_link', { p_job_id: row.job_id });
+    if (linkError || typeof token !== 'string') throw linkError ?? new Error('No confirmation link');
+    confirmationLink = confirmationUrl(base, token);
+  }
 
   const body = renderNotificationText(row.event, {
     recipientName: row.recipient_name,
@@ -40,6 +64,8 @@ async function sendOne(admin: Admin, row: ClaimedDelivery): Promise<Outcome> {
     operatorPhone: row.operator_phone,
     yardsPumped: row.yards_pumped,
     pumpHours: row.pump_hours,
+    volumeUnit,
+    confirmationLink,
   });
   if (!body) return { status: 'skipped', smsId: null, reason: 'not_automatic' };
 

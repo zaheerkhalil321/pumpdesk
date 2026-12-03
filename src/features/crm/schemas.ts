@@ -50,15 +50,37 @@ const contactRoles = z.array(z.string().trim().min(1).max(40)).max(8);
 
 export const customerStatusSchema = z.enum(['active', 'inactive']);
 
+/** More email addresses for a customer, after the main one. Blank rows are dropped by the form. */
+const extraEmails = z
+  .array(
+    z
+      .string()
+      .trim()
+      .refine((value) => z.email().safeParse(value).success, 'Enter a valid email address')
+      .transform((value) => value.toLowerCase()),
+  )
+  .max(9, 'No more than 10 email addresses');
+
+/** The customer's address, and a billing address when it is somewhere else. */
+const addressFields = {
+  addressLine1: text(160).optional(),
+  city: text(80).optional(),
+  state: text(40).optional(),
+  postalCode: text(12).optional(),
+  billingSameAsAddress: z.boolean().default(true),
+  billingAddressLine1: text(160).optional(),
+  billingCity: text(80).optional(),
+  billingState: text(40).optional(),
+  billingPostalCode: text(12).optional(),
+};
+
 export const createCustomerSchema = z.object({
   businessName: requiredText('Company name'),
   contactName: text(120).optional(),
   phone: phone.optional(),
   email: email.optional(),
-  addressLine1: text(160).optional(),
-  city: text(80).optional(),
-  state: text(40).optional(),
-  postalCode: text(12).optional(),
+  extraEmails: extraEmails.default([]),
+  ...addressFields,
   status: customerStatusSchema.default('active'),
 });
 
@@ -68,12 +90,13 @@ export const updateCustomerSchema = z.object({
   businessName: requiredText('Company name'),
   phone: phone,
   email: email,
-  addressLine1: text(160),
-  city: text(80),
-  state: text(40),
-  postalCode: text(12),
+  extraEmails: extraEmails.default([]),
+  ...addressFields,
   status: customerStatusSchema,
 });
+
+/** Delete customer: owners and admins, only when the customer has no orders. */
+export const deleteCustomerSchema = z.object({ id: uuid });
 
 export const createContactSchema = z.object({
   firstName: requiredText('First name', 60),

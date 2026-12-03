@@ -8,6 +8,7 @@ import { TicketSignature } from '@/components/tickets/ticket-signature';
 import { TicketStatusBadge } from '@/components/tickets/ticket-status-badge';
 import type { TicketItem } from '@/features/tickets/types';
 import { cn } from '@/lib/utils';
+import { useVolumeUnit } from '@/components/providers/volume-unit-provider';
 
 /** "7:05 AM" in the order's timezone, or a dash when the step was not recorded. */
 function clock(iso: string | null, timezone: string): string {
@@ -48,6 +49,7 @@ interface TicketDetailProps {
 
 /** Everything on a work ticket, laid out for the office to check, with the review action. */
 export function TicketDetail({ ticket, showOrderLink = true }: TicketDetailProps) {
+  const volume = useVolumeUnit();
   const tz = ticket.timezone;
   const yardsDiff =
     ticket.yardsPumped === null ? null : Math.round((ticket.yardsPumped - ticket.estimatedYards) * 10) / 10;
@@ -98,14 +100,14 @@ export function TicketDetail({ ticket, showOrderLink = true }: TicketDetailProps
 
       <Section icon={<Ruler className="h-3.5 w-3.5" />} title="Yards and hose">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <Fact label="Pumped" value={ticket.yardsPumped === null ? '—' : `${ticket.yardsPumped} yd³`} strong />
-          <Fact label="Estimated" value={ticket.estimatedYards ? `${ticket.estimatedYards} yd³` : '—'} />
+          <Fact label="Pumped" value={ticket.yardsPumped === null ? '—' : volume.format(ticket.yardsPumped)} strong />
+          <Fact label="Estimated" value={ticket.estimatedYards ? volume.format(ticket.estimatedYards) : '—'} />
           <Fact label='3" hose' value={ticket.hose3inFt === null ? '—' : `${ticket.hose3inFt} ft`} />
           <Fact label='4" hose' value={ticket.hose4inFt === null ? '—' : `${ticket.hose4inFt} ft`} />
         </div>
         {yardsDiff !== null && ticket.estimatedYards > 0 && yardsDiff !== 0 && (
           <p className={cn('text-xs font-medium', yardsDiff > 0 ? 'text-amber-700' : 'text-slate-500')}>
-            {yardsDiff > 0 ? `${yardsDiff} yd³ more than estimated` : `${Math.abs(yardsDiff)} yd³ less than estimated`}
+            {yardsDiff > 0 ? `${volume.format(yardsDiff)} more than estimated` : `${volume.format(Math.abs(yardsDiff))} less than estimated`}
           </p>
         )}
       </Section>

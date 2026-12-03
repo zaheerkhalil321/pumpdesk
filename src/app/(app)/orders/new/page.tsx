@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
 
-import { NewOrderForm } from '@/components/orders/new-order-form';
+import { OrderForm } from '@/components/orders/order-form';
 import { todayIn } from '@/features/fleet/mappers';
 import { getOrderFormOptions } from '@/features/orders/server/queries';
 import { requireSession } from '@/server/session';
@@ -26,7 +26,7 @@ export default async function NewOrderPage({
         </div>
       }
     >
-      <NewOrderForm options={options} todayIso={todayIn(session.timezone)} />
+      <OrderForm options={options} todayIso={todayIn(session.timezone)} />
     </Suspense>
   );
 }

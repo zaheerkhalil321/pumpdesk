@@ -113,6 +113,19 @@ export async function getCustomer(id: string): Promise<CustomerDetail | null> {
   );
 }
 
+/** How many orders a customer has, deleted ones included: a customer with orders can't be deleted. */
+export async function countCustomerOrders(customerId: string): Promise<number> {
+  if (!isUuid(customerId)) return 0;
+  await requireSession();
+  const supabase = await createClient();
+  const { count, error } = await supabase
+    .from('jobs')
+    .select('id', { count: 'exact', head: true })
+    .eq('customer_id', customerId);
+  if (error) throw error;
+  return count ?? 0;
+}
+
 export async function listContacts(): Promise<ContactItem[]> {
   const session = await requireSession();
   const supabase = await createClient();

@@ -1,6 +1,9 @@
 import type { NextConfig } from "next";
 
 const isDev = process.env.NODE_ENV !== "production";
+// LOCAL_HTTP=1 at build time: a production build served over plain http on this network (for testing on
+// a phone at http://<computer's IP>:port). Without it, phones would be told to load every file over https.
+const localHttp = process.env.LOCAL_HTTP === "1";
 const supabaseOrigin = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "http://127.0.0.1:54321").origin;
 const supabaseSocket = supabaseOrigin.replace(/^http/, "ws");
 
@@ -19,7 +22,7 @@ const contentSecurityPolicy = [
   "base-uri 'self'",
   "form-action 'self'",
   "frame-ancestors 'none'",
-  ...(isDev ? [] : ["upgrade-insecure-requests"]),
+  ...(isDev || localHttp ? [] : ["upgrade-insecure-requests"]),
 ].join("; ");
 
 const securityHeaders = [
@@ -40,7 +43,18 @@ const nextConfig: NextConfig = {
     staleTimes: { dynamic: 120 },
   },
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      // The customer's confirmation page: the link is a secret, so it is never stored, indexed or passed on.
+      {
+        source: "/c/:token*",
+        headers: [
+          { key: "Cache-Control", value: "no-store, max-age=0" },
+          { key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" },
+          { key: "Referrer-Policy", value: "no-referrer" },
+        ],
+      },
+    ];
   },
 };
 

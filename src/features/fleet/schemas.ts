@@ -67,7 +67,7 @@ const pumpFields = {
   inspectionDate: isoDate,
 };
 
-export const createPumpSchema = z.object(pumpFields).refine(
+export const createPumpSchema = z.object({ ...pumpFields, make: requiredText('Manufacturer', 60) }).refine(
   (p) => p.type !== 'boom_pump' || p.boomSize !== null,
   { path: ['boomSize'], message: 'Boom size is required for a boom pump' },
 );

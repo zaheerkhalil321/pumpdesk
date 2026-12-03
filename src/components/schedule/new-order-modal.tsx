@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo, useRef, useTransition } from 'react';
+import { useState, useMemo, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { format, parse } from 'date-fns';
 import {
@@ -41,7 +41,11 @@ import { clockFromHour, parseClock, shiftClock } from '@/features/orders/mappers
 import { findOverlap } from '@/features/orders/conflicts';
 import { DEFAULT_TRAVEL_MINUTES, findTravelClash } from '@/features/orders/travel';
 import { TravelClashDialog, type PendingTravelClash } from './travel-clash-dialog';
-import { TravelTimeField } from '@/components/orders/travel-time-field';
+import { PowerLinesToggle } from '@/components/orders/power-lines-toggle';
+import { UnfoldSideSelect } from '@/components/orders/unfold-side-select';
+import { useVolumeUnit } from '@/components/providers/volume-unit-provider';
+import type { UnfoldSide } from '@/features/orders/types';
+import { NO_MAX_PUMP_SIZE, POUR_TYPE_OPTIONS } from '@/features/orders/constants';
 import { useDriveTime } from '@/components/orders/use-drive-time';
 import { CLEANUP_MINUTES, PREP_MINUTES, pumpMinutesFor } from '@/features/orders/duration';
 import { reportAction } from '@/lib/action-feedback';
@@ -50,6 +54,7 @@ import { SupplierCombobox } from '@/components/orders/supplier-combobox';
 import { ensureSupplier } from '@/features/suppliers/ensure';
 import { siteCoordsPayload, type Coords } from '@/features/places/coords';
 import { QuickCustomerDialog } from './quick-customer-dialog';
+import { customerChoices } from '@/features/crm/duplicates';
 import { QuickContactDialog } from './quick-contact-dialog';
 
 /** Select values for the "add new" rows at the bottom of the customer and contact pickers. */
@@ -107,18 +112,17 @@ function NewOrderModalForm({
     clockFromHour(editingBooking ? editingBooking.pourHour : initialHour || 14),
   );
 
-  // Drive time into this job, from the shop or the pump's previous job.
+  const volumeUnit = useVolumeUnit();
+  // Drive time into this job, from Google. Not in the form: it is saved with the order and shown on the
+  // schedule. Here it only feeds the "not enough time to drive there" warning.
   const [travelMinutes, setTravelMinutes] = useState(() => editingBooking?.travelMinutes ?? DEFAULT_TRAVEL_MINUTES);
-  // Once the dispatcher picks a drive time themselves, Google's estimate no longer replaces it.
-  const travelPickedByHand = useRef(false);
-  // Linked: the crew drives straight from the pump's previous job. Not linked: from the shop.
-  const [linkedToPrevious, setLinkedToPrevious] = useState(() => editingBooking?.linkedToPrevious ?? false);
+  // Linked: the crew drives straight from the pump's previous job. A new order starts from the yard or branch.
+  const linkedToPrevious = editingBooking?.linkedToPrevious ?? false;
   const [pendingTravel, setPendingTravel] = useState<{ clash: PendingTravelClash; suggestedPour: string | null; save: (pourClock: string) => void } | null>(null);
 
   // Customer & Supplier States
-  const [customer, setCustomer] = useState(
-    () => editingBooking?.customerName || '',
-  );
+  // The chosen customer's id (two customers can share a name).
+  const [customer, setCustomer] = useState(() => editingBooking?.customerId || '');
   const [supplier, setSupplier] = useState(() => editingBooking?.supplierName ?? '');
 
   // Customers and contacts added from this form, shown at once without leaving it.
@@ -136,7 +140,7 @@ function NewOrderModalForm({
       return extra.length ? { ...c, contacts: [...c.contacts, ...extra] } : c;
     });
   }, [options.customers, addedCustomers, addedContacts]);
-  const selectedCustomer = customers.find((c) => c.name === customer);
+  const selectedCustomer = customers.find((c) => c.id === customer);
   const contactList = selectedCustomer?.contacts ?? [];
   // Falls back to the customer's first contact until someone picks another.
   const effectiveContactId = contactList.some((c) => c.id === contactId) ? contactId : (contactList[0]?.id ?? '');
@@ -169,6 +173,9 @@ function NewOrderModalForm({
 
   // Pump & Operator States
   const [minPumpSize, setMinPumpSize] = useState(() => editingBooking?.minPumpSize ?? '');
+  const [maxPumpSize, setMaxPumpSize] = useState(() => editingBooking?.maxPumpSize ?? '');
+  const [unfoldSide, setUnfoldSide] = useState<UnfoldSide | ''>(() => editingBooking?.unfoldSide ?? '');
+  const [linesOnSite, setLinesOnSite] = useState(() => editingBooking?.linesOnSite ?? false);
   const [assignedPumpId, setAssignedPumpId] = useState<string>(
     () => editingBooking?.pumpId || initialPumpId || 'assign-later',
   );
@@ -240,18 +247,8 @@ function NewOrderModalForm({
   );
 
   const pourTypeOptions = useMemo(
-    () => [
-      { value: 'Foundation', label: 'Foundation' },
-      { value: 'Footings', label: 'Footings' },
-      { value: 'House slab', label: 'House slab' },
-      { value: 'Slab on grade', label: 'Slab on grade' },
-      { value: 'Cast-in-place wall', label: 'Cast-in-place wall' },
-      { value: 'ICF wall', label: 'ICF wall' },
-      { value: 'Commercial deck', label: 'Commercial deck' },
-      { value: 'Columns', label: 'Columns' },
-      { value: 'Driveway', label: 'Driveway' },
-    ],
-    []
+    () => (pourType && !POUR_TYPE_OPTIONS.some((o) => o.value === pourType) ? [{ value: pourType, label: pourType }, ...POUR_TYPE_OPTIONS] : POUR_TYPE_OPTIONS),
+    [pourType],
   );
 
   // The calendar hands us the day the user clicked, so format that day as is.
@@ -275,7 +272,7 @@ function NewOrderModalForm({
     const checkVolume = Number(volumeYards);
     // Volume is optional: blank is fine, and the pour then defaults to 1 hour.
     if (checkVolume !== 0 && String(volumeYards).trim() !== '' && (isNaN(checkVolume) || checkVolume < 1 || checkVolume > 10000)) {
-      errors.volume = 'Volume must be between 1 and 10,000 yd³.';
+      errors.volume = 'Volume must be between 1 and 10,000';
     }
 
     if (Object.keys(errors).length > 0) {
@@ -295,7 +292,7 @@ function NewOrderModalForm({
     const selectedPump = pumps.find((p) => p.id === assignedPumpId);
     const pumpId = isAssignLater ? null : assignedPumpId;
 
-    const customerRecord = customers.find((c) => c.name === customer);
+    const customerRecord = customers.find((c) => c.id === customer);
     if (!customerRecord) {
       setFormErrors({ customer: 'Pick one of your customers.' });
       return;
@@ -313,6 +310,9 @@ function NewOrderModalForm({
       supplierName: supplier,
       estimatedYards: Number(volumeYards) || 0,
       minPumpSize,
+      maxPumpSize,
+      unfoldSide,
+      linesOnSite,
       equipmentId: pumpId,
       employeeId: operatorId,
     };
@@ -328,10 +328,6 @@ function NewOrderModalForm({
           version: editingBooking.version,
           date: isoDate,
           pourTime: pourClock,
-          travelMinutes,
-          linkedToPrevious,
-          // Giving a pump to an order that had none confirms it, like a new order with a pump.
-          ...(!editingBooking.pumpId && !isAssignLater ? { bookingStatus: 'confirmed' as const } : {}),
           ...(contactChosen ? { contactId: effectiveContactId || null } : {}),
           // A new volume means a new pour length: finish moves with it, prep and clean-up stay as saved.
           ...(volumeChanged
@@ -343,7 +339,7 @@ function NewOrderModalForm({
         });
         if (!reportAction(result, { entity: 'order', refresh: () => router.refresh() })) return;
         toast.success('Order updated', {
-          description: `${customer} • ${selectedPump?.code || 'Unassigned'}`,
+          description: `${selectedCustomer?.name ?? ''} • ${selectedPump?.code || 'Unassigned'}`,
         });
       } else {
         const result = await createOrder({
@@ -355,21 +351,19 @@ function NewOrderModalForm({
           prepMinutes: PREP_MINUTES,
           pumpMinutes,
           cleanupMinutes: CLEANUP_MINUTES,
-          travelMinutes,
-          linkedToPrevious,
-          linesOnSite: false,
           collectOnDelivery: false,
-          bookingStatus: isAssignLater ? 'pending' : 'confirmed',
+          // Every new order is Pending until the customer confirms it, or dispatch does.
+          bookingStatus: 'pending',
           contactId: effectiveContactId || null,
         });
         if (!reportAction(result, { entity: 'order', refresh: () => router.refresh() })) return;
         if (isAssignLater) {
           toast.info('Pending order created', {
-            description: `${result.data.job_number} for ${customer} is waiting for a pump.`,
+            description: `${result.data.job_number} for ${selectedCustomer?.name ?? ''} is waiting for a pump.`,
           });
         } else {
           toast.success('Order booked on the schedule', {
-            description: `${result.data.job_number} • ${customer} on ${selectedPump?.code || 'a pump'} at ${pourClock}.`,
+            description: `${result.data.job_number} • ${selectedCustomer?.name ?? ''} on ${selectedPump?.code || 'a pump'} at ${pourClock}. It stays Pending until it is confirmed.`,
           });
         }
       }
@@ -398,7 +392,7 @@ function NewOrderModalForm({
         suggestedPour: travel.suggestedPourHour === null ? null : clockFromHour(travel.suggestedPourHour),
         clash: {
           kind: travel.kind,
-          customerName: customer,
+          customerName: selectedCustomer?.name ?? '',
           otherCustomerName: travel.other.customerName,
           otherOrderNumber: travel.other.orderNumber,
           gapMinutes: travel.gapMinutes,
@@ -468,18 +462,17 @@ function NewOrderModalForm({
         })
       : null;
 
-  // New orders get the drive time from Google once the pump, time and address are known.
-  const driveStatus = useDriveTime({
-    enabled: !isEditMode && !isAssignLater,
+  // Google's drive time once the pump, time and address are known, for the warning above.
+  useDriveTime({
+    enabled: !isAssignLater,
     date: isoDate,
     pumpId: isAssignLater ? null : assignedPumpId,
     startHour: pourHour + pourMinute / 60 - savedPrepMinutes / 60,
     destination: address,
     linked: linkedToPrevious,
     operatorId: options.operators.find((o) => o.name === assignedOperator)?.id,
-    onEstimate: (minutes) => {
-      if (!travelPickedByHand.current) setTravelMinutes(minutes);
-    },
+    ignoreId: editingBooking?.jobId,
+    onEstimate: setTravelMinutes,
   });
 
   return (
@@ -520,7 +513,7 @@ function NewOrderModalForm({
       )}
 
       {/* ── Structured Details Container (v1) ── */}
-      <div className="rounded-xl border border-slate-200/80 bg-slate-50/50 p-4 space-y-3">
+      <div className="space-y-3 sm:rounded-xl sm:border sm:border-slate-200/80 sm:bg-slate-50/50 sm:p-4">
         {/* Row 1: Interactive Date & Pour time */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {/* Interactive Date Picker with Calendar Popover */}
@@ -567,22 +560,6 @@ function NewOrderModalForm({
               className="h-10"
             />
           </div>
-          <div className="sm:col-span-2">
-            <label className="text-xs font-semibold text-slate-700 block mb-1">
-              Travel time to this job
-            </label>
-            <TravelTimeField
-              value={travelMinutes}
-              onChange={(minutes) => {
-                travelPickedByHand.current = true;
-                setTravelMinutes(minutes);
-              }}
-              status={driveStatus}
-              linked={linkedToPrevious}
-              onLinkedChange={setLinkedToPrevious}
-              className="h-10"
-            />
-          </div>
         </div>
 
         {/* Row 2: Customer & Concrete Supplier Selectors */}
@@ -600,13 +577,13 @@ function NewOrderModalForm({
                   return;
                 }
                 // Fill in the new customer's first saved site, unless the dispatcher typed their own address.
-                const previousSites = customers.find((c) => c.name === customer)?.sites ?? [];
+                const previousSites = customers.find((c) => c.id === customer)?.sites ?? [];
                 const typedOwnAddress =
                   address.trim() !== '' && !previousSites.some((site) => site.address === address);
                 setCustomer(val);
                 if (!typedOwnAddress) {
                   setSiteCoords(null);
-                  const nextAddress = customers.find((c) => c.name === val)?.sites[0]?.address ?? '';
+                  const nextAddress = customers.find((c) => c.id === val)?.sites[0]?.address ?? '';
                   setAddress(nextAddress);
                   if (nextAddress && formErrors.address) {
                     setFormErrors((prev) => ({ ...prev, address: undefined }));
@@ -620,7 +597,7 @@ function NewOrderModalForm({
                 }
               }}
               options={[
-                ...customers.map((c) => c.name),
+                ...customerChoices(customers.filter((c) => !c.inactive || c.id === customer)),
                 {
                   value: NEW_CUSTOMER,
                   label: 'Add new customer',
@@ -644,7 +621,7 @@ function NewOrderModalForm({
           {/* Concrete Supplier Field (Optional) */}
           <div>
             <label className="text-xs font-semibold text-slate-700 block mb-1">
-              Concrete supplier <span className="text-slate-400 font-normal">(optional)</span>
+              Concrete supplier
             </label>
             <SupplierCombobox
               value={supplier}
@@ -658,7 +635,7 @@ function NewOrderModalForm({
         {/* Job contact: who the crew calls on site */}
         <div>
           <label className="text-xs font-semibold text-slate-700 block mb-1">
-            Contact <span className="text-slate-400 font-normal">(optional)</span>
+            Contact
           </label>
           <AppSelect
             value={effectiveContactId}
@@ -691,7 +668,7 @@ function NewOrderModalForm({
           />
         </div>
 
-        {/* Row 3: Pour Type & Estimated Volume (yd³) */}
+        {/* Row 3: Pour Type & Estimated Volume */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label className="text-xs font-semibold text-slate-700 block mb-1">
@@ -707,19 +684,9 @@ function NewOrderModalForm({
           </div>
 
           <div>
-            <div className="flex items-center justify-between mb-1">
-              <label className="text-xs font-semibold text-slate-700">
-                Estimated volume <span className="font-normal text-slate-400">(optional)</span>
-              </label>
-                              <span
-                  className={cn(
-                    'text-[10.5px] font-mono transition-colors',
-                    formErrors.volume ? 'text-rose-600 font-bold' : 'text-slate-400'
-                  )}
-                >
-                  1–10,000 yd³
-                </span>
-            </div>
+            <label className="text-xs font-semibold text-slate-700 block mb-1">
+              Estimated volume
+            </label>
             <div
               className={cn(
                 'flex items-center gap-2 h-10 px-3 rounded-lg border transition-colors shadow-2xs',
@@ -743,7 +710,7 @@ function NewOrderModalForm({
                 placeholder="e.g. 80"
                 className="text-xs font-medium text-slate-900 bg-transparent outline-none w-full placeholder:text-slate-400 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
               />
-              <span className="text-xs font-semibold text-slate-400 shrink-0">yd³</span>
+              <span className="text-xs font-semibold text-slate-400 shrink-0">{volumeUnit.label}</span>
             </div>
             {formErrors.volume && (
               <p className="text-[11px] text-red-500 font-medium mt-1">
@@ -782,6 +749,7 @@ function NewOrderModalForm({
               <span>{formErrors.address}</span>
             </p>
           ) : null}
+          <PowerLinesToggle checked={linesOnSite} onCheckedChange={setLinesOnSite} className="pt-1" />
         </div>
 
         {/* Row 4: Minimum Pump Size & Assigned Pump Dropdowns */}
@@ -799,9 +767,29 @@ function NewOrderModalForm({
               icon={Truck}
               className="h-10"
             />
-            <p className="text-[10.5px] text-slate-400 mt-1 leading-tight">
-              Minimum size is a site requirement, not the billing service.
-            </p>
+          </div>
+
+          {/* Maximum Pump Size: the biggest pump the site can take */}
+          <div>
+            <label className="text-xs font-semibold text-slate-700 block mb-1">
+              Maximum pump size
+            </label>
+            <AppSelect
+              value={maxPumpSize}
+              onChange={(v) => setMaxPumpSize(v === NO_MAX_PUMP_SIZE ? '' : v)}
+              options={[{ value: NO_MAX_PUMP_SIZE, label: 'No limit' }, ...pumpSizeOptions]}
+              placeholder="Select maximum pump size"
+              icon={Truck}
+              className="h-10"
+            />
+          </div>
+
+          {/* Unfold side */}
+          <div>
+            <label className="text-xs font-semibold text-slate-700 block mb-1">
+              Unfold side
+            </label>
+            <UnfoldSideSelect value={unfoldSide} onChange={setUnfoldSide} className="h-10" />
           </div>
 
           {/* Assigned Pump Selector */}
@@ -831,7 +819,7 @@ function NewOrderModalForm({
           {/* Assigned Operator Selector */}
           <div className="sm:col-span-2">
             <label className="text-xs font-semibold text-slate-700 block mb-1">
-              Assigned operator (Optional)
+              Assigned operator
             </label>
             <AppSelect
               value={assignedOperator}
@@ -859,7 +847,7 @@ function NewOrderModalForm({
           ) : (
             <>
               Creates a{' '}
-              <strong className="font-semibold text-slate-900">Confirmed</strong>{' '}
+              <strong className="font-semibold text-slate-900">Pending</strong>{' '}
               order • Assigned to {assignedPump?.code || 'Pump'} •{' '}
               {assignedOperator !== 'unassigned' ? (
                 <span className="font-semibold text-emerald-800">
@@ -945,11 +933,12 @@ function NewOrderModalForm({
 
       {/* Add a customer or contact without leaving this form */}
       <QuickCustomerDialog
+        customers={customers}
         open={isCustomerDialogOpen}
         onOpenChange={setIsCustomerDialogOpen}
         onCreated={(created) => {
           setAddedCustomers((prev) => [...prev, { id: created.id, name: created.name, contacts: [], sites: [] }]);
-          setCustomer(created.name);
+          setCustomer(created.id);
           setContactId('');
           setContactChosen(false);
           setFormErrors((prev) => {
@@ -1011,7 +1000,7 @@ export function NewOrderModal({
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
       <DialogContent
         showCloseButton={true}
-        className="grid-cols-[minmax(0,1fr)] max-sm:top-0 max-sm:left-0 max-sm:translate-x-0 max-sm:translate-y-0 max-sm:w-full max-sm:max-w-none max-sm:h-dvh max-sm:max-h-none max-sm:content-start max-sm:gap-5 max-sm:rounded-none max-sm:border-0 sm:max-w-[620px] sm:max-h-[92vh] overflow-y-auto overflow-x-hidden p-6 rounded-2xl bg-white gap-5 border border-slate-200/90 shadow-2xl"
+        className="grid-cols-[minmax(0,1fr)] max-sm:top-0 max-sm:left-0 max-sm:translate-x-0 max-sm:translate-y-0 max-sm:w-full max-sm:max-w-none max-sm:h-dvh max-sm:max-h-none max-sm:content-start max-sm:gap-5 max-sm:rounded-none max-sm:border-0 max-sm:p-4 sm:max-w-[620px] sm:max-h-[92vh] overflow-y-auto overflow-x-hidden p-6 rounded-2xl bg-white gap-5 border border-slate-200/90 shadow-2xl"
       >
         <NewOrderModalForm
           key={

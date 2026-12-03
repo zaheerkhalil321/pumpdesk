@@ -23,12 +23,13 @@ import { removeCompanyLogo, uploadCompanyLogo } from '@/features/company/server/
 import { LOGO_ACCEPT, LOGO_MAX_BYTES } from '@/features/company/logo';
 import { LOGO_SOURCE_MAX_BYTES, readImage } from '@/features/company/crop-logo';
 import { LogoCropDialog } from '@/components/settings/logo-crop-dialog';
-import { YardsCard } from '@/components/settings/yards-card';
 import { BranchesCard } from '@/components/settings/branches-card';
 import type { BranchItem } from '@/features/branches/types';
 import type { YardItem } from '@/features/yards/types';
 import type { CompanyProfile } from '@/features/company/types';
-import { updateCompanyProfile } from '@/features/company/server/actions';
+import { updateCompanyProfile, updateVolumeUnit } from '@/features/company/server/actions';
+import { useVolumeUnit } from '@/components/providers/volume-unit-provider';
+import { toVolumeUnit } from '@/features/company/volume';
 import { US_STATES } from '@/features/company/states';
 import { PhoneInput, phoneProblem } from '@/components/ui/phone-input';
 
@@ -57,6 +58,13 @@ export function CompanySettingsTab({
   const settings = useSettingsStore();
   const { company } = settings;
   const { brandTheme, setBrandTheme, themes } = useBrandTheme();
+  const { unit: volumeUnit, format: formatVolume } = useVolumeUnit();
+
+  const saveVolumeUnit = async (value: string) => {
+    const result = await updateVolumeUnit({ unit: toVolumeUnit(value) });
+    if (!reportAction(result, { entity: 'setting', refresh: () => router.refresh() })) return;
+    toast.success('Volume unit saved', { description: `Volumes now show in ${result.data.unit}.` });
+  };
 
   const [activeSubTab, setActiveSubTab] = useState<CompanySubTab>(initialSubTab);
   const [isSavingProfile, setIsSavingProfile] = useState(false);
@@ -86,6 +94,7 @@ export function CompanySettingsTab({
       phone: company.phone,
       email: company.email,
       website: company.website,
+      termsUrl: company.termsUrl,
       streetAddress: company.streetAddress,
       suiteUnit: company.suiteUnit,
       city: company.city,
@@ -332,6 +341,24 @@ export function CompanySettingsTab({
                   className="w-full h-10 px-3.5 rounded-lg border border-slate-300 bg-white text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-brand shadow-2xs"
                 />
               </div>
+
+              <div className="md:col-span-2">
+                <label htmlFor="company-terms-url" className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Terms &amp; Conditions link
+                </label>
+                <input
+                  id="company-terms-url"
+                  type="url"
+                  inputMode="url"
+                  placeholder="https://midcoastpumping.com/terms"
+                  value={company.termsUrl}
+                  onChange={(e) => handleFieldChange('termsUrl', e.target.value)}
+                  className="w-full h-10 px-3.5 rounded-lg border border-slate-300 bg-white text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-brand shadow-2xs"
+                />
+                <p className="mt-1 text-[11px] text-slate-500">
+                  Customers agree to these when they confirm a pour from the text link.
+                </p>
+              </div>
             </div>
           </div>
 
@@ -461,8 +488,7 @@ export function CompanySettingsTab({
       {/* ────────────────────────────────────────────────────────── */}
       {activeSubTab === 'branches' && (
         <div className="space-y-5">
-          <BranchesCard branches={branches} canEdit={canEditBranches} />
-          <YardsCard yards={yards} />
+          <BranchesCard branches={branches} yards={yards} canEdit={canEditBranches} />
         </div>
       )}
 
@@ -548,7 +574,7 @@ export function CompanySettingsTab({
                             {t.previewPump}
                           </span>
                           <span className="text-[10px] text-slate-500 font-mono">
-                            {t.previewVolume}
+                            {formatVolume(t.previewVolume)}
                           </span>
                         </div>
                       </div>
@@ -585,10 +611,11 @@ export function CompanySettingsTab({
                   Pour Volume Unit
                 </label>
                 <AppSelect
-                  defaultValue="yd3"
+                  value={volumeUnit}
+                  onChange={saveVolumeUnit}
                   options={[
-                    { value: 'yd3', label: 'Cubic Yards (yd³)' },
-                    { value: 'm3', label: 'Cubic Meters (m³)' },
+                    { value: 'yards', label: 'Yards' },
+                    { value: 'meters', label: 'Meters' },
                   ]}
                   className="w-full h-10 rounded-lg text-xs sm:text-sm"
                 />

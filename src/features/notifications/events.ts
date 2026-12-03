@@ -1,5 +1,6 @@
 export const NOTIFICATION_EVENTS = [
   'order_confirmation',
+  'confirmation_request',
   'operator_details',
   'pump_en_route',
   'pre_work_authorization',
@@ -28,6 +29,14 @@ export const NOTIFICATION_EVENT_INFO: Record<NotificationEvent, NotificationEven
     label: 'Order confirmation',
     info: 'Texts the job contact when an order is confirmed.',
     when: 'When confirmed',
+    automatic: true,
+    defaultEnabled: true,
+  },
+  confirmation_request: {
+    code: 'confirmation_request',
+    label: 'Confirmation request',
+    info: 'Asks the job contact to confirm the pour from a secure link.',
+    when: 'Day before, 8 AM',
     automatic: true,
     defaultEnabled: true,
   },

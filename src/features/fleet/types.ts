@@ -98,4 +98,8 @@ export interface CredentialAlertItem {
 export interface BranchOption {
   value: string;
   label: string;
+  /** Switched off: only shown for a pump or operator that is already on it. */
+  inactive?: boolean;
+  badge?: string;
+  badgeClassName?: string;
 }

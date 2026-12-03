@@ -1,19 +1,13 @@
 'use client';
 
-import {
-  Truck,
-  Clock,
-  MapPin,
-  Plus,
-  CheckCircle2,
-  AlertCircle,
-  HardHat,
-} from 'lucide-react';
+import { Truck, Clock, MapPin, Plus, CheckCircle2, AlertCircle, HardHat, Zap, Route } from 'lucide-react';
 import * as m from 'motion/react-m';
 import { listItemMotion } from '@/lib/motion';
 import { cn } from '@/lib/utils';
 import { PumpLane, ScheduleBooking } from './schedule-types';
 import { clockFromHour } from '@/features/orders/mappers';
+import { useVolumeUnit } from '@/components/providers/volume-unit-provider';
+import { formatDuration } from '@/features/orders/duration';
 
 interface MobileRigCardViewProps {
   pumps: PumpLane[];
@@ -28,6 +22,7 @@ export function MobileRigCardView({
   onBookingClick,
   onSlotClick,
 }: MobileRigCardViewProps) {
+  const volume = useVolumeUnit();
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pb-20">
       {pumps.map((pump) => {
@@ -110,16 +105,16 @@ export function MobileRigCardView({
                         <div className="min-w-0 flex-1">
                           {/* Customer Name & Order # */}
                           <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="font-bold text-xs sm:text-sm text-slate-900 group-hover:text-brand transition-colors">
+                            <span className="font-bold text-base text-slate-900 group-hover:text-brand transition-colors">
                               {booking.customerName}
                             </span>
-                            <span className="text-[10px] font-mono text-slate-400">
+                            <span className="text-sm font-mono text-slate-500">
                               {booking.orderNumber}
                             </span>
                           </div>
 
                           {/* Time & Duration */}
-                          <div className="flex items-center gap-1 text-[11px] text-slate-600 mt-1 flex-wrap">
+                          <div className="flex items-center gap-1 text-sm text-slate-700 mt-1 flex-wrap">
                             <Clock className="h-3 w-3 text-slate-400 shrink-0" />
                             <span className="font-semibold text-slate-800 whitespace-nowrap">
                               {startFormatted} – {endFormatted}
@@ -130,16 +125,30 @@ export function MobileRigCardView({
                           </div>
 
                           {/* Location & Job Site */}
-                          <div className="flex items-center gap-1 text-[11px] text-slate-500 mt-1 truncate">
+                          <div className="flex items-center gap-1 text-sm text-slate-600 mt-1 truncate">
                             <MapPin className="h-3 w-3 text-slate-400 shrink-0" />
                             <span className="truncate">
                               {booking.address || booking.jobSiteName}
                             </span>
                           </div>
 
+                          {booking.linesOnSite && (
+                            <div className="flex items-center gap-1 text-sm font-bold text-red-600 mt-1">
+                              <Zap className="h-3.5 w-3.5 shrink-0" />
+                              <span>Power lines on site</span>
+                            </div>
+                          )}
+
+                          {booking.travelMinutes > 0 && (
+                            <div className="flex items-center gap-1 text-sm text-slate-600 mt-1">
+                              <Route className="h-3 w-3 text-slate-400 shrink-0" />
+                              <span>Travel {formatDuration(booking.travelMinutes)}</span>
+                            </div>
+                          )}
+
                           {/* Assigned Operator for this Pour (matches desktop) */}
                           {booking.operator && (
-                            <div className="flex items-center gap-1 text-[11px] text-slate-700 font-medium mt-1">
+                            <div className="flex items-center gap-1 text-sm text-slate-800 font-medium mt-1">
                               <HardHat className="h-3 w-3 text-brand shrink-0" />
                               <span>{booking.operator}</span>
                             </div>
@@ -149,23 +158,23 @@ export function MobileRigCardView({
                         {/* Right Pill: Volume & Status */}
                         <div className="flex flex-col items-end gap-1.5 shrink-0">
                           {booking.volumeYards > 0 && (
-                            <span className="text-xs font-bold px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-800 shadow-2xs">
-                              {booking.volumeYards} yd³
+                            <span className="text-sm font-bold px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-800 shadow-2xs">
+                              {volume.format(booking.volumeYards)}
                             </span>
                           )}
 
                           {isDispatched ? (
-                            <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 bg-emerald-100/70 border border-emerald-200 px-2 py-0.5 rounded-full">
+                            <span className="inline-flex items-center gap-1 text-sm font-semibold text-emerald-700 bg-emerald-100/70 border border-emerald-200 px-2 py-0.5 rounded-full">
                               <CheckCircle2 className="h-2.5 w-2.5" />
                               <span>Dispatched</span>
                             </span>
                           ) : isDraft ? (
-                            <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-700 bg-amber-100/70 border border-amber-200 px-2 py-0.5 rounded-full">
+                            <span className="inline-flex items-center gap-1 text-sm font-semibold text-amber-700 bg-amber-100/70 border border-amber-200 px-2 py-0.5 rounded-full">
                               <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
                               <span>Draft</span>
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-rose-700 bg-rose-100/70 border border-rose-200 px-2 py-0.5 rounded-full">
+                            <span className="inline-flex items-center gap-1 text-sm font-semibold text-rose-700 bg-rose-100/70 border border-rose-200 px-2 py-0.5 rounded-full">
                               <AlertCircle className="h-2.5 w-2.5" />
                               <span>Operator Needed</span>
                             </span>

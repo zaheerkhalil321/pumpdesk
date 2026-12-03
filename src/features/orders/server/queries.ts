@@ -37,15 +37,23 @@ import type {
 
 // All reads go through the user-scoped client, so RLS applies.
 
-async function loadCustomers(): Promise<OrderFormCustomer[]> {
+/**
+ * Active customers for the order pickers, plus any of `keepIds` that were made inactive since, so an order
+ * already booked for them can still be edited and saved.
+ */
+async function loadCustomers(keepIds: readonly string[] = []): Promise<OrderFormCustomer[]> {
   const supabase = await createClient();
+  const ids = [...new Set(keepIds)].filter((id) => /^[0-9a-f-]{36}$/i.test(id));
+  let customerQuery = supabase
+    .from('customers')
+    .select('id, business_name, is_active, status')
+    .is('deleted_at', null)
+    .order('business_name');
+  customerQuery = ids.length
+    ? customerQuery.or(`and(is_active.eq.true,status.eq.active),id.in.(${ids.join(',')})`)
+    : customerQuery.eq('is_active', true).eq('status', 'active');
   const [customers, links, contacts, sites] = await Promise.all([
-    supabase
-      .from('customers')
-      .select('id, business_name')
-      .eq('is_active', true)
-      .eq('status', 'active')
-      .order('business_name'),
+    customerQuery,
     supabase.from('customer_contact_links').select('customer_id, contact_id, is_primary'),
     supabase
       .from('contacts')
@@ -71,6 +79,7 @@ async function loadCustomers(): Promise<OrderFormCustomer[]> {
     return {
       id: customer.id,
       name: customer.business_name,
+      ...(customer.is_active && customer.status === 'active' ? {} : { inactive: true }),
       contacts: customerLinks.flatMap((link) => {
         const contact = contactsById.get(link.contact_id);
         if (!contact) return [];
@@ -99,10 +108,10 @@ async function loadCustomers(): Promise<OrderFormCustomer[]> {
 }
 
 /** Everything the order forms need to offer real customers, contacts, sites, pumps and operators. */
-export async function getOrderFormOptions(): Promise<OrderFormOptions> {
+export async function getOrderFormOptions(keepCustomerIds: readonly string[] = []): Promise<OrderFormOptions> {
   await requireSession();
   const [customers, allPumps, allOperators, allSuppliers] = await Promise.all([
-    loadCustomers(),
+    loadCustomers(keepCustomerIds),
     listPumps(),
     listOperators(),
     listSuppliers(),
@@ -241,6 +250,14 @@ export async function listOrders(): Promise<OrderItem[]> {
 }
 
 /** One order by its number (ORD-1001), or null when it does not exist. */
+/** A dashboard user's name, or '' when they have none on file. */
+async function userName(userId: string | null): Promise<string> {
+  if (!userId) return '';
+  const supabase = await createClient();
+  const { data } = await supabase.from('app_users').select('full_name').eq('id', userId).maybeSingle();
+  return data?.full_name?.trim() ?? '';
+}
+
 export async function getOrder(jobNumber: string): Promise<FullOrderData | null> {
   if (!/^ORD-\d+$/.test(jobNumber)) return null;
   await requireSession();
@@ -254,6 +271,7 @@ export async function getOrder(jobNumber: string): Promise<FullOrderData | null>
   if (!data) return null;
   const [hydrated] = await hydrate([data as JobRow]);
   const order = toFullOrder(hydrated);
+  order.createdByName = await userName(data.created_by);
   order.ticket = await getTicketForJob(order.jobId);
   if (order.ticket) order.workTicketStatus = TICKET_STATE_LABEL[order.ticket.state];
   return order;

@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState, useTransition } from 'react';
+import { useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -15,10 +15,9 @@ import {
   ChevronLeft,
   CalendarDays,
   X,
-  Plus,
-  Save,
-  Info,
-  UserPlus,
+  CheckCircle2,
+  Trash2,
+  Zap,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -28,70 +27,51 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { AppSelect } from '@/components/ui/app-select';
-import { DatePicker } from '@/components/ui/date-picker';
-import { Switch } from '@/components/ui/switch';
-import { SiteCombobox } from '@/components/orders/site-combobox';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import * as m from 'motion/react-m';
 import { CopyButton } from '@/components/ui/copy-button';
 import { reportAction } from '@/lib/action-feedback';
 import { cancelOrder, updateOrder } from '@/features/orders/server/actions';
-import { POUR_TYPE_OPTIONS, STANDARD_TIMES } from '@/features/orders/constants';
-import type {
-  FullOrderData,
-  OrderFormContact,
-  OrderFormCustomer,
-  OrderFormOptions,
-} from '@/features/orders/types';
-import { QuickCustomerDialog } from '@/components/schedule/quick-customer-dialog';
+import { unfoldSideLabel } from '@/features/orders/constants';
+import type { FullOrderData, OrderFormOptions } from '@/features/orders/types';
 import { openCall, openText } from '@/lib/reach-out';
-import { QuickContactDialog } from '@/components/schedule/quick-contact-dialog';
 import { draftOrderText } from '@/features/sms/templates';
-import { shiftClock } from '@/features/orders/mappers';
-import { siteCoordsPayload, type Coords } from '@/features/places/coords';
-import { pumpMinutesFor } from '@/features/orders/duration';
+import { formatDuration } from '@/features/orders/duration';
 import { OrderTicketCard } from '@/components/tickets/order-ticket-card';
 import { OrderCustomerTexts } from '@/components/orders/order-customer-texts';
+import { OrderConfirmationCard } from '@/components/orders/order-confirmation-card';
+import type { OrderConfirmationStatus } from '@/features/confirmations/server/queries';
+import { OrderForm } from '@/components/orders/order-form';
+import { OrderNotesView } from '@/components/orders/order-notes-card';
+import { DeleteOrderConfirmDialog } from '@/components/orders/delete-order-confirm-dialog';
+import { useVolumeUnit } from '@/components/providers/volume-unit-provider';
 import type { OrderDelivery } from '@/features/notifications/events';
-import {
-  EDITABLE_ORDER_STATUSES,
-  ORDER_STATUS_STYLE,
-  toBookingStatus,
-  type EditableOrderStatus,
-  type OrderStatus,
-} from '@/features/orders/statuses';
-
-/** Select value for the "add new customer" row at the bottom of the customer picker. */
-const NEW_CUSTOMER = '__new_customer__';
-const NEW_CONTACT = '__new_contact__';
-
-/** The status an order is edited from; a cancelled order cannot be edited, so it never gets here. */
-const editableStatusOf = (status: OrderStatus): EditableOrderStatus =>
-  status === 'Cancelled' ? 'Pending' : status;
+import { ORDER_STATUS_STYLE } from '@/features/orders/statuses';
 
 interface OrderDetailViewProps {
   order: FullOrderData;
   options: OrderFormOptions;
   /** The automatic customer texts for this order. */
   deliveries: OrderDelivery[];
+  /** The customer's answer to the confirmation link, if any. */
+  confirmation: OrderConfirmationStatus;
+  timezone: string;
   /** Opened from the schedule board, so Back goes to the schedule instead of the orders list. */
   cameFromSchedule: boolean;
+  /** Owners and admins may delete orders. */
+  canDelete: boolean;
 }
 
-const UNASSIGNED = 'unassigned';
-const NONE = 'none';
-
-type ItemRow = { name: string; quantity: string };
-const toRows = (items: { name: string; quantity: number }[]): ItemRow[] =>
-  items.length ? items.map((i) => ({ name: i.name, quantity: String(i.quantity) })) : [{ name: '', quantity: '1' }];
-
-/** Makes sure a saved value is still in a dropdown even if the standard list lacks it. */
-const withValue = (list: string[], value: string) =>
-  value && !list.includes(value) ? [value, ...list] : list;
-
-export function OrderDetailView({ order, options, deliveries, cameFromSchedule }: OrderDetailViewProps) {
+export function OrderDetailView({
+  order,
+  options,
+  deliveries,
+  cameFromSchedule,
+  canDelete,
+  confirmation,
+  timezone,
+}: OrderDetailViewProps) {
   const router = useRouter();
   const [isSaving, startSaving] = useTransition();
   const [isEditingOrder, setIsEditingOrder] = useState(false);
@@ -101,204 +81,16 @@ export function OrderDetailView({ order, options, deliveries, cameFromSchedule }
   const isCancelled = order.status === 'Cancelled';
   const scheduleHref = `/schedule?date=${order.serviceDateIso}`;
 
-  // ── Edit Order Screen Form State (reset from the saved order each time it opens) ──
-  const [editCustomer, setEditCustomer] = useState(order.customer);
-  const [editJobSite, setEditJobSite] = useState(order.jobSiteAddress);
-  // Google's map point when a suggestion was picked in this edit; otherwise the saved point stays.
-  const [editSiteCoords, setEditSiteCoords] = useState<Coords | null>(null);
-  const [editContact, setEditContact] = useState(order.customerContact);
-  const [editPO, setEditPO] = useState(order.purchaseOrder);
-  const [editJobName, setEditJobName] = useState(order.jobName);
-  const [editPourType, setEditPourType] = useState(order.pourType);
-  const [editVolume, setEditVolume] = useState<number | string>(order.volumeYards || '');
-  const [editPumpRequested, setEditPumpRequested] = useState(order.pumpRequested);
-  const [editInstructions, setEditInstructions] = useState(order.siteInstructions);
-  const [editDate, setEditDate] = useState(order.serviceDateIso);
-  const [editArriveBy, setEditArriveBy] = useState(order.arriveBy);
-  const [editPourTime, setEditPourTime] = useState(order.pourTime);
-  const [editEstimatedEnd, setEditEstimatedEnd] = useState(order.estimatedEnd);
-  const [editPumpId, setEditPumpId] = useState(order.pumpId ?? UNASSIGNED);
-  const [editOperatorId, setEditOperatorId] = useState(order.operatorId ?? UNASSIGNED);
-  const [editSupplier, setEditSupplier] = useState(order.supplierName);
-  const [editCustomerNotes, setEditCustomerNotes] = useState(order.customerNotes);
-  const [editInternalNote, setEditInternalNote] = useState(order.internalNote);
-  const [editLinesOnSite, setEditLinesOnSite] = useState(order.linesOnSite);
-  const [editCollect, setEditCollect] = useState(order.collectOnDelivery);
-  const [editMaxPumpSize, setEditMaxPumpSize] = useState(order.maxPumpSize || NONE);
-  const [editExtraItems, setEditExtraItems] = useState(toRows(order.extraItems));
-  const [editSecondOperatorId, setEditSecondOperatorId] = useState(order.secondOperatorId ?? UNASSIGNED);
-  const [editStatus, setEditStatus] = useState<EditableOrderStatus>(editableStatusOf(order.status));
+  const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+  const volumeUnit = useVolumeUnit();
 
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const clearError = (field: string) => setErrors((prev) => ({ ...prev, [field]: '' }));
-
-  const openEditOrder = () => {
-    setEditCustomer(order.customer);
-    setEditJobSite(order.jobSiteAddress);
-    setEditSiteCoords(null);
-    setEditContact(order.customerContact);
-    setEditPO(order.purchaseOrder);
-    setEditJobName(order.jobName);
-    setEditPourType(order.pourType);
-    setEditVolume(order.volumeYards || '');
-    setEditPumpRequested(order.pumpRequested);
-    setEditInstructions(order.siteInstructions);
-    setEditDate(order.serviceDateIso);
-    setEditArriveBy(order.arriveBy);
-    setEditPourTime(order.pourTime);
-    setEditEstimatedEnd(order.estimatedEnd);
-    setEditPumpId(order.pumpId ?? UNASSIGNED);
-    setEditOperatorId(order.operatorId ?? UNASSIGNED);
-    setEditSupplier(order.supplierName);
-    setEditCustomerNotes(order.customerNotes);
-    setEditInternalNote(order.internalNote);
-    setEditLinesOnSite(order.linesOnSite);
-    setEditCollect(order.collectOnDelivery);
-    setEditMaxPumpSize(order.maxPumpSize || NONE);
-    setEditExtraItems(toRows(order.extraItems));
-    setEditSecondOperatorId(order.secondOperatorId ?? UNASSIGNED);
-    setEditStatus(editableStatusOf(order.status));
-    setErrors({});
-    setIsEditingOrder(true);
-  };
-
-  // Customers and contacts added while editing show at once, without leaving the order.
-  const [addedCustomers, setAddedCustomers] = useState<OrderFormCustomer[]>([]);
-  const [addedContacts, setAddedContacts] = useState<Record<string, OrderFormContact[]>>({});
-  const [isAddCustomerOpen, setIsAddCustomerOpen] = useState(false);
-  const [isAddContactOpen, setIsAddContactOpen] = useState(false);
-  const customers = useMemo(() => {
-    const known = new Set(options.customers.map((c) => c.id));
-    return [...options.customers, ...addedCustomers.filter((c) => !known.has(c.id))].map((c) => {
-      const extra = (addedContacts[c.id] ?? []).filter((x) => !c.contacts.some((k) => k.id === x.id));
-      return extra.length ? { ...c, contacts: [...c.contacts, ...extra] } : c;
-    });
-  }, [options.customers, addedCustomers, addedContacts]);
-
-  // Real records for the dropdowns, from the database.
-  const selectedCustomer = customers.find((c) => c.name === editCustomer);
-  const customerId = selectedCustomer?.id ?? order.customerId;
-  const contactChoices = selectedCustomer?.contacts ?? [];
-  const selectedContact = contactChoices.find((c) => c.name === editContact);
-  const contactPhone =
-    selectedContact?.phone ?? (editContact === order.customerContact ? order.customerPhone : '');
-  const pumpChoices = [
-    ...(order.pumpId && !options.pumps.some((p) => p.id === order.pumpId)
-      ? [{ value: order.pumpId, label: order.assignedPumpCode }]
-      : []),
-    ...options.pumps.map((p) => ({ value: p.id, label: p.label })),
-    { value: UNASSIGNED, label: 'Unassigned' },
-  ];
-  const operatorChoices = [
-    ...(order.operatorId && !options.operators.some((o) => o.id === order.operatorId)
-      ? [{ value: order.operatorId, label: order.assignedOperator }]
-      : []),
-    ...options.operators.map((o) => ({ value: o.id, label: o.name })),
-    { value: UNASSIGNED, label: 'Unassigned' },
-  ];
-  // Choosing a pump swaps in its default operator, or clears the operator when it has none.
-  const handlePumpChange = (pumpId: string) => {
-    setEditPumpId(pumpId);
-    const defaultId = options.pumps.find((p) => p.id === pumpId)?.defaultOperatorId;
-    setEditOperatorId(options.operators.find((o) => o.id === defaultId)?.id ?? UNASSIGNED);
-  };
-  const secondOperatorChoices = [
-    ...(order.secondOperatorId && !options.operators.some((o) => o.id === order.secondOperatorId)
-      ? [{ value: order.secondOperatorId, label: order.secondOperatorName }]
-      : []),
-    ...options.operators.filter((o) => o.id !== editOperatorId).map((o) => ({ value: o.id, label: o.name })),
-    { value: UNASSIGNED, label: 'None' },
-  ];
-  const pumpSizeChoices = withValue(
-    [...new Set(options.pumps.map((p) => p.sizeLabel).filter(Boolean))],
-    editPumpRequested,
-  );
-  const pourTypeChoices = withValue(
-    POUR_TYPE_OPTIONS.map((o) => o.label),
-    editPourType,
-  );
-
-  // Validate form fields
-  const validateForm = () => {
-    const errs: Record<string, string> = {};
-
-    if (!editCustomer.trim()) {
-      errs.customer = 'Customer is required';
-    }
-    if (editJobSite.trim().length < 2) {
-      errs.jobSite = 'Town or site address is required';
-    }
-    if (!editDate) {
-      errs.date = 'Service date is required';
-    }
-    if (!editPourTime.trim()) {
-      errs.pourTime = 'Pour time is required';
-    }
-    if (!editArriveBy.trim()) {
-      errs.arriveBy = 'Arrive by time is required';
-    }
-    const volume = Number(editVolume);
-    // Volume is optional: blank or 0 means none was given.
-    if (String(editVolume).trim() !== '' && (isNaN(volume) || volume < 0 || (volume > 0 && volume < 1) || volume > 10000)) {
-      errs.volume = 'Volume must be between 1 and 10,000 yd³';
-    }
-
-    setErrors(errs);
-    return Object.keys(errs).length === 0;
-  };
-
-  // Save changes from Edit Order Screen
-  const handleSaveOrderChanges = (e: React.FormEvent) => {
-    e.preventDefault();
-
-    if (!validateForm()) {
-      toast.error('Validation Error', {
-        description: 'Please correct the highlighted fields before saving.',
-      });
-      return;
-    }
-
-    const savedSite = selectedCustomer?.sites.find((site) => site.address === editJobSite);
-    const payload = {
-      id: order.jobId,
-      version: order.version,
-      customerId,
-      jobSiteId: savedSite?.id ?? null,
-      siteLabel: editJobSite,
-      ...siteCoordsPayload(savedSite ? null : editSiteCoords),
-      contactId:
-        selectedContact?.id ?? (editContact === order.customerContact ? order.contactId : null),
-      purchaseOrder: editPO,
-      jobName: editJobName,
-      pourType: editPourType,
-      estimatedYards: Number(editVolume) || 0,
-      minPumpSize: editPumpRequested,
-      siteInstructions: editInstructions,
-      date: editDate,
-      pourTime: editPourTime,
-      arriveBy: editArriveBy,
-      estimatedFinish: editEstimatedEnd,
-      ...(Number(editVolume) !== order.volumeYards ? { pumpMinutes: pumpMinutesFor(Number(editVolume)) } : {}),
-      equipmentId: editPumpId === UNASSIGNED ? null : editPumpId,
-      employeeId: editOperatorId === UNASSIGNED ? null : editOperatorId,
-      bookingStatus: toBookingStatus(editStatus),
-      supplierName: editSupplier,
-      customerNotes: editCustomerNotes,
-      internalNote: editInternalNote,
-      linesOnSite: editLinesOnSite,
-      collectOnDelivery: editCollect,
-      maxPumpSize: editMaxPumpSize === NONE ? '' : editMaxPumpSize,
-      extraItems: editExtraItems
-        .filter((row) => row.name.trim())
-        .map((row) => ({ name: row.name.trim(), quantity: Number(row.quantity) || 1 })),
-      secondEmployeeId: editSecondOperatorId === UNASSIGNED ? null : editSecondOperatorId,
-    };
-
+  // Pending orders are confirmed by the customer's reply, or here by dispatch when there is no contact.
+  const canConfirm = order.status === 'Pending' || order.status === 'Inspection Pending';
+  const handleConfirmOrder = () => {
     startSaving(async () => {
-      const result = await updateOrder(payload);
+      const result = await updateOrder({ id: order.jobId, version: order.version, bookingStatus: 'confirmed' });
       if (!reportAction(result, { entity: 'order', refresh: () => router.refresh() })) return;
-      setIsEditingOrder(false);
-      toast.success('Order changes saved', { description: `${order.id} updated successfully.` });
+      toast.success('Order confirmed', { description: `${order.id} is confirmed.` });
     });
   };
 
@@ -334,509 +126,15 @@ export function OrderDetailView({ order, options, deliveries, cameFromSchedule }
       siteAddress: order.jobSiteAddress,
     });
 
-  // ═════════════════════════════════════════════════════════════════════════
-  // ── VIEW 1: FULL "EDIT ORDER" SCREEN (Matching Screenshot 1 exactly) ──
-  // ═════════════════════════════════════════════════════════════════════════
+  // Edit order: the same form as New order.
   if (isEditingOrder) {
     return (
-      <div className="p-4 sm:p-6 lg:p-8 w-full space-y-6">
-        {/* Top Back Link */}
-        <div>
-          <button
-            type="button"
-            onClick={() => setIsEditingOrder(false)}
-            className="text-brand hover:underline font-semibold inline-flex items-center gap-1 text-xs cursor-pointer transition-colors"
-          >
-            <ChevronLeft className="h-3.5 w-3.5" />
-            <span>Back to order</span>
-          </button>
-        </div>
-
-        {/* Header: Title + Subtitle + Action Buttons */}
-        <form onSubmit={handleSaveOrderChanges} className="space-y-6">
-          <div className="flex items-start sm:items-center justify-between gap-3 sm:gap-4">
-            <div className="min-w-0 flex-1">
-              <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 truncate">
-                Edit order · {order.id}
-              </h1>
-              <p className="text-xs sm:text-sm text-slate-500 mt-1 font-medium">
-                {order.customer} · {order.pourType}
-              </p>
-            </div>
-
-            <div className="flex items-center gap-2 sm:gap-2.5 shrink-0 justify-end self-start sm:self-center">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setIsEditingOrder(false)}
-                className="h-9 px-3 sm:px-3.5 rounded-lg border-slate-200 text-xs sm:text-sm font-medium text-slate-700 hover:bg-slate-50 gap-1.5 shadow-2xs cursor-pointer"
-              >
-                <X className="h-4 w-4 text-slate-500" />
-                <span>Cancel</span>
-              </Button>
-
-              <Button
-                type="submit"
-                disabled={isSaving}
-                className="h-9 px-3.5 sm:px-4 rounded-lg bg-brand hover:bg-brand-hover text-white text-xs sm:text-sm font-semibold shadow-xs gap-1.5 cursor-pointer active:scale-98"
-              >
-                <Save className="h-4 w-4" />
-                <span>{isSaving ? 'Saving...' : 'Save'}</span>
-              </Button>
-            </div>
-          </div>
-
-          {/* 2-Column Grid */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {/* ── LEFT COLUMN ── */}
-            <div className="space-y-6">
-              {/* Card 1: Customer & job site */}
-              <div className="p-5 rounded-2xl border border-slate-200/90 bg-white shadow-xs space-y-4">
-                <h2 className="text-sm font-bold text-slate-900">Customer & job site</h2>
-
-                <div className="space-y-3.5 text-xs">
-                  {/* Customer Dropdown */}
-                  <div className="space-y-1">
-                    <label className="text-slate-600 font-medium">Customer</label>
-                    <AppSelect
-                      value={editCustomer}
-                      onChange={(val) => {
-                        if (val === NEW_CUSTOMER) {
-                          setIsAddCustomerOpen(true);
-                          return;
-                        }
-                        setEditCustomer(val);
-                        const next = customers.find((c) => c.name === val);
-                        // A different customer means a different contact and site.
-                        setEditContact(next?.contacts[0]?.name ?? '');
-                        setEditJobSite(next?.sites[0]?.address ?? '');
-                        setEditSiteCoords(null);
-                        clearError('customer');
-                      }}
-                      options={[
-                        ...withValue(customers.map((c) => c.name), editCustomer),
-                        {
-                          value: NEW_CUSTOMER,
-                          label: 'Add new customer',
-                          description: 'Keeps your order as it is',
-                          icon: UserPlus,
-                          variant: 'action' as const,
-                        },
-                      ]}
-                      error={Boolean(errors.customer)}
-                    />
-                    {errors.customer && (
-                      <p className="text-[11px] text-red-500 font-medium">{errors.customer}</p>
-                    )}
-                  </div>
-
-                  {/* Job site Dropdown */}
-                  <div className="space-y-1">
-                    <label className="text-slate-600 font-medium">Job site</label>
-                    <SiteCombobox
-                      value={editJobSite}
-                      onChange={(value) => {
-                        setEditJobSite(value);
-                        clearError('jobSite');
-                      }}
-                      onCoordsChange={setEditSiteCoords}
-                      sites={selectedCustomer?.sites ?? []}
-                      error={Boolean(errors.jobSite)}
-                      placeholder="Town, cross streets, or street address"
-                    />
-                    {errors.jobSite && (
-                      <p className="text-[11px] text-red-500 font-medium">{errors.jobSite}</p>
-                    )}
-                  </div>
-
-                  {/* Customer contact Dropdown */}
-                  <div className="space-y-1">
-                    <label className="text-slate-600 font-medium">Customer contact</label>
-                    <AppSelect
-                      value={editContact}
-                      onChange={(val) => {
-                        if (val === NEW_CONTACT) {
-                          setIsAddContactOpen(true);
-                          return;
-                        }
-                        setEditContact(val);
-                      }}
-                      placeholder="No contact"
-                      options={[
-                        ...contactChoices.map((c) => ({
-                          value: c.name,
-                          label: c.name,
-                          description: c.role || undefined,
-                        })),
-                        ...(selectedCustomer
-                          ? [
-                              {
-                                value: NEW_CONTACT,
-                                label: 'Add new contact',
-                                description: `For ${selectedCustomer.name}`,
-                                icon: UserPlus,
-                                variant: 'action' as const,
-                              },
-                            ]
-                          : []),
-                      ]}
-                    />
-                    {contactPhone && (
-                      <p className="text-[11px] text-slate-500 font-mono">{contactPhone}</p>
-                    )}
-                  </div>
-
-                  {/* Purchase order */}
-                  <div className="space-y-1">
-                    <label className="text-slate-600 font-medium">Purchase order</label>
-                    <Input
-                      value={editPO}
-                      onChange={(e) => setEditPO(e.target.value)}
-                      className="h-9 text-xs font-medium text-slate-900 border-slate-200 focus-visible:border-brand"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* Card 2: Job details */}
-              <div className="p-5 rounded-2xl border border-slate-200/90 bg-white shadow-xs space-y-4">
-                <h2 className="text-sm font-bold text-slate-900">Job details</h2>
-
-                <div className="space-y-3.5 text-xs">
-                  {/* Job name */}
-                  <div className="space-y-1">
-                    <label className="text-slate-600 font-medium">Job name</label>
-                    <Input
-                      value={editJobName}
-                      onChange={(e) => setEditJobName(e.target.value)}
-                      className="h-9 text-xs font-semibold text-slate-900 border-slate-200 focus-visible:border-brand"
-                    />
-                  </div>
-
-                  {/* Concrete supplier */}
-                  <div className="space-y-1">
-                    <label className="text-slate-600 font-medium">
-                      Concrete supplier <span className="text-slate-400 font-normal">(optional)</span>
-                    </label>
-                    <Input
-                      value={editSupplier}
-                      onChange={(e) => setEditSupplier(e.target.value)}
-                      placeholder="e.g. Auburn Concrete"
-                      className="h-9 text-xs font-medium text-slate-900 border-slate-200 focus-visible:border-brand"
-                    />
-                  </div>
-
-                  {/* Pour type Dropdown */}
-                  <div className="space-y-1">
-                    <label className="text-slate-600 font-medium">Pour type</label>
-                    <AppSelect
-                      value={editPourType}
-                      onChange={setEditPourType}
-                      options={pourTypeChoices}
-                    />
-                  </div>
-
-                  {/* Planned volume */}
-                  <div className="space-y-1">
-                    <label className="text-slate-600 font-medium">Planned volume <span className="font-normal text-slate-400">(optional)</span></label>
-                    <div className="relative">
-                      <Input
-                        type="number"
-                        value={editVolume}
-                        onChange={(e) => {
-                          setEditVolume(e.target.value);
-                          if (errors.volume) setErrors((prev) => ({ ...prev, volume: '' }));
-                          // A new volume means a new pour length: the finish moves with it (it can still be changed by hand).
-                          if (Number(e.target.value) > 0) {
-                            const pumpMinutes = pumpMinutesFor(Number(e.target.value));
-                            const cleanupMinutes = Math.round(order.adjustedCleanup * 60);
-                            setEditEstimatedEnd(shiftClock(editPourTime, pumpMinutes + cleanupMinutes));
-                          }
-                        }}
-                        className={cn(
-                          'h-9 pr-12 text-xs font-semibold text-slate-900 focus-visible:border-brand',
-                          errors.volume ? 'border-red-400 bg-red-50/20' : 'border-slate-200'
-                        )}
-                      />
-                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 font-medium pointer-events-none">
-                        yd³
-                      </span>
-                    </div>
-                    {errors.volume && (
-                      <p className="text-[11px] text-red-500 font-medium">{errors.volume}</p>
-                    )}
-                  </div>
-
-                  {/* Pump requested Dropdown */}
-                  <div className="space-y-1">
-                    <label className="text-slate-600 font-medium">Pump requested</label>
-                    <AppSelect
-                      value={editPumpRequested}
-                      onChange={setEditPumpRequested}
-                      options={pumpSizeChoices}
-                    />
-                  </div>
-
-                  {/* Maximum pump size */}
-                  <div className="space-y-1">
-                    <label className="text-slate-600 font-medium">
-                      Maximum pump size <span className="text-slate-400 font-normal">(the site cannot take a bigger pump)</span>
-                    </label>
-                    <AppSelect
-                      value={editMaxPumpSize}
-                      onChange={setEditMaxPumpSize}
-                      options={[{ value: NONE, label: 'No restriction' }, ...withValue(pumpSizeChoices, order.maxPumpSize).map((v) => ({ value: v, label: v }))]}
-                    />
-                  </div>
-
-                  {/* Extra equipment and supplies */}
-                  <div className="space-y-1.5">
-                    <label className="text-slate-600 font-medium">Extra equipment &amp; supplies</label>
-                    {editExtraItems.map((row, index) => (
-                      <div key={index} className="grid grid-cols-[1fr_5.5rem_auto] gap-2 items-center">
-                        <Input
-                          value={row.name}
-                          onChange={(e) =>
-                            setEditExtraItems((rows) => rows.map((r, i) => (i === index ? { ...r, name: e.target.value } : r)))
-                          }
-                          placeholder="e.g. Extra 10 ft hose"
-                          aria-label={`Item ${index + 1}`}
-                          className="h-9 text-xs border-slate-200 focus-visible:border-brand"
-                        />
-                        <Input
-                          type="number"
-                          min={1}
-                          max={100}
-                          value={row.quantity}
-                          onChange={(e) =>
-                            setEditExtraItems((rows) => rows.map((r, i) => (i === index ? { ...r, quantity: e.target.value } : r)))
-                          }
-                          aria-label={`Quantity ${index + 1}`}
-                          className="h-9 text-xs border-slate-200 focus-visible:border-brand"
-                        />
-                        <button
-                          type="button"
-                          aria-label={`Remove item ${index + 1}`}
-                          onClick={() =>
-                            setEditExtraItems((rows) => (rows.length > 1 ? rows.filter((_, i) => i !== index) : [{ name: '', quantity: '1' }]))
-                          }
-                          className="h-9 w-9 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 flex items-center justify-center cursor-pointer"
-                        >
-                          <X className="h-4 w-4" />
-                        </button>
-                      </div>
-                    ))}
-                    <button
-                      type="button"
-                      onClick={() => setEditExtraItems((rows) => (rows.length >= 20 ? rows : [...rows, { name: '', quantity: '1' }]))}
-                      className="text-brand hover:underline font-semibold text-xs inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                      <span>Add item</span>
-                    </button>
-                  </div>
-
-                  {/* Site instructions */}
-                  <div className="space-y-1">
-                    <label className="text-slate-600 font-medium">Site instructions</label>
-                    <textarea
-                      value={editInstructions}
-                      onChange={(e) => setEditInstructions(e.target.value)}
-                      rows={3}
-                      className="w-full p-2.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 outline-none focus:border-brand leading-relaxed"
-                    />
-                  </div>
-
-                  {/* Customer-visible details */}
-                  <div className="space-y-1">
-                    <label className="text-slate-600 font-medium">Customer-visible details</label>
-                    <textarea
-                      value={editCustomerNotes}
-                      onChange={(e) => setEditCustomerNotes(e.target.value)}
-                      rows={2}
-                      placeholder="Details shared with the customer"
-                      className="w-full p-2.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 outline-none focus:border-brand leading-relaxed placeholder:text-slate-400"
-                    />
-                  </div>
-
-                  {/* Internal note */}
-                  <div className="space-y-1">
-                    <label className="text-slate-600 font-medium">Internal note</label>
-                    <textarea
-                      value={editInternalNote}
-                      onChange={(e) => setEditInternalNote(e.target.value)}
-                      rows={2}
-                      placeholder="Visible to your team only"
-                      className="w-full p-2.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 outline-none focus:border-brand leading-relaxed placeholder:text-slate-400"
-                    />
-                  </div>
-
-                  <div className="flex items-center justify-between gap-3 pt-1">
-                    <span className="text-slate-600 font-medium">Lines on site</span>
-                    <Switch aria-label="Lines on site" checked={editLinesOnSite} onCheckedChange={setEditLinesOnSite} />
-                  </div>
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="text-slate-600 font-medium">Collect on delivery</span>
-                    <Switch aria-label="Collect on delivery" checked={editCollect} onCheckedChange={setEditCollect} />
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* ── RIGHT COLUMN ── */}
-            <div className="space-y-6">
-              {/* Card 3: Schedule & assignment */}
-              <div className="p-5 rounded-2xl border border-slate-200/90 bg-white shadow-xs space-y-4">
-                <h2 className="text-sm font-bold text-slate-900">Schedule & assignment</h2>
-
-                <div className="space-y-3.5 text-xs">
-                  {/* Service date: Interactive Popover Calendar */}
-                  <div className="space-y-1">
-                    <label className="text-slate-600 font-medium">Service date</label>
-                    <DatePicker
-                      ariaLabel="Service date"
-                      size="sm"
-                      value={editDate}
-                      onChange={(value) => {
-                        setEditDate(value);
-                        clearError('date');
-                      }}
-                    />
-                    {errors.date && (
-                      <p className="text-[11px] text-red-500 font-medium">{errors.date}</p>
-                    )}
-                  </div>
-
-                  {/* Times Row: Arrive by & Pour time with Selectable Time Menus */}
-                  <div className="grid grid-cols-2 gap-3">
-                    {/* Arrive by */}
-                    <div className="space-y-1">
-                      <label className="text-slate-600 font-medium">Arrive by</label>
-                      <AppSelect
-                        value={editArriveBy}
-                        onChange={(val) => {
-                          setEditArriveBy(val);
-                          clearError('arriveBy');
-                        }}
-                        icon={Clock}
-                        options={withValue(STANDARD_TIMES, editArriveBy)}
-                        error={Boolean(errors.arriveBy)}
-                      />
-                      {errors.arriveBy && (
-                        <p className="text-[11px] text-red-500 font-medium">{errors.arriveBy}</p>
-                      )}
-                    </div>
-
-                    {/* Pour time */}
-                    <div className="space-y-1">
-                      <label className="text-slate-600 font-medium">Pour time</label>
-                      <AppSelect
-                        value={editPourTime}
-                        onChange={(val) => {
-                          setEditPourTime(val);
-                          clearError('pourTime');
-                        }}
-                        icon={Clock}
-                        options={withValue(STANDARD_TIMES, editPourTime)}
-                        error={Boolean(errors.pourTime)}
-                      />
-                      {errors.pourTime && (
-                        <p className="text-[11px] text-red-500 font-medium">{errors.pourTime}</p>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Estimated on-site end */}
-                  <div className="space-y-1">
-                    <label className="text-slate-600 font-medium">Estimated on-site end</label>
-                    <AppSelect
-                      value={editEstimatedEnd}
-                      onChange={setEditEstimatedEnd}
-                      icon={Clock}
-                      options={withValue(STANDARD_TIMES, editEstimatedEnd)}
-                    />
-                  </div>
-
-                  {/* Assigned pump Dropdown */}
-                  <div className="space-y-1">
-                    <label className="text-slate-600 font-medium">Assigned pump</label>
-                    <AppSelect
-                      value={editPumpId}
-                      onChange={handlePumpChange}
-                      options={pumpChoices}
-                    />
-                  </div>
-
-                  {/* Operator Dropdown */}
-                  <div className="space-y-1">
-                    <label className="text-slate-600 font-medium">Operator</label>
-                    <AppSelect
-                      value={editOperatorId}
-                      onChange={setEditOperatorId}
-                      options={operatorChoices}
-                    />
-                  </div>
-
-                  {/* Additional operator */}
-                  <div className="space-y-1">
-                    <label className="text-slate-600 font-medium">Additional operator</label>
-                    <AppSelect
-                      value={editSecondOperatorId}
-                      onChange={setEditSecondOperatorId}
-                      options={secondOperatorChoices}
-                    />
-                  </div>
-
-                  {/* Booking status Dropdown */}
-                  <div className="space-y-1">
-                    <label className="text-slate-600 font-medium">Booking status</label>
-                    <AppSelect
-                      value={editStatus}
-                      onChange={(val) => setEditStatus(val as EditableOrderStatus)}
-                      options={EDITABLE_ORDER_STATUSES.map((status) => ({ value: status, label: status }))}
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* Bottom Info Callout */}
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/70 flex items-center gap-2 text-xs text-slate-500">
-                <Info className="h-4 w-4 text-slate-400 shrink-0" />
-                <span>To cancel this order, use Cancel order on the order page.</span>
-              </div>
-            </div>
-          </div>
-        </form>
-
-        {/* Add a customer or contact without leaving the order */}
-        <QuickCustomerDialog
-          open={isAddCustomerOpen}
-          onOpenChange={setIsAddCustomerOpen}
-          onCreated={(created) => {
-            setAddedCustomers((prev) => [...prev, { id: created.id, name: created.name, contacts: [], sites: [] }]);
-            setEditCustomer(created.name);
-            setEditContact('');
-            clearError('customer');
-          }}
-          onReload={() => router.refresh()}
-        />
-        {selectedCustomer && (
-          <QuickContactDialog
-            open={isAddContactOpen}
-            onOpenChange={setIsAddContactOpen}
-            customerId={selectedCustomer.id}
-            customerName={selectedCustomer.name}
-            onCreated={(created) => {
-              setAddedContacts((prev) => ({
-                ...prev,
-                [selectedCustomer.id]: [...(prev[selectedCustomer.id] ?? []), created],
-              }));
-              setEditContact(created.name);
-            }}
-            onReload={() => router.refresh()}
-          />
-        )}
-      </div>
+      <OrderForm
+        options={options}
+        todayIso={order.serviceDateIso}
+        order={order}
+        onClose={() => setIsEditingOrder(false)}
+      />
     );
   }
 
@@ -896,12 +194,39 @@ export function OrderDetailView({ order, options, deliveries, cameFromSchedule }
           </div>
 
           <p className="text-xs sm:text-sm text-slate-500 mt-1 font-medium">
-            {order.pourType} · {order.locationCity} · {order.serviceDate}
+            {[order.pourType, order.locationCity, order.serviceDate].filter(Boolean).join(' · ')}
           </p>
+          {order.createdByName && (
+            <p className="text-xs text-slate-500 mt-0.5">
+              Created by <span className="font-semibold text-slate-700">{order.createdByName}</span>
+            </p>
+          )}
         </div>
 
         {/* Top Right Action Buttons */}
         <div className="flex items-center gap-2 sm:gap-2.5 shrink-0 justify-end self-start sm:self-center">
+          {canConfirm && (
+            <Button
+              type="button"
+              disabled={isSaving}
+              onClick={handleConfirmOrder}
+              className="h-9 px-3 sm:px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold gap-1.5 shadow-2xs cursor-pointer transition-all active:scale-98"
+            >
+              <CheckCircle2 className="h-4 w-4" />
+              <span>Mark confirmed</span>
+            </Button>
+          )}
+          {canDelete && (
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => setIsDeleteOpen(true)}
+              className="h-9 px-3 rounded-lg text-xs sm:text-sm font-semibold text-red-600 hover:bg-red-50 gap-1.5 cursor-pointer"
+            >
+              <Trash2 className="h-4 w-4" />
+              <span>Delete</span>
+            </Button>
+          )}
           {!isCancelled && (
             <>
               <Button
@@ -916,7 +241,7 @@ export function OrderDetailView({ order, options, deliveries, cameFromSchedule }
               <Button
                 type="button"
                 variant="outline"
-                onClick={openEditOrder}
+                onClick={() => setIsEditingOrder(true)}
                 className="h-9 px-3 sm:px-3.5 rounded-lg border-slate-200 text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-50 gap-1.5 shadow-2xs cursor-pointer transition-all active:scale-98"
               >
                 <Pencil className="h-4 w-4 text-slate-500" />
@@ -981,7 +306,7 @@ export function OrderDetailView({ order, options, deliveries, cameFromSchedule }
               <div>
                 <div className="text-[11px] font-medium text-slate-500">Planned volume</div>
                 <div className="text-base sm:text-lg font-extrabold text-slate-900 tabular-nums">
-                  {order.volumeYards > 0 ? `${order.volumeYards} yd³` : 'Not set'}
+                  {order.volumeYards > 0 ? volumeUnit.format(order.volumeYards) : 'Not set'}
                 </div>
               </div>
             </div>
@@ -1012,6 +337,12 @@ export function OrderDetailView({ order, options, deliveries, cameFromSchedule }
                   <div className="text-right">
                     <div className="font-semibold text-slate-900">{order.jobSiteAddress}</div>
                     <div className="text-slate-500 text-[11px]">{order.jobSiteCityZip}</div>
+                    {order.linesOnSite && (
+                      <div className="mt-1 inline-flex items-center gap-1 text-xs font-bold text-red-600">
+                        <Zap className="h-3.5 w-3.5 shrink-0" />
+                        <span>Power lines on site</span>
+                      </div>
+                    )}
                     <a
                       href={order.directionsUrl}
                       target="_blank"
@@ -1080,10 +411,24 @@ export function OrderDetailView({ order, options, deliveries, cameFromSchedule }
                   <span className="font-semibold text-slate-900 text-right">{order.pourType}</span>
                 </div>
 
-                {/* Pump requested */}
+                {/* Minimum pump size */}
                 <div className="py-2.5 flex items-center justify-between gap-4">
-                  <span className="text-slate-500 font-medium w-36 shrink-0">Pump requested</span>
-                  <span className="font-semibold text-slate-900 text-right">{order.pumpRequested}</span>
+                  <span className="text-slate-500 font-medium w-36 shrink-0">Minimum pump size</span>
+                  <span className="font-semibold text-slate-900 text-right">{order.pumpRequested || 'Not set'}</span>
+                </div>
+
+                {/* Unfold side */}
+                {order.unfoldSide && (
+                  <div className="py-2.5 flex items-center justify-between gap-4">
+                    <span className="text-slate-500 font-medium w-36 shrink-0">Unfold side</span>
+                    <span className="font-semibold text-slate-900 text-right">{unfoldSideLabel(order.unfoldSide)}</span>
+                  </div>
+                )}
+
+                {/* Travel, from Google when the order was saved */}
+                <div className="py-2.5 flex items-center justify-between gap-4">
+                  <span className="text-slate-500 font-medium w-36 shrink-0">Travel to job</span>
+                  <span className="font-semibold text-slate-900 text-right">{formatDuration(order.travelMinutes)}</span>
                 </div>
 
                 {/* Concrete supplier */}
@@ -1093,12 +438,6 @@ export function OrderDetailView({ order, options, deliveries, cameFromSchedule }
                     <span className="font-semibold text-slate-900 text-right">{order.supplierName}</span>
                   </div>
                 )}
-
-                {/* Lines on site */}
-                <div className="py-2.5 flex items-center justify-between gap-4">
-                  <span className="text-slate-500 font-medium w-36 shrink-0">Lines on site</span>
-                  <span className="font-semibold text-slate-900 text-right">{order.linesOnSite ? 'Yes' : 'No'}</span>
-                </div>
 
                 {/* Maximum pump size */}
                 {order.maxPumpSize && (
@@ -1130,27 +469,12 @@ export function OrderDetailView({ order, options, deliveries, cameFromSchedule }
                 </div>
               )}
 
-              {/* Customer-visible details and internal note */}
-              {order.customerNotes && (
-                <div className="p-3.5 rounded-xl bg-slate-50/80 border border-slate-200/80 space-y-1">
-                  <div className="text-[11px] font-bold text-slate-800">Customer-visible details</div>
-                  <p className="text-xs text-slate-600 font-medium leading-relaxed">{order.customerNotes}</p>
-                </div>
-              )}
-              {order.internalNote && (
-                <div className="p-3.5 rounded-xl bg-amber-50/60 border border-amber-200/70 space-y-1">
-                  <div className="text-[11px] font-bold text-amber-900">Internal note (team only)</div>
-                  <p className="text-xs text-amber-950/80 font-medium leading-relaxed">{order.internalNote}</p>
-                </div>
-              )}
-
-              {/* Site instructions box */}
-              <div className="p-3.5 rounded-xl bg-slate-50/80 border border-slate-200/80 space-y-1">
-                <div className="text-[11px] font-bold text-slate-800">Site instructions</div>
-                <p className="text-xs text-slate-600 font-medium leading-relaxed">
-                  {order.siteInstructions}
-                </p>
-              </div>
+              {/* Order notes, each labelled with who sees it */}
+              <OrderNotesView
+                jobsiteInstructions={order.siteInstructions}
+                customerNote={order.customerNotes}
+                dispatchNote={order.internalNote}
+              />
             </div>
 
             {/* Right Column: Pump & Operator + Work ticket & billing */}
@@ -1232,6 +556,15 @@ export function OrderDetailView({ order, options, deliveries, cameFromSchedule }
               {/* Work Ticket */}
               <OrderTicketCard ticket={order.ticket} />
 
+              {/* Customer confirmation link: status and "send now" */}
+              <OrderConfirmationCard
+                jobId={order.jobId}
+                orderNumber={order.id}
+                status={order.status}
+                timezone={timezone}
+                confirmation={confirmation}
+              />
+
               {/* Automatic customer texts */}
               <OrderCustomerTexts deliveries={deliveries} />
 
@@ -1305,6 +638,13 @@ export function OrderDetailView({ order, options, deliveries, cameFromSchedule }
         </DialogContent>
       </Dialog>
 
+      <DeleteOrderConfirmDialog
+        open={isDeleteOpen}
+        onOpenChange={setIsDeleteOpen}
+        order={{ jobId: order.jobId, version: order.version, orderNumber: order.id, customerName: order.customer }}
+        onDeleted={() => router.push(cameFromSchedule ? scheduleHref : '/orders')}
+        onReload={() => router.refresh()}
+      />
     </div>
   );
 }

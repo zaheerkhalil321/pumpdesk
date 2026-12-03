@@ -20,7 +20,8 @@ export interface BrandThemeOption {
   previewJobTitle: string;
   previewPump: string;
   previewTime: string;
-  previewVolume: string;
+  /** Volume on the sample card, shown in the company's unit (yards or meters). */
+  previewVolume: number;
 }
 
 export const THEME_VARIABLES: Record<
@@ -89,7 +90,7 @@ export const BRAND_THEMES: BrandThemeOption[] = [
     previewJobTitle: 'Foundations Pour • MC-HQ',
     previewPump: '34M Boom',
     previewTime: '07:00 AM',
-    previewVolume: '95 yd³',
+    previewVolume: 95,
   },
   {
     id: 'orange',
@@ -107,7 +108,7 @@ export const BRAND_THEMES: BrandThemeOption[] = [
     previewJobTitle: 'Bridge Deck Slab • Lane 2',
     previewPump: '47M Boom',
     previewTime: '06:30 AM',
-    previewVolume: '140 yd³',
+    previewVolume: 140,
   },
   {
     id: 'blue',
@@ -125,7 +126,7 @@ export const BRAND_THEMES: BrandThemeOption[] = [
     previewJobTitle: 'Commercial Warehouse • Bay 4',
     previewPump: '28M City',
     previewTime: '08:15 AM',
-    previewVolume: '65 yd³',
+    previewVolume: 65,
   },
   {
     id: 'slate',
@@ -143,7 +144,7 @@ export const BRAND_THEMES: BrandThemeOption[] = [
     previewJobTitle: 'Terminal Mat Pour • North Yard',
     previewPump: 'Line Pump',
     previewTime: '09:00 AM',
-    previewVolume: '110 yd³',
+    previewVolume: 110,
   },
 ];
 

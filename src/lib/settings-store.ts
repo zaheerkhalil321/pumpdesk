@@ -17,6 +17,7 @@ export interface CompanyDetails {
   zipCode: string;
   country: string;
   useAddressOnInvoices: boolean;
+  termsUrl: string;
 }
 
 export interface PricingService {
@@ -101,6 +102,7 @@ export const INITIAL_SETTINGS: SettingsState = {
     zipCode: '04864',
     country: 'United States',
     useAddressOnInvoices: true,
+    termsUrl: '',
   },
   invoiceSettings: {
     paymentTerms: 'Net 30',

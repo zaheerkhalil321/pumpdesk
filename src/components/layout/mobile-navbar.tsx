@@ -160,7 +160,7 @@ export function MobileNavbar({ navCounts, workspace }: { navCounts: NavCounts; w
             aria-label="Open settings"
             className="relative h-8.5 w-8.5 rounded-full bg-slate-900 border border-slate-800 text-white font-bold text-xs flex items-center justify-center shadow-2xs cursor-pointer hover:border-brand transition-all active:scale-95"
           >
-            <span>JB</span>
+            <span>{workspace.user.initials}</span>
             <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-emerald-500 border-2 border-white" />
           </button>
         </div>
@@ -275,15 +275,15 @@ export function MobileNavbar({ navCounts, workspace }: { navCounts: NavCounts; w
               {/* User Identity */}
               <div className="flex items-center gap-2.5 min-w-0">
                 <div className="relative h-8.5 w-8.5 rounded-full bg-slate-900 text-white font-bold text-xs flex items-center justify-center shrink-0">
-                  JB
+                  {workspace.user.initials}
                   <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-emerald-500 border-2 border-white" />
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="font-bold text-xs text-slate-900 truncate">
-                    Jessie Black
+                    {workspace.user.name}
                   </p>
                   <p className="text-[10px] text-slate-500 truncate">
-                    Lead Dispatcher
+                    {workspace.user.roleLabel}
                   </p>
                 </div>
               </div>

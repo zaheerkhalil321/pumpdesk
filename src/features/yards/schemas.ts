@@ -7,10 +7,13 @@ const address = z
   .min(5, 'Enter the full address')
   .max(200, 'Keep this under 200 characters');
 
-export const createYardSchema = z.object({ name, address });
+const branchId = z.string().uuid({ message: 'Pick the branch this yard belongs to' });
+
+export const createYardSchema = z.object({ branchId, name, address });
 
 export const updateYardSchema = z.object({
   id: z.string().uuid(),
+  branchId,
   name,
   address,
   isActive: z.boolean(),

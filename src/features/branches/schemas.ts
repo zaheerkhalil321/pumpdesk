@@ -63,5 +63,8 @@ export const updateBranchSchema = z
   .refine((b) => b.isActive || !b.isHq, { message: 'The main branch must stay active', path: ['isActive'] })
   .refine(coordsPairRule, coordsPair);
 
+/** Delete branch: owners and admins, never the main branch, only once no active pump works out of it. */
+export const deleteBranchSchema = z.object({ id: z.string().uuid() });
+
 export type BranchFormValues = z.input<typeof createBranchSchema>;
 export type BranchFormOutput = z.output<typeof createBranchSchema>;

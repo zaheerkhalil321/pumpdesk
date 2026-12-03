@@ -8,6 +8,8 @@ export type CustomerItem = {
   contactRole: string;
   phone: string;
   email: string;
+  /** More email addresses after the main one. */
+  extraEmails: string[];
   activeSites: number;
   createdDate: string;
   createdTime: string;
@@ -46,11 +48,21 @@ export type CustomerDetail = {
   name: string;
   phone: string;
   email: string;
+  /** More email addresses after the main one. */
+  extraEmails: string[];
+  /** The customer's own address. */
   addressLine1: string;
   city: string;
   state: string;
   postalCode: string;
   address: string;
+  /** True when bills go to the address above. */
+  billingSameAsAddress: boolean;
+  billingAddressLine1: string;
+  billingCity: string;
+  billingState: string;
+  billingPostalCode: string;
+  billingAddress: string;
   customerSince: string;
   location: string;
   status: 'Active' | 'Inactive';

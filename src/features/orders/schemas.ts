@@ -51,9 +51,9 @@ const orderFields = {
   /** Optional. Left out or 0 means no volume was given, and the pour defaults to 1 hour. */
   estimatedYards: z
     .number({ error: 'Volume must be a number' })
-    .min(0, 'Volume must be between 1 and 10,000 yd³')
-    .max(10000, 'Volume must be between 1 and 10,000 yd³')
-    .refine((v) => v === 0 || v >= 1, 'Volume must be between 1 and 10,000 yd³')
+    .min(0, 'Volume must be between 1 and 10,000')
+    .max(10000, 'Volume must be between 1 and 10,000')
+    .refine((v) => v === 0 || v >= 1, 'Volume must be between 1 and 10,000')
     .optional(),
   minPumpSize: text(40).optional(),
   linesOnSite: z.boolean().optional(),
@@ -64,6 +64,8 @@ const orderFields = {
   internalNote: text(2000).optional(),
   billingService: text(120).optional(),
   maxPumpSize: text(40).optional(),
+  /** Which side the boom unfolds on. Empty clears it. */
+  unfoldSide: z.enum(['passenger', 'driver', '']).optional(),
   extraItems: z
     .array(
       z.object({
@@ -95,6 +97,15 @@ export const updateOrderSchema = bookOrderSchema.partial().extend({
   version: z.number().int().positive(),
   durationMinutes: z.number().int().min(15).max(2880).optional(),
   dispatch: z.boolean().optional(),
+});
+
+/** Delete order: owners and admins. The order is hidden everywhere; the row stays. */
+/** The order whose live work to look up before it is deleted. */
+export const orderWorkSchema = z.object({ id: z.string().uuid() });
+
+export const deleteOrderSchema = z.object({
+  id: uuid,
+  version: z.number().int().positive(),
 });
 
 export const cancelOrderSchema = z.object({

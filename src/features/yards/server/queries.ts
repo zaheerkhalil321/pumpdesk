@@ -10,11 +10,17 @@ export async function listYards(): Promise<YardItem[]> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from('yards')
-    .select('id, name, address, is_active')
+    .select('id, branch_id, name, address, is_active')
     .order('is_active', { ascending: false })
     .order('name');
   if (error) throw error;
-  return (data ?? []).map((y) => ({ id: y.id, name: y.name, address: y.address, isActive: y.is_active }));
+  return (data ?? []).map((y) => ({
+    id: y.id,
+    branchId: y.branch_id,
+    name: y.name,
+    address: y.address,
+    isActive: y.is_active,
+  }));
 }
 
 /** The home yard of an operator, or null when they have none. */
@@ -30,15 +36,28 @@ export async function getOperatorYard(employeeId: string): Promise<{ name: strin
   if (!employee?.home_yard_id) return null;
   const { data: yard, error: yardError } = await supabase
     .from('yards')
-    .select('name, address')
+    .select('name, address, branch_id')
     .eq('id', employee.home_yard_id)
     .eq('is_active', true)
     .maybeSingle();
   if (yardError) throw yardError;
-  return yard ?? null;
+  if (!yard) return null;
+  // A yard under an inactive or deleted branch is not used: drive time then starts from a working branch.
+  if (yard.branch_id && !(await openBranchIds(supabase)).has(yard.branch_id)) return null;
+  return { name: yard.name, address: yard.address };
 }
 
-/** The active yards, for an operator's "Home yard" dropdown. */
+/** Ids of the branches that are active and not deleted. */
+async function openBranchIds(supabase: Awaited<ReturnType<typeof createClient>>): Promise<Set<string>> {
+  const { data, error } = await supabase.from('branches').select('id').eq('is_active', true).is('deleted_at', null);
+  if (error) throw error;
+  return new Set((data ?? []).map((b) => b.id));
+}
+
+/** The yards an operator can pick as "Home yard": active, and under a branch that is still running. */
 export async function listYardOptions(): Promise<YardOption[]> {
-  return (await listYards()).filter((y) => y.isActive).map((y) => ({ value: y.id, label: y.name }));
+  const [yards, open] = await Promise.all([listYards(), createClient().then(openBranchIds)]);
+  return yards
+    .filter((y) => y.isActive && (!y.branchId || open.has(y.branchId)))
+    .map((y) => ({ value: y.id, label: y.name }));
 }

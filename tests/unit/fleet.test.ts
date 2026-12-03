@@ -137,15 +137,18 @@ describe("mapOperator", () => {
 
 describe("schemas", () => {
   const validPump = {
-    unitNumber: "05", make: "", model: "", year: 2024, type: "boom_pump" as const, boomSize: 38,
+    unitNumber: "05", make: "Putzmeister", model: "", year: 2024, type: "boom_pump" as const, boomSize: 38,
     horizontalReach: 124, hourlyRate: 195, minHours: 4, defaultOperatorId: null, branchId: null,
     status: "available" as const, maintenanceNote: "", availableAgainOn: "", inspectionDate: "",
   };
 
   it("accepts a valid pump and turns blanks into null", () => {
     const parsed = createPumpSchema.parse(validPump);
-    expect(parsed.make).toBeNull();
+    expect(parsed.model).toBeNull();
     expect(parsed.inspectionDate).toBeNull();
+  });
+  it("needs a manufacturer for a new pump", () => {
+    expect(createPumpSchema.safeParse({ ...validPump, make: "" }).success).toBe(false);
   });
   it("rejects out-of-range numbers and a boom pump without a boom size", () => {
     expect(createPumpSchema.safeParse({ ...validPump, boomSize: 150 }).success).toBe(false);

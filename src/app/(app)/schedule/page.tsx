@@ -21,13 +21,16 @@ export default async function SchedulePage({
   // Job counts for every day the month calendar and the week row show around the open day.
   const countsRange = countsRangeFor(parseISO(date));
 
-  const [credentialAlerts, pumps, orderOptions, schedule, dayCounts] = await Promise.all([
+  const [credentialAlerts, pumps, schedule, dayCounts] = await Promise.all([
     listCredentialAlerts(),
     listPumps(),
-    getOrderFormOptions(),
     listSchedule(date),
     listDayCounts(countsRange.from, countsRange.to),
   ]);
+  // Customers of the orders on the board stay pickable for Quick edit, even if made inactive since.
+  const orderOptions = await getOrderFormOptions(
+    [...schedule.bookings, ...schedule.unassigned].flatMap((b) => (b.customerId ? [b.customerId] : [])),
+  );
 
   // One schedule lane per real pump.
   const lanes: PumpLane[] = pumps.map((pump) => ({
@@ -49,6 +52,7 @@ export default async function SchedulePage({
       bookings={schedule.bookings}
       unassignedJobs={schedule.unassigned}
       dayCounts={dayCounts}
+      canDelete={session.role === 'owner' || session.role === 'admin'}
     />
   );
 }

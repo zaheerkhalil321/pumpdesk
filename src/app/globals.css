@@ -386,3 +386,16 @@ body[data-brand-theme="slate"] {
     }
   }
 }
+
+/*
+ * iPhone Safari zooms into any text box whose text is smaller than 16px when it is tapped, and stays
+ * zoomed. On touch screens every text box uses at least 16px, so it never zooms (and pinch zoom still
+ * works). Outside @layer, so it wins over the smaller text-xs / text-sm classes on the fields.
+ */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea {
+    font-size: max(16px, 1em);
+  }
+}
