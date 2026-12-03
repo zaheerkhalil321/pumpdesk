@@ -221,21 +221,21 @@ const styles = StyleSheet.create({
   title: {
     flexShrink: 1,
     fontFamily: fontFamilies.semibold,
-    fontSize: 15,
+    fontSize: 17,
   },
   titleCurrent: {
     flexShrink: 1,
     fontFamily: fontFamilies.bold,
-    fontSize: 16,
+    fontSize: 18,
   },
   time: {
     fontFamily: fontFamilies.bold,
-    fontSize: 14,
+    fontSize: 16,
     fontVariant: ['tabular-nums'],
   },
   hint: {
     fontFamily: fontFamilies.regular,
-    fontSize: 13.5,
+    fontSize: 15,
     marginTop: 2,
   },
   edit: {

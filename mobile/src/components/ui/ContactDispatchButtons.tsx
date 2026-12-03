@@ -113,7 +113,7 @@ const styles = StyleSheet.create({
   },
   label: {
     fontFamily: fontFamilies.semibold,
-    fontSize: 15,
+    fontSize: 17,
   },
   missing: {
     textAlign: 'center',

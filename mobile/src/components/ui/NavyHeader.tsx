@@ -161,16 +161,16 @@ const styles = StyleSheet.create({
   },
   heading: {
     fontFamily: fontFamilies.extrabold,
-    fontSize: 28,
-    lineHeight: 34,
+    fontSize: 30,
+    lineHeight: 36,
     letterSpacing: -0.5,
   },
   subheading: {
-    fontFamily: fontFamilies.medium,
-    fontSize: 15,
-    lineHeight: 21,
+    fontFamily: fontFamilies.semibold,
+    fontSize: 19,
+    lineHeight: 25,
     marginTop: 6,
-    opacity: 0.8,
+    opacity: 0.9,
   },
   badgeRow: {
     flexDirection: 'row',

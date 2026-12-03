@@ -22,8 +22,12 @@ export default function SignatureCaptureScreen() {
   const signatureRef = useRef<SignatureViewRef>(null);
 
   const defaultCustomer = job?.customerName || '';
-  const [signerName, setSignerName] = useState(ticket?.signerName || defaultCustomer);
+  // Blank on purpose: the operator types the name of the person who actually signs.
+  const [signerName, setSignerName] = useState(ticket?.signerName || '');
   const [signatureData, setSignatureData] = useState<string | null>(ticket?.signaturePng || null);
+  // The page stays still while a finger is on the pad, so the signature doesn't jump.
+  const [isSigning, setIsSigning] = useState(false);
+  const [triedSave, setTriedSave] = useState(false);
 
   const jobSubtitle = `${job?.jobName || defaultCustomer} · ${job?.site.street || job?.site.label || ''}`;
 
@@ -42,6 +46,7 @@ export default function SignatureCaptureScreen() {
   };
 
   const handleSave = async () => {
+    setTriedSave(true);
     if (!signerName.trim() || !signatureData || !jobId) return;
 
     if (ticket) {
@@ -73,7 +78,10 @@ export default function SignatureCaptureScreen() {
     router.back();
   };
 
-  const isSaveDisabled = !signerName.trim() || !signatureData;
+  // A signature is optional, but once someone signs, their name is required.
+  const isSaveDisabled = !signatureData;
+  const nameError =
+    triedSave && signatureData && !signerName.trim() ? 'Type the name of the person signing' : undefined;
 
   const styleCanvas = `
     .m-signature-pad { box-shadow: none; border: none; background-color: #FFFFFF; }
@@ -93,6 +101,7 @@ export default function SignatureCaptureScreen() {
 
       <Screen
         scroll
+        scrollEnabled={!isSigning}
         padded
         headerBackground="navy"
         keyboardAvoiding
@@ -100,17 +109,22 @@ export default function SignatureCaptureScreen() {
       >
         {/* Customer Name Field */}
         <TextField
-          label="Customer name"
+          label="Name of person signing"
           value={signerName}
           onChangeText={setSignerName}
-          placeholder="Customer name"
-          helperText="Tap to edit if someone else is signing"
+          placeholder="Type their name"
+          helperText="Required when someone signs"
+          error={nameError}
+          autoCapitalize="words"
           rightIcon={<Edit2 size={iconSizes.sm} color={colors.mutedForeground} />}
         />
 
         {/* Signature Pad */}
         <View style={styles.padSection}>
           <View
+            onTouchStart={() => setIsSigning(true)}
+            onTouchEnd={() => setIsSigning(false)}
+            onTouchCancel={() => setIsSigning(false)}
             style={[
               styles.padContainer,
               {
@@ -123,7 +137,12 @@ export default function SignatureCaptureScreen() {
             <SignatureScreen
               ref={signatureRef}
               onOK={handleOK}
-              onEnd={() => signatureRef.current?.readSignature()}
+              onBegin={() => setIsSigning(true)}
+              onEnd={() => {
+                setIsSigning(false);
+                signatureRef.current?.readSignature();
+              }}
+              scrollable={false}
               webStyle={styleCanvas}
               dataURL={signatureData || undefined}
             />

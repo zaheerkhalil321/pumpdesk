@@ -1,16 +1,25 @@
 import React from 'react';
 import { View, StyleSheet, Modal, Pressable } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Check } from 'lucide-react-native';
+import { Check, type LucideIcon } from 'lucide-react-native';
 import { AppText } from './AppText';
 import { Button } from './Button';
 import { useTheme } from '@/theme';
 import { fontFamilies } from '@/theme/typography';
 
+export interface OptionSheetOption<T extends string> {
+  value: T;
+  label: string;
+  /** Red, for an action that removes something. */
+  destructive?: boolean;
+  /** Shown in a soft square before the label, e.g. a camera for "Take photo". */
+  icon?: LucideIcon;
+}
+
 export interface OptionSheetProps<T extends string> {
   visible: boolean;
   title: string;
-  options: { value: T; label: string; destructive?: boolean }[];
+  options: OptionSheetOption<T>[];
   /** Leave out for an action list (no check mark). */
   selected?: T;
   onSelect: (value: T) => void;
@@ -45,44 +54,55 @@ export function OptionSheet<T extends string>({
           ]}
         >
           <View style={[styles.handle, { backgroundColor: colors.border }]} />
-          <AppText variant="title" tone="heading" style={styles.title}>
+          <AppText variant="headline" tone="heading" style={styles.title}>
             {title}
           </AppText>
-          {options.map((option) => {
-            const isSelected = option.value === selected;
-            return (
-              <Pressable
-                key={option.value}
-                onPress={() => onSelect(option.value)}
-                accessibilityRole={selected === undefined ? 'button' : 'radio'}
-                accessibilityState={selected === undefined ? undefined : { selected: isSelected }}
-                style={[
-                  styles.option,
-                  {
-                    borderRadius: radius.lg,
-                    backgroundColor: isSelected ? colors.primarySoft : 'transparent',
-                  },
-                ]}
-              >
-                <AppText
-                  style={[
-                    styles.optionText,
+          {/* The choices sit together in one card, split by thin lines. */}
+          <View
+            style={[
+              styles.card,
+              { borderRadius: radius.lg, borderColor: colors.border, backgroundColor: colors.surface },
+            ]}
+          >
+            {options.map((option, index) => {
+              const isSelected = option.value === selected;
+              const Icon = option.icon;
+              const tint = option.destructive ? colors.danger : isSelected ? colors.primary : colors.heading;
+              return (
+                <Pressable
+                  key={option.value}
+                  onPress={() => onSelect(option.value)}
+                  accessibilityRole={selected === undefined ? 'button' : 'radio'}
+                  accessibilityState={selected === undefined ? undefined : { selected: isSelected }}
+                  style={({ pressed }) => [
+                    styles.option,
                     {
-                      color: option.destructive
-                        ? colors.danger
-                        : isSelected
-                          ? colors.primary
-                          : colors.heading,
+                      backgroundColor: pressed ? colors.surfaceMuted : isSelected ? colors.primarySoft : 'transparent',
+                      borderTopWidth: index === 0 ? 0 : StyleSheet.hairlineWidth,
+                      borderTopColor: colors.border,
                     },
                   ]}
                 >
-                  {option.label}
-                </AppText>
-                {isSelected ? <Check size={20} color={colors.primary} strokeWidth={2.6} /> : null}
-              </Pressable>
-            );
-          })}
-          <Button label="Cancel" variant="link" onPress={onClose} style={styles.cancel} />
+                  {Icon ? (
+                    <View
+                      style={[
+                        styles.iconBox,
+                        {
+                          borderRadius: radius.md,
+                          backgroundColor: option.destructive ? colors.dangerSoft : colors.primarySoft,
+                        },
+                      ]}
+                    >
+                      <Icon size={20} color={option.destructive ? colors.danger : colors.primary} strokeWidth={2.2} />
+                    </View>
+                  ) : null}
+                  <AppText style={[styles.optionText, { color: tint }]}>{option.label}</AppText>
+                  {isSelected ? <Check size={20} color={colors.primary} strokeWidth={2.6} /> : null}
+                </Pressable>
+              );
+            })}
+          </View>
+          <Button label="Cancel" variant="outline" onPress={onClose} style={styles.cancel} />
         </Pressable>
       </Pressable>
     </Modal>
@@ -99,28 +119,39 @@ const styles = StyleSheet.create({
   },
   handle: {
     alignSelf: 'center',
-    width: 36,
-    height: 4,
-    borderRadius: 2,
-    marginBottom: 10,
+    width: 40,
+    height: 5,
+    borderRadius: 3,
+    marginBottom: 14,
   },
   title: {
-    textAlign: 'center',
     marginBottom: 12,
+    paddingHorizontal: 4,
+  },
+  card: {
+    borderWidth: 1,
+    overflow: 'hidden',
   },
   option: {
-    minHeight: 52,
+    minHeight: 60,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    marginBottom: 4,
+    gap: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  iconBox: {
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   optionText: {
+    flex: 1,
     fontFamily: fontFamilies.semibold,
-    fontSize: 16,
+    fontSize: 17,
   },
   cancel: {
-    marginTop: 8,
+    marginTop: 12,
   },
 });

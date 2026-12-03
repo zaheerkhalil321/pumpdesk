@@ -22,6 +22,7 @@ export type TypographyVariant =
   | 'button'
   | 'header';
 
+/** Large on purpose: operators read this in a truck, in sun, with gloves (Jessie's Figma scale). */
 export const typography: Record<TypographyVariant, TextStyle> = {
   brand: {
     fontFamily: fontFamilies.extrabold,
@@ -31,61 +32,61 @@ export const typography: Record<TypographyVariant, TextStyle> = {
   },
   display: {
     fontFamily: fontFamilies.extrabold,
-    fontSize: 28,
-    lineHeight: 34,
+    fontSize: 30,
+    lineHeight: 36,
     letterSpacing: -0.5,
   },
   title: {
     fontFamily: fontFamilies.bold,
-    fontSize: 24,
-    lineHeight: 30,
+    fontSize: 26,
+    lineHeight: 32,
     letterSpacing: -0.3,
   },
   headline: {
     fontFamily: fontFamilies.semibold,
-    fontSize: 18,
-    lineHeight: 24,
+    fontSize: 20,
+    lineHeight: 26,
   },
   value: {
     fontFamily: fontFamilies.bold,
-    fontSize: 20,
-    lineHeight: 26,
+    fontSize: 23,
+    lineHeight: 29,
     fontVariant: ['tabular-nums'],
   },
   body: {
     fontFamily: fontFamilies.regular,
-    fontSize: 16,
-    lineHeight: 22,
+    fontSize: 17,
+    lineHeight: 24,
   },
   bodyStrong: {
     fontFamily: fontFamilies.semibold,
-    fontSize: 16,
-    lineHeight: 22,
+    fontSize: 17,
+    lineHeight: 24,
   },
   small: {
     fontFamily: fontFamilies.regular,
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: 15,
+    lineHeight: 21,
   },
   caption: {
     fontFamily: fontFamilies.medium,
-    fontSize: 12,
-    lineHeight: 16,
+    fontSize: 13,
+    lineHeight: 18,
   },
   overline: {
     fontFamily: fontFamilies.bold,
-    fontSize: 12.5,
-    lineHeight: 16,
+    fontSize: 13.5,
+    lineHeight: 18,
     letterSpacing: 0.2,
   },
   button: {
     fontFamily: fontFamilies.bold,
-    fontSize: 16,
-    lineHeight: 22,
+    fontSize: 18,
+    lineHeight: 24,
   },
   header: {
     fontFamily: fontFamilies.semibold,
-    fontSize: 17,
-    lineHeight: 22,
+    fontSize: 18,
+    lineHeight: 24,
   },
 };

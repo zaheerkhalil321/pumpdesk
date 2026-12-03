@@ -21,10 +21,10 @@ export const radius = {
 } as const;
 
 export const heights = {
-  primaryButton: 56,
-  secondaryButton: 52,
-  smButton: 40,
-  input: 52,
+  primaryButton: 60,
+  secondaryButton: 54,
+  smButton: 44,
+  input: 54,
   listRow: 56,
   otpBox: 52,
   headerBar: 56,

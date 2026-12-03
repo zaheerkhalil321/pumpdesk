@@ -44,9 +44,9 @@ describe('Theme and Design Tokens', () => {
   });
 
   it('has standard spacing and heights for glove-friendly touch targets', () => {
-    expect(heights.primaryButton).toBe(56);
-    expect(heights.secondaryButton).toBe(52);
-    expect(heights.input).toBe(52);
+    expect(heights.primaryButton).toBe(60);
+    expect(heights.secondaryButton).toBe(54);
+    expect(heights.input).toBe(54);
     expect(heights.listRow).toBe(56);
     expect(heights.minTouchTarget).toBeGreaterThanOrEqual(48);
     expect(spacing.screenPadding).toBe(20);

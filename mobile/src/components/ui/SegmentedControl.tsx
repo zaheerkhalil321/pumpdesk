@@ -150,7 +150,7 @@ const styles = StyleSheet.create({
   },
   label: {
     textAlign: 'center',
-    fontSize: 15,
+    fontSize: 17,
     fontFamily: fontFamilies.bold,
   },
 });

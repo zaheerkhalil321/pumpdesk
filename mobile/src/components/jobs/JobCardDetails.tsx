@@ -49,7 +49,7 @@ export const JobCardDetails: React.FC<JobCardDetailsProps> = ({ job }) => {
       <View style={styles.chips}>
         <Chip
           icon={<Droplets size={13} color={colors.primary} strokeWidth={2.2} />}
-          label={`${job.estimatedYards} yd³`}
+          label={`${job.estimatedYards} ${job.estimatedYards === 1 ? 'yard' : 'yards'}`}
         />
         {job.pump ? (
           <Chip

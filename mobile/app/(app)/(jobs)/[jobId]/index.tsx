@@ -21,6 +21,7 @@ import { JobProgressHero } from '@/components/job/JobProgressHero';
 import { StepTimeline } from '@/components/job/StepTimeline';
 import { WorkTicketCard } from '@/components/job/WorkTicketCard';
 import { NextStopCard } from '@/components/job/NextStopCard';
+import { SiteInstructionsCard } from '@/components/job/SiteInstructionsCard';
 import {
   useJob,
   useTodayJobs,
@@ -231,6 +232,9 @@ export default function JobScreen() {
         <View style={styles.topInfo}>
           {renderMetaPair()}
         </View>
+
+        {/* Dispatch's instructions for the operator, right where they look first */}
+        <SiteInstructionsCard text={job.notesForOperator} />
 
         {/* Done Step Rows */}
         <View style={styles.stepsCardWrapper}>

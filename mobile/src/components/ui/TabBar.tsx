@@ -16,6 +16,9 @@ export const TabBar: React.FC<BottomTabBarProps> = ({
   const { colors, iconSizes, radius } = useTheme();
 
   return (
+    // The bar has rounded top corners; this backing fills them with the screen colour,
+    // otherwise the navigator's default white shows through.
+    <View style={{ backgroundColor: colors.background }}>
     <View
       style={[
         styles.bar,
@@ -75,6 +78,7 @@ export const TabBar: React.FC<BottomTabBarProps> = ({
         );
       })}
     </View>
+    </View>
   );
 };
 
@@ -107,6 +111,6 @@ const styles = StyleSheet.create({
   },
   label: {
     fontFamily: fontFamilies.semibold,
-    fontSize: 12,
+    fontSize: 13,
   },
 });

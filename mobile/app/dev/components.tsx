@@ -96,7 +96,7 @@ export default function ComponentShowcaseScreen() {
             Headline (24 Oak Hill Road, Litchfield)
           </AppText>
           <AppText variant="value" tone="heading">
-            Value Tabular: 10:30 AM · 42.5 yd³
+            Value Tabular: 10:30 AM · 42.5 yards
           </AppText>
           <AppText variant="body" tone="default">
             Body regular text for descriptions and notes.
@@ -322,7 +322,7 @@ export default function ComponentShowcaseScreen() {
             label="Yards pumped"
             value={yardsVal}
             onChangeText={setYardsVal}
-            suffix="yd³"
+            suffix="yards"
             allowDecimals
           />
           <NumberField

@@ -8,7 +8,7 @@ import { fontFamilies } from '@/theme/typography';
 export interface SectionTitleProps {
   title: string;
   icon: LucideIcon;
-  /** Small muted text on the right, e.g. "Optional". */
+  /** Small muted text on the right, e.g. "Only visible to dispatch". */
   hint?: string;
 }
 
@@ -46,7 +46,7 @@ const styles = StyleSheet.create({
   title: {
     flex: 1,
     fontFamily: fontFamilies.bold,
-    fontSize: 17,
+    fontSize: 18,
   },
   hint: {
     fontFamily: fontFamilies.medium,

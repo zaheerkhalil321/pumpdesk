@@ -24,6 +24,14 @@ import { SectionTitle } from '@/components/ticket/SectionTitle';
 import { Clock, Droplets, Cable, ListChecks, MessageSquare, PenLine } from 'lucide-react-native';
 import { WorkTicketDraft, OperatorJob, TicketExtra } from '@/api/types';
 
+/** Minutes on site after the pour ends: washout and pack-up. */
+const MINUTES_AFTER_POUR = 30;
+
+/** Departed site, filled in for the operator: 30 minutes after the finished pour time. */
+function departAfterPour(finishedPourIso: string): string {
+  return new Date(new Date(finishedPourIso).getTime() + MINUTES_AFTER_POUR * 60_000).toISOString();
+}
+
 interface WorkTicketFormProps {
   job: OperatorJob;
   serverTicket: WorkTicketDraft | null | undefined;
@@ -43,14 +51,19 @@ function WorkTicketForm({ job, serverTicket, extrasList }: WorkTicketFormProps) 
   const [arrivedOnSite, setArrivedOnSite] = useState<string | null>(
     serverTicket?.arrivedOnSiteAt || job.steps.arrived_site || null
   );
+  // Started pour starts as the scheduled pour time; the operator can still change it.
   const [startedPour, setStartedPour] = useState<string | null>(
-    serverTicket?.startedPourAt || null
+    serverTicket?.startedPourAt || job.pourStartsAt || null
   );
   const [finishedPour, setFinishedPour] = useState<string | null>(
     serverTicket?.finishedPourAt || null
   );
+  // Departed site is 30 minutes after the finished pour time, until the operator changes it.
   const [departedSite, setDepartedSite] = useState<string | null>(
-    serverTicket?.departedSiteAt || job.steps.departed_site || null
+    serverTicket?.departedSiteAt ||
+      (serverTicket?.finishedPourAt ? departAfterPour(serverTicket.finishedPourAt) : null) ||
+      job.steps.departed_site ||
+      null
   );
   const [yardsPumped, setYardsPumped] = useState(
     serverTicket?.yardsPumped != null ? String(serverTicket.yardsPumped) : ''
@@ -221,6 +234,7 @@ function WorkTicketForm({ job, serverTicket, extrasList }: WorkTicketFormProps) 
         return;
       }
       setFinishedPour(iso);
+      setDepartedSite(departAfterPour(iso));
     } else if (activeTimeField === 'arrivedOnSite') {
       setArrivedOnSite(iso);
     } else if (activeTimeField === 'departedSite') {
@@ -304,7 +318,7 @@ function WorkTicketForm({ job, serverTicket, extrasList }: WorkTicketFormProps) 
           <NumberField
             value={yardsPumped}
             onChangeText={setYardsPumped}
-            suffix="yd³"
+            suffix="yards"
             allowDecimals
             error={validationErrors.yardsPumped}
           />
@@ -351,11 +365,11 @@ function WorkTicketForm({ job, serverTicket, extrasList }: WorkTicketFormProps) 
 
         {/* 5. Comments Section */}
         <View style={styles.section}>
-          <SectionTitle title="Comments" icon={MessageSquare} hint="Optional" />
+          <SectionTitle title="Comments" icon={MessageSquare} hint="Only visible to dispatch" />
           <TextArea
             value={comments}
             onChangeText={setComments}
-            placeholder="Add comments"
+            placeholder="Notes for dispatch"
             editable={!isReadOnly}
             accessibilityLabel="Comments"
           />
@@ -363,7 +377,7 @@ function WorkTicketForm({ job, serverTicket, extrasList }: WorkTicketFormProps) 
 
         {/* 6. Customer Signature Section */}
         <View style={styles.section}>
-          <SectionTitle title="Customer signature" icon={PenLine} hint="Optional" />
+          <SectionTitle title="Customer signature" icon={PenLine} />
           <Card tone="default" style={{ padding: 0, overflow: 'hidden' }}>
             <ListRow
               label={

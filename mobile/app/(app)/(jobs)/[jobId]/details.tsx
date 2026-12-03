@@ -168,17 +168,17 @@ export default function CustomerDetailsScreen() {
 
         <View style={[styles.divider, { backgroundColor: colors.border }]} />
 
-        {/* 6. JOB NOTES */}
+        {/* 6. JOBSITE INSTRUCTIONS (same name as on the dashboard order) */}
         <View style={styles.section}>
           <AppText variant="overline" tone="muted" style={styles.overline}>
-            Job notes
+            Jobsite instructions
           </AppText>
           <AppText
             variant="body"
             tone={job.notesForOperator ? 'default' : 'muted'}
             style={styles.notesText}
           >
-            {job.notesForOperator || 'No notes from dispatch'}
+            {job.notesForOperator || 'No instructions from dispatch'}
           </AppText>
         </View>
 

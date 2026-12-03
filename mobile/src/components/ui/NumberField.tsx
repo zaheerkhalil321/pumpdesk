@@ -12,7 +12,7 @@ export interface NumberFieldProps {
   label?: string;
   value: string;
   onChangeText: (value: string) => void;
-  suffix: string; // e.g. "yd³", "ft"
+  suffix: string; // e.g. "yards", "ft"
   placeholder?: string;
   helperText?: string;
   error?: string;

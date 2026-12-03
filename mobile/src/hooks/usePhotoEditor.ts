@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Alert } from 'react-native';
+import { Camera, ImageIcon, Trash2 } from 'lucide-react-native';
 import * as Linking from 'expo-linking';
-import { useTopAlert } from '@/components/ui';
+import { useTopAlert, type OptionSheetOption } from '@/components/ui';
 import { pickProfilePhoto, PhotoSource } from '@/features/pick-photo';
 import { useProfilePhoto } from './useProfilePhoto';
 
@@ -18,10 +19,10 @@ export function usePhotoEditor() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [viewerOpen, setViewerOpen] = useState(false);
 
-  const actions: { value: PhotoAction; label: string; destructive?: boolean }[] = [
-    { value: 'camera', label: 'Take photo' },
-    { value: 'library', label: 'Choose from library' },
-    ...(photoUri ? [{ value: 'remove' as const, label: 'Remove photo', destructive: true }] : []),
+  const actions: OptionSheetOption<PhotoAction>[] = [
+    { value: 'camera', label: 'Take photo', icon: Camera },
+    { value: 'library', label: 'Choose from library', icon: ImageIcon },
+    ...(photoUri ? [{ value: 'remove' as const, label: 'Remove photo', icon: Trash2, destructive: true }] : []),
   ];
 
   const remove = () => {
