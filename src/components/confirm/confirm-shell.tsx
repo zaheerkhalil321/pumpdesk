@@ -11,18 +11,20 @@ export function ConfirmShell({
   children: ReactNode;
 }) {
   return (
-    <main className="min-h-dvh bg-slate-50 px-4 py-6 sm:py-10">
-      <div className="mx-auto w-full max-w-md space-y-4">
-        <header className="flex items-center justify-center gap-3 py-2">
+    <main className="min-h-dvh bg-gradient-to-b from-slate-100 via-slate-50 to-white px-4 pb-10 pt-8">
+      <div className="mx-auto w-full max-w-md space-y-6">
+        <header className="flex justify-center">
           {logoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={logoUrl} alt={companyName ?? 'Company logo'} className="h-12 max-w-[200px] object-contain" />
+            <img src={logoUrl} alt={companyName ?? 'Company logo'} className="h-14 max-w-[220px] object-contain" />
           ) : companyName ? (
-            <p className="text-lg font-bold tracking-tight text-slate-900">{companyName}</p>
+            <p className="text-xl font-extrabold uppercase tracking-wide text-slate-900">{companyName}</p>
           ) : null}
         </header>
         {children}
-        <p className="text-center text-[11px] text-slate-400">Sent by PumpDesk for {companyName ?? 'your pumping company'}</p>
+        <p className="text-center text-[11px] text-slate-400">
+          Sent by PumpDesk for {companyName ?? 'your pumping company'}
+        </p>
       </div>
     </main>
   );

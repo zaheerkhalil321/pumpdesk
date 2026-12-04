@@ -50,6 +50,12 @@ export function logoUrlFor(path: unknown): string | null {
   return `${base}/storage/v1/object/public/company-logos/${path}`;
 }
 
+/** A map coordinate within ±limit, or null. */
+function coordinate(value: unknown, limit: number): number | null {
+  const n = typeof value === 'number' ? value : typeof value === 'string' ? Number(value) : NaN;
+  return Number.isFinite(n) && Math.abs(n) <= limit ? n : null;
+}
+
 function text(value: unknown): string | null {
   return typeof value === 'string' && value.trim() !== '' ? value : null;
 }
@@ -67,8 +73,13 @@ export function toDetails(row: Record<string, unknown>): ConfirmationDetails {
     termsUrl: text(row.terms_url),
     firstName: text(row.first_name),
     jobNumber: String(row.job_number ?? ''),
+    jobName: text(row.job_name),
+    supplier: text(row.supplier_name),
+    latitude: coordinate(row.site_latitude, 90),
+    longitude: coordinate(row.site_longitude, 180),
     dayLabel: formatInTimeZone(start, tz, 'EEEE, MMMM d'),
     pourTime: formatInTimeZone(start, tz, 'h:mm a'),
+    whenLabel: `${formatInTimeZone(start, tz, 'EEEE, MMMM d')} at ${formatInTimeZone(start, tz, 'h:mm a')}`,
     arriveBy: arrive ? formatInTimeZone(arrive, tz, 'h:mm a') : null,
     siteLabel: String(row.site_label ?? ''),
     pourType: text(row.pour_type),
