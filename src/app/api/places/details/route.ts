@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 
 import { parseLocation } from '@/features/places/coords';
 import { getSession } from '@/server/session';
+import { errorFields, log } from '@/server/log';
 
 const DETAILS_URL = 'https://places.googleapis.com/v1/places';
 /** Place ids are URL-safe text. Anything else is not a Google place id. */
@@ -28,11 +29,16 @@ export async function GET(request: NextRequest) {
       headers: { 'X-Goog-Api-Key': apiKey, 'X-Goog-FieldMask': 'location' },
       cache: 'no-store',
     });
-    if (!response.ok) return NextResponse.json({ location: null });
+    if (!response.ok) {
+      const detail = await response.text().catch(() => '');
+      log('error', 'google_places_details', 'rejected', { httpStatus: response.status, error: detail.slice(0, 300) });
+      return NextResponse.json({ location: null });
+    }
 
     const data = (await response.json()) as { location?: unknown };
     return NextResponse.json({ location: parseLocation(data.location) });
-  } catch {
+  } catch (error) {
+    log('error', 'google_places_details', 'request_failed', errorFields(error));
     return NextResponse.json({ location: null });
   }
 }

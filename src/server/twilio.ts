@@ -1,5 +1,7 @@
 import 'server-only';
 
+import { log } from '@/server/log';
+
 export interface TwilioReply {
   sid?: string;
   code?: number;
@@ -36,7 +38,10 @@ export async function twilioCreate(
   params: (from: string) => Record<string, string>,
 ): Promise<TwilioOutcome> {
   const config = twilioConfig();
-  if (!config) return { status: 'dry_run', providerSid: null, errorCode: null, errorMessage: null };
+  if (!config) {
+    log('info', 'twilio', 'dry_run', { resource });
+    return { status: 'dry_run', providerSid: null, errorCode: null, errorMessage: null };
+  }
 
   const response = await fetch(
     `https://api.twilio.com/2010-04-01/Accounts/${config.accountSid}/${resource}.json`,
@@ -53,6 +58,12 @@ export async function twilioCreate(
   const reply = (await response.json().catch(() => ({}))) as TwilioReply;
 
   if (!response.ok || !reply.sid) {
+    log('error', 'twilio', 'rejected', {
+      resource,
+      httpStatus: response.status,
+      twilioCode: reply.code ? String(reply.code) : null,
+      error: (reply.message ?? 'no message').slice(0, 300),
+    });
     return {
       status: 'failed',
       providerSid: null,

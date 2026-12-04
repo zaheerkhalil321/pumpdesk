@@ -1,4 +1,5 @@
 import 'server-only';
+import { errorFields, log } from '@/server/log';
 
 const ROUTES_URL = 'https://routes.googleapis.com/directions/v2:computeRoutes';
 const STEP_MINUTES = 5;
@@ -40,16 +41,24 @@ export async function estimateDriveMinutes(origin: string, destination: string):
       }),
       cache: 'no-store',
     });
-    if (!response.ok) return null;
+    if (!response.ok) {
+      const detail = await response.text().catch(() => '');
+      log('error', 'google_routes', 'rejected', { httpStatus: response.status, error: detail.slice(0, 300) });
+      return null;
+    }
 
     const seconds = Number.parseInt(((await response.json()) as RoutesResponse).routes?.[0]?.duration ?? '', 10);
-    if (!Number.isFinite(seconds)) return null;
+    if (!Number.isFinite(seconds)) {
+      log('warn', 'google_routes', 'no_route');
+      return null;
+    }
 
     const minutes = Math.max(STEP_MINUTES, Math.ceil(seconds / 60 / STEP_MINUTES) * STEP_MINUTES);
     if (cache.size >= CACHE_LIMIT) cache.clear();
     cache.set(cacheKey, minutes);
     return minutes;
-  } catch {
+  } catch (error) {
+    log('error', 'google_routes', 'request_failed', errorFields(error));
     return null;
   }
 }

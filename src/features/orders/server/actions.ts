@@ -28,6 +28,7 @@ import { getOperatorYard } from '@/features/yards/server/queries';
 import { processNotificationDeliveries } from '@/features/notifications/server/process-deliveries';
 import type { Database, Json } from '@/types/database.types';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { errorFields, log } from '@/server/log';
 
 const ORDER_EDITORS = ['owner', 'admin', 'dispatcher', 'office'] as const;
 const DAY_MS = 86_400_000;
@@ -37,8 +38,9 @@ function sendQueuedNotifications() {
   after(async () => {
     try {
       await processNotificationDeliveries();
-    } catch {
+    } catch (error) {
       // The minute-by-minute run picks the rows up again.
+      log('error', 'orders', 'send_queued_failed', errorFields(error));
     }
   });
 }
@@ -119,10 +121,14 @@ async function saveSiteWhenConfirmed(
     const { data: linked, error: linkError } = await supabase.rpc('update_job', {
       p: { id: result.id, version: job.version, job_site_id: siteId } as Json,
     });
-    if (linkError) return result.version;
+    if (linkError) {
+      log('warn', 'orders', 'site_link_failed', { jobId: result.id, ...errorFields(linkError) });
+      return result.version;
+    }
     revalidatePath('/customers');
     return (linked as OrderResult).version;
-  } catch {
+  } catch (error) {
+    log('warn', 'orders', 'save_site_failed', { jobId: result.id, ...errorFields(error) });
     return result.version;
   }
 }
@@ -148,8 +154,10 @@ async function travelMinutesFor(
 ): Promise<number | null> {
   try {
     const origin = await driveOrigin(operatorId, pumpId);
+    if (!origin) log('warn', 'drive_time', 'no_origin', { operatorId: operatorId ?? null, pumpId: pumpId ?? null });
     return origin ? await estimateDriveMinutes(origin.address, destination) : null;
-  } catch {
+  } catch (error) {
+    log('error', 'drive_time', 'origin_failed', errorFields(error));
     return null;
   }
 }

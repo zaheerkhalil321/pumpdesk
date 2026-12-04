@@ -1,5 +1,7 @@
 import 'server-only';
 
+import { errorFields, log, maskPhone } from '@/server/log';
+
 import { createAdminClient } from '@/server/supabase-admin';
 import { sendSms } from '@/features/sms/server/twilio';
 import { renderNotificationText } from '@/features/notifications/templates';
@@ -47,9 +49,15 @@ async function sendOne(admin: Admin, row: ClaimedDelivery): Promise<Outcome> {
   let confirmationLink: string | null = null;
   if (row.event === 'confirmation_request') {
     const base = confirmationBaseUrl();
-    if (!base) return { status: 'skipped', smsId: null, reason: 'no_link_domain' };
+    if (!base) {
+      log('error', 'sender', 'no_link_domain', { deliveryId: row.id });
+      return { status: 'skipped', smsId: null, reason: 'no_link_domain' };
+    }
     const { data: token, error: linkError } = await admin.rpc('issue_confirmation_link', { p_job_id: row.job_id });
-    if (linkError || typeof token !== 'string') throw linkError ?? new Error('No confirmation link');
+    if (linkError || typeof token !== 'string') {
+      log('error', 'sender', 'link_failed', { deliveryId: row.id, jobId: row.job_id, ...errorFields(linkError) });
+      throw linkError ?? new Error('No confirmation link');
+    }
     confirmationLink = confirmationUrl(base, token);
   }
 
@@ -91,6 +99,8 @@ async function sendOne(admin: Admin, row: ClaimedDelivery): Promise<Outcome> {
     })
     .select('id')
     .single();
+  // The text has already gone; a log failure must not resend it, but it should be seen in the server logs.
+  if (error) log('error', 'sender', 'log_insert_failed', { deliveryId: row.id, ...errorFields(error) });
   const smsId = error ? null : sms.id;
 
   // A dry run (no Twilio keys) counts as done: the log row says dry_run and nothing was sent.
@@ -109,12 +119,21 @@ async function sendOne(admin: Admin, row: ClaimedDelivery): Promise<Outcome> {
 export async function processNotificationDeliveries(limit = 25): Promise<ProcessCounts> {
   const counts: ProcessCounts = { claimed: 0, sent: 0, failed: 0, skipped: 0 };
   const admin = createAdminClient();
-  if (!admin) return counts;
+  if (!admin) {
+    log('error', 'sender', 'no_service_key');
+    return counts;
+  }
 
   const { data, error } = await admin.rpc('claim_notification_deliveries', { p_limit: limit });
-  if (error) throw error;
+  if (error) {
+    log('error', 'sender', 'claim_failed', errorFields(error));
+    throw error;
+  }
   const parsed = claimedDeliverySchema.array().safeParse(data ?? []);
-  if (!parsed.success) throw new Error('Unexpected answer from claim_notification_deliveries');
+  if (!parsed.success) {
+    log('error', 'sender', 'claim_unexpected', { issue: parsed.error.issues[0]?.message ?? 'unknown' });
+    throw new Error('Unexpected answer from claim_notification_deliveries');
+  }
 
   for (const row of parsed.data) {
     counts.claimed += 1;
@@ -122,6 +141,7 @@ export async function processNotificationDeliveries(limit = 25): Promise<Process
     try {
       outcome = await sendOne(admin, row);
     } catch (caught) {
+      log('error', 'sender', 'send_threw', { deliveryId: row.id, event: row.event, ...errorFields(caught) });
       outcome = {
         status: 'failed',
         smsId: null,
@@ -129,13 +149,25 @@ export async function processNotificationDeliveries(limit = 25): Promise<Process
       };
     }
     counts[outcome.status] += 1;
+    log(outcome.status === 'failed' ? 'error' : 'info', 'sender', 'delivery', {
+      deliveryId: row.id,
+      jobId: row.job_id,
+      event: row.event,
+      status: outcome.status,
+      reason: outcome.reason,
+      to: maskPhone(row.to_phone),
+      attempt: row.attempts,
+    });
     const { error: finishError } = await admin.rpc('finish_notification_delivery', {
       p_id: row.id,
       p_status: outcome.status,
       p_sms_message_id: outcome.smsId ?? undefined,
       p_reason: outcome.reason ?? undefined,
     });
-    if (finishError) throw finishError;
+    if (finishError) {
+      log('error', 'sender', 'finish_failed', { deliveryId: row.id, ...errorFields(finishError) });
+      throw finishError;
+    }
   }
   return counts;
 }

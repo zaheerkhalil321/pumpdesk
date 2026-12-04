@@ -6,6 +6,7 @@ import { z } from 'zod';
 
 import { authedAction } from '@/server/action';
 import { processNotificationDeliveries } from '@/features/notifications/server/process-deliveries';
+import { errorFields, log } from '@/server/log';
 
 /**
  * Dispatch's "Send confirmation request": for an order booked after 8 AM the day before, a same-day
@@ -18,7 +19,12 @@ export const requestCustomerConfirmation = authedAction({
     const { data, error } = await supabase.rpc('request_customer_confirmation', { p_job_id: input.jobId });
     if (error) throw error;
     const queued = Boolean((data as { queued?: boolean } | null)?.queued);
-    if (queued) after(() => processNotificationDeliveries().catch(() => undefined));
+    log('info', 'confirm_request', 'send_now', { jobId: input.jobId, queued });
+    if (queued) {
+      after(() =>
+        processNotificationDeliveries().catch((e) => log('error', 'confirm_request', 'sender_failed', errorFields(e))),
+      );
+    }
     revalidatePath(`/orders/${input.orderNumber}`);
     return { queued };
   },

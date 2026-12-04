@@ -1,5 +1,7 @@
 import 'server-only';
 
+import { errorFields, log } from '@/server/log';
+
 import { createHash } from 'node:crypto';
 import { headers } from 'next/headers';
 import { formatInTimeZone } from 'date-fns-tz';
@@ -79,16 +81,30 @@ export function toDetails(row: Record<string, unknown>): ConfirmationDetails {
 
 /** What /c/<token> shows. Opening the page never changes anything. */
 export async function loadConfirmation(token: string): Promise<ConfirmationPageState> {
-  if (!CONFIRMATION_TOKEN_PATTERN.test(token)) return { state: 'invalid' };
+  if (!CONFIRMATION_TOKEN_PATTERN.test(token)) {
+    log('warn', 'confirm_page', 'malformed_token');
+    return { state: 'invalid' };
+  }
   const admin = createAdminClient();
-  if (!admin) return { state: 'invalid' };
+  if (!admin) {
+    log('error', 'confirm_page', 'no_service_key');
+    return { state: 'invalid' };
+  }
 
   const { ip } = await callerAddress();
-  if (!(await underLimit(admin, `view:${hashKey(ip)}`, VIEW_LIMIT))) return { state: 'busy' };
+  if (!(await underLimit(admin, `view:${hashKey(ip)}`, VIEW_LIMIT))) {
+    log('warn', 'confirm_page', 'rate_limited', { ipHash: hashKey(ip).slice(0, 12) });
+    return { state: 'busy' };
+  }
 
   const { data, error } = await admin.rpc('get_confirmation', { p_token: token });
-  if (error) throw error;
+  if (error) {
+    log('error', 'confirm_page', 'read_failed', errorFields(error));
+    throw error;
+  }
   const row = (data ?? {}) as Record<string, unknown>;
+  // A short hash of the token tells visits of the same link apart without storing the link.
+  log('info', 'confirm_page', 'view', { state: String(row.state), job: String(row.job_number ?? ''), link: hashKey(token).slice(0, 12) });
 
   switch (row.state) {
     case 'active':

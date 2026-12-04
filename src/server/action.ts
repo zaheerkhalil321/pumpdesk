@@ -1,5 +1,7 @@
 import 'server-only';
 
+import { errorFields, log } from '@/server/log';
+
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { z } from 'zod';
 
@@ -47,7 +49,10 @@ export function authedAction<S extends z.ZodObject, T>(config: {
 
     const session = await getSession();
     if (!session) return { ok: false, ...actionError('UNAUTHENTICATED') };
-    if (!config.roles.includes(session.role)) return { ok: false, ...actionError('FORBIDDEN') };
+    if (!config.roles.includes(session.role)) {
+      log('warn', 'action', 'forbidden', { userId: session.userId, role: session.role });
+      return { ok: false, ...actionError('FORBIDDEN') };
+    }
 
     try {
       const supabase = await createClient();
@@ -58,7 +63,15 @@ export function authedAction<S extends z.ZodObject, T>(config: {
         const first = Object.values(error.fieldErrors)[0]?.[0];
         return { ok: false, code: 'DUPLICATE', message: first ?? 'That already exists.', fieldErrors: error.fieldErrors };
       }
-      return { ok: false, ...mapError(error) };
+      const mapped = mapError(error);
+      // Expected answers (stale version, conflicts) are warnings; anything else is an error to look at.
+      log(mapped.code === 'UNKNOWN' ? 'error' : 'warn', 'action', 'failed', {
+        code: mapped.code,
+        userId: session.userId,
+        role: session.role,
+        ...errorFields(error),
+      });
+      return { ok: false, ...mapped };
     }
   };
 }

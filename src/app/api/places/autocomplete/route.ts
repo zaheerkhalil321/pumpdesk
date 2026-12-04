@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 
 import { getSession } from '@/server/session';
+import { errorFields, log } from '@/server/log';
 
 const AUTOCOMPLETE_URL = 'https://places.googleapis.com/v1/places:autocomplete';
 const MIN_LENGTH = 3;
@@ -38,7 +39,11 @@ export async function GET(request: NextRequest) {
       }),
       cache: 'no-store',
     });
-    if (!response.ok) return NextResponse.json({ suggestions: [] });
+    if (!response.ok) {
+      const detail = await response.text().catch(() => '');
+      log('error', 'google_places_autocomplete', 'rejected', { httpStatus: response.status, error: detail.slice(0, 300) });
+      return NextResponse.json({ suggestions: [] });
+    }
 
     const data = (await response.json()) as AutocompleteResponse;
     const suggestions = (data.suggestions ?? [])
@@ -46,7 +51,8 @@ export async function GET(request: NextRequest) {
       .filter((s): s is { text: string; placeId: string | undefined } => Boolean(s.text))
       .map((s) => ({ text: s.text, placeId: s.placeId ?? null }));
     return NextResponse.json({ suggestions });
-  } catch {
+  } catch (error) {
+    log('error', 'google_places_autocomplete', 'request_failed', errorFields(error));
     return NextResponse.json({ suggestions: [] });
   }
 }
