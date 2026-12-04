@@ -3,8 +3,10 @@
 import { revalidatePath } from 'next/cache';
 
 import { authedAction } from '@/server/action';
+import { toDialable } from '@/lib/phone';
 import {
   setCustomerNotificationPrefSchema,
+  setInspectionAlertSchema,
   setNotificationRuleSchema,
 } from '@/features/notifications/schemas';
 
@@ -60,5 +62,21 @@ export const setCustomerNotificationPref = authedAction({
     }
     revalidatePath(`/customers/${input.customerId}`);
     return { event: input.event, enabled: input.enabled };
+  },
+});
+
+/** Saves the dispatch text for "Waiting on inspection": on or off, and the phone it goes to. */
+export const setInspectionAlert = authedAction({
+  schema: setInspectionAlertSchema,
+  roles: RULE_EDITORS,
+  run: async ({ input, session, supabase }) => {
+    const phone = input.phone ? toDialable(input.phone) : null;
+    const { error } = await supabase
+      .from('company_settings')
+      .update({ dispatch_alert_phone: phone, inspection_alert_enabled: input.enabled })
+      .eq('company_id', session.companyId);
+    if (error) throw error;
+    revalidatePath('/settings');
+    return { enabled: input.enabled, phone };
   },
 });

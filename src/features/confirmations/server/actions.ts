@@ -15,6 +15,7 @@ import {
   underLimit,
 } from '@/features/confirmations/server/public';
 import { processNotificationDeliveries } from '@/features/notifications/server/process-deliveries';
+import { sendInspectionAlert } from '@/features/confirmations/server/inspection-alert';
 import type { ConfirmationActionResult } from '@/features/confirmations/types';
 
 const answerSchema = z.object({
@@ -70,6 +71,15 @@ export async function answerConfirmation(input: z.input<typeof answerSchema>): P
       after(() =>
         processNotificationDeliveries().catch((e) => log('error', 'confirm_answer', 'sender_failed', errorFields(e))),
       );
+      // Dispatch hears about it by text (once per answer; off or no phone set means no text).
+      if (row.response === 'inspection') {
+        const linkRef = hashKey(token).slice(0, 12);
+        after(() =>
+          sendInspectionAlert(admin, token, linkRef).catch((e) =>
+            log('error', 'inspection_alert', 'failed', { link: linkRef, ...errorFields(e) }),
+          ),
+        );
+      }
       return {
         ok: true,
         answer: row.response === 'inspection' ? 'inspection' : 'confirmed',

@@ -355,6 +355,8 @@ Table company_settings {
   use_address_on_invoices boolean [not null]
   billing_email text
   accepted_payment_methods text [note: 'e.g. \'ACH, Check, Wire\'']
+  dispatch_alert_phone text [note: 'E.164; gets a text when a customer is waiting on inspection (0033)']
+  inspection_alert_enabled boolean [not null, note: 'true; the waiting-on-inspection dispatch text (0033)']
   updated_at timestamptz [not null, note: 'now(), trigger']
 
   Note: 'One row per company.'
@@ -1225,7 +1227,7 @@ Table sms_messages {
   customer_id uuid [ref: > customers.id]
   contact_id uuid [ref: > contacts.id]
   employee_id uuid [ref: > employees.id]
-  recipient_kind text [not null, note: 'customer | contact | operator']
+  recipient_kind text [not null, note: 'customer | contact | operator | office (dispatch alerts, 0033)']
   to_phone text [not null, note: 'E.164']
   body text [not null, note: 'max 1000 characters']
   status text [not null, note: 'queued | failed | dry_run']

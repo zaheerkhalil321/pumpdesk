@@ -181,14 +181,14 @@ isOneToOne: false
                   ]
                 },"company_settings": {
                   Row: {
-                    "accepted_payment_methods": string | null,"billing_email": string | null,"company_id": string,"default_cancellation_fee": number | null,"default_job_minutes": number,"default_minimum_hours": number,"default_tax_rate": number,"invoice_due_days": number,"remit_to": string | null,"require_operator_ticket_approval": boolean,"require_ticket_signature": boolean,"terms_url": string | null,"updated_at": string,"use_address_on_invoices": boolean,"volume_unit": string
+                    "accepted_payment_methods": string | null,"billing_email": string | null,"company_id": string,"default_cancellation_fee": number | null,"default_job_minutes": number,"default_minimum_hours": number,"default_tax_rate": number,"dispatch_alert_phone": string | null,"inspection_alert_enabled": boolean,"invoice_due_days": number,"remit_to": string | null,"require_operator_ticket_approval": boolean,"require_ticket_signature": boolean,"terms_url": string | null,"updated_at": string,"use_address_on_invoices": boolean,"volume_unit": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "accepted_payment_methods"?: string | null,"billing_email"?: string | null,"company_id": string,"default_cancellation_fee"?: number | null,"default_job_minutes"?: number,"default_minimum_hours"?: number,"default_tax_rate"?: number,"invoice_due_days"?: number,"remit_to"?: string | null,"require_operator_ticket_approval"?: boolean,"require_ticket_signature"?: boolean,"terms_url"?: string | null,"updated_at"?: string,"use_address_on_invoices"?: boolean,"volume_unit"?: string
+                    "accepted_payment_methods"?: string | null,"billing_email"?: string | null,"company_id": string,"default_cancellation_fee"?: number | null,"default_job_minutes"?: number,"default_minimum_hours"?: number,"default_tax_rate"?: number,"dispatch_alert_phone"?: string | null,"inspection_alert_enabled"?: boolean,"invoice_due_days"?: number,"remit_to"?: string | null,"require_operator_ticket_approval"?: boolean,"require_ticket_signature"?: boolean,"terms_url"?: string | null,"updated_at"?: string,"use_address_on_invoices"?: boolean,"volume_unit"?: string
                   }
                   Update: {
-                    "accepted_payment_methods"?: string | null,"billing_email"?: string | null,"company_id"?: string,"default_cancellation_fee"?: number | null,"default_job_minutes"?: number,"default_minimum_hours"?: number,"default_tax_rate"?: number,"invoice_due_days"?: number,"remit_to"?: string | null,"require_operator_ticket_approval"?: boolean,"require_ticket_signature"?: boolean,"terms_url"?: string | null,"updated_at"?: string,"use_address_on_invoices"?: boolean,"volume_unit"?: string
+                    "accepted_payment_methods"?: string | null,"billing_email"?: string | null,"company_id"?: string,"default_cancellation_fee"?: number | null,"default_job_minutes"?: number,"default_minimum_hours"?: number,"default_tax_rate"?: number,"dispatch_alert_phone"?: string | null,"inspection_alert_enabled"?: boolean,"invoice_due_days"?: number,"remit_to"?: string | null,"require_operator_ticket_approval"?: boolean,"require_ticket_signature"?: boolean,"terms_url"?: string | null,"updated_at"?: string,"use_address_on_invoices"?: boolean,"volume_unit"?: string
                   }
                   Relationships: [
                     {
@@ -461,14 +461,14 @@ isOneToOne: false
                   ]
                 },"job_confirmation_links": {
                   Row: {
-                    "company_id": string,"created_at": string,"expires_at": string,"id": string,"job_id": string,"responded_at": string | null,"response": string | null,"response_ip": string | null,"response_user_agent": string | null,"revoked_at": string | null,"terms_url": string | null,"token_hash": string
+                    "company_id": string,"created_at": string,"dispatch_alerted_at": string | null,"expires_at": string,"id": string,"job_id": string,"responded_at": string | null,"response": string | null,"response_ip": string | null,"response_user_agent": string | null,"revoked_at": string | null,"terms_url": string | null,"token_hash": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "company_id": string,"created_at"?: string,"expires_at": string,"id"?: string,"job_id": string,"responded_at"?: string | null,"response"?: string | null,"response_ip"?: string | null,"response_user_agent"?: string | null,"revoked_at"?: string | null,"terms_url"?: string | null,"token_hash": string
+                    "company_id": string,"created_at"?: string,"dispatch_alerted_at"?: string | null,"expires_at": string,"id"?: string,"job_id": string,"responded_at"?: string | null,"response"?: string | null,"response_ip"?: string | null,"response_user_agent"?: string | null,"revoked_at"?: string | null,"terms_url"?: string | null,"token_hash": string
                   }
                   Update: {
-                    "company_id"?: string,"created_at"?: string,"expires_at"?: string,"id"?: string,"job_id"?: string,"responded_at"?: string | null,"response"?: string | null,"response_ip"?: string | null,"response_user_agent"?: string | null,"revoked_at"?: string | null,"terms_url"?: string | null,"token_hash"?: string
+                    "company_id"?: string,"created_at"?: string,"dispatch_alerted_at"?: string | null,"expires_at"?: string,"id"?: string,"job_id"?: string,"responded_at"?: string | null,"response"?: string | null,"response_ip"?: string | null,"response_user_agent"?: string | null,"revoked_at"?: string | null,"terms_url"?: string | null,"token_hash"?: string
                   }
                   Relationships: [
                     {
@@ -977,6 +977,9 @@ isOneToOne: false
                            },
 "cancel_job":
 { Args: { "p_job": string,"p_reason": string,"p_version": number }; Returns: Json
+                           },
+"claim_inspection_alert":
+{ Args: { "p_token": string }; Returns: Json
                            },
 "claim_notification_deliveries":
 { Args: { "p_limit"?: number }; Returns: Json

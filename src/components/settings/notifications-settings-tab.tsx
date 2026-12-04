@@ -18,13 +18,16 @@ import {
 import { toast } from 'sonner';
 import { CustomerNotificationsCard } from '@/components/settings/customer-notifications-card';
 import type { NotificationRuleRow } from '@/features/notifications/events';
+import type { InspectionAlertSetting } from '@/features/notifications/server/queries';
+import { InspectionAlertCard } from '@/components/settings/inspection-alert-card';
 
 interface NotificationsSettingsTabProps {
   notificationRules: NotificationRuleRow[];
+  inspectionAlert: InspectionAlertSetting;
   canEditNotifications: boolean;
 }
 
-export function NotificationsSettingsTab({ notificationRules, canEditNotifications }: NotificationsSettingsTabProps) {
+export function NotificationsSettingsTab({ notificationRules, inspectionAlert, canEditNotifications }: NotificationsSettingsTabProps) {
   const { officeAlerts } = useSettingsStore();
   const [activeSubTab, setActiveSubTab] = useState<'customers' | 'operators' | 'office' | 'templates'>('customers');
   const [activeLatePopover, setActiveLatePopover] = useState(false);
@@ -267,6 +270,8 @@ export function NotificationsSettingsTab({ notificationRules, canEditNotificatio
           <p className="text-xs sm:text-sm text-slate-500">
             Choose which alerts your office receives.
           </p>
+
+          <InspectionAlertCard setting={inspectionAlert} canEdit={canEditNotifications} />
 
           <div className="rounded-xl border border-slate-200/90 bg-white shadow-2xs overflow-hidden relative">
             {/* Mobile / Tablet Card View */}

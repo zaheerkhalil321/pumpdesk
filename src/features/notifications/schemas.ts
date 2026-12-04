@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { NOTIFICATION_EVENTS } from '@/features/notifications/events';
+import { toDialable } from '@/lib/phone';
 
 const event = z.enum(NOTIFICATION_EVENTS);
 
@@ -42,3 +43,21 @@ export const claimedDeliverySchema = z.object({
 });
 
 export type ClaimedDelivery = z.infer<typeof claimedDeliverySchema>;
+
+/** The dispatch text when a customer is waiting on inspection: on or off, and the phone it goes to. */
+export const setInspectionAlertSchema = z
+  .object({
+    enabled: z.boolean(),
+    // Empty clears it. A US number in any format, or an international one starting with "+".
+    phone: z.string().trim().max(32),
+  })
+  .superRefine((value, ctx) => {
+    if (value.phone && !toDialable(value.phone)) {
+      ctx.addIssue({ code: 'custom', path: ['phone'], message: 'Enter a 10-digit US phone number' });
+    }
+    if (value.enabled && !value.phone) {
+      ctx.addIssue({ code: 'custom', path: ['phone'], message: 'Add the phone that should get the text' });
+    }
+  });
+
+export type SetInspectionAlertInput = z.infer<typeof setInspectionAlertSchema>;

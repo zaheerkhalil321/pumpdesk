@@ -85,3 +85,19 @@ export async function listOrderDeliveries(jobNumber: string): Promise<OrderDeliv
     ];
   });
 }
+
+export interface InspectionAlertSetting {
+  enabled: boolean;
+  phone: string | null;
+}
+
+/** The dispatch text for "Waiting on inspection". Off until a phone is set. */
+export async function getInspectionAlertSetting(): Promise<InspectionAlertSetting> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from('company_settings')
+    .select('dispatch_alert_phone, inspection_alert_enabled')
+    .maybeSingle();
+  if (error) throw error;
+  return { enabled: data?.inspection_alert_enabled ?? true, phone: data?.dispatch_alert_phone ?? null };
+}

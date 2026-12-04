@@ -10,6 +10,7 @@ import { SettingsHub } from '@/components/settings/settings-hub';
 import { CompanySettingsTab, type CompanySubTab } from '@/components/settings/company-settings-tab';
 import { PricingSettingsTab } from '@/components/settings/pricing-settings-tab';
 import type { NotificationRuleRow } from '@/features/notifications/events';
+import type { InspectionAlertSetting } from '@/features/notifications/server/queries';
 import { NotificationsSettingsTab } from '@/components/settings/notifications-settings-tab';
 import { ListsSettingsTab } from '@/components/settings/lists-settings-tab';
 import { IntegrationsSettingsTab } from '@/components/settings/integrations-settings-tab';
@@ -27,6 +28,7 @@ interface SettingsPageProps {
   canEditBranches: boolean;
   profile: CompanyProfile;
   notificationRules: NotificationRuleRow[];
+  inspectionAlert: InspectionAlertSetting;
   /** Owners and admins only. */
   canEditNotifications: boolean;
 }
@@ -39,6 +41,7 @@ function SettingsContent({
   canEditBranches,
   profile,
   notificationRules,
+  inspectionAlert,
   canEditNotifications,
 }: SettingsPageProps) {
   const searchParams = useSearchParams();
@@ -95,6 +98,7 @@ function SettingsContent({
         {currentTab === 'notifications' && (
           <NotificationsSettingsTab
             notificationRules={notificationRules}
+            inspectionAlert={inspectionAlert}
             canEditNotifications={canEditNotifications}
           />
         )}
@@ -115,6 +119,7 @@ export function SettingsPage({
   canEditBranches,
   profile,
   notificationRules,
+  inspectionAlert,
   canEditNotifications,
 }: SettingsPageProps) {
   return (
@@ -128,6 +133,7 @@ export function SettingsPage({
       <SettingsContent
         suppliers={suppliers}
         notificationRules={notificationRules}
+        inspectionAlert={inspectionAlert}
         canEditNotifications={canEditNotifications}
         logoUrl={logoUrl}
         yards={yards}

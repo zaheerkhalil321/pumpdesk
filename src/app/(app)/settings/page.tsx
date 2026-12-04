@@ -4,11 +4,11 @@ import { listSuppliers } from '@/features/suppliers/server/queries';
 import { listYards } from '@/features/yards/server/queries';
 import { listBranches } from '@/features/branches/server/queries';
 import { BRANCH_EDITORS } from '@/features/branches/schemas';
-import { listNotificationRules } from '@/features/notifications/server/queries';
+import { getInspectionAlertSetting, listNotificationRules } from '@/features/notifications/server/queries';
 import { requireSession } from '@/server/session';
 
 export default async function Page() {
-  const [session, suppliers, logoUrl, yards, branches, profile, notificationRules] = await Promise.all([
+  const [session, suppliers, logoUrl, yards, branches, profile, notificationRules, inspectionAlert] = await Promise.all([
     requireSession(),
     listSuppliers(),
     getCompanyLogoUrl(),
@@ -16,6 +16,7 @@ export default async function Page() {
     listBranches(),
     getCompanyProfile(),
     listNotificationRules(),
+    getInspectionAlertSetting(),
   ]);
   const canEditBranches = (BRANCH_EDITORS as readonly string[]).includes(session.role);
   return (
@@ -27,6 +28,7 @@ export default async function Page() {
       canEditBranches={canEditBranches}
       profile={profile}
       notificationRules={notificationRules}
+      inspectionAlert={inspectionAlert}
       canEditNotifications={session.role === 'owner' || session.role === 'admin'}
     />
   );
