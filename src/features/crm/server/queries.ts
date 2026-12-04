@@ -121,7 +121,9 @@ export async function countCustomerOrders(customerId: string): Promise<number> {
   const { count, error } = await supabase
     .from('jobs')
     .select('id', { count: 'exact', head: true })
-    .eq('customer_id', customerId);
+    .eq('customer_id', customerId)
+    // Deleted orders don't count: once they are all gone, the customer can be deleted too.
+    .is('deleted_at', null);
   if (error) throw error;
   return count ?? 0;
 }
