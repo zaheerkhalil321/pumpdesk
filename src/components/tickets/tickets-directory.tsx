@@ -109,7 +109,12 @@ export function TicketsDirectory({ tickets, todayIso }: TicketsDirectoryProps) {
         </div>
       )}
 
-      <TicketDrawer ticket={openTicket} onOpenChange={(open) => !open && setOpenId(null)} />
+      <TicketDrawer
+        ticket={openTicket}
+        tickets={shown}
+        onSelectTicket={setOpenId}
+        onOpenChange={(open) => !open && setOpenId(null)}
+      />
     </div>
   );
 }
