@@ -8,7 +8,6 @@
     "scheme": "pumpdesk",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon",
       "bundleIdentifier": "com.pumpdesk.operator",
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "PumpDesk shares your location with dispatch only while you are on the way to or at a job."
@@ -17,7 +16,7 @@
     "android": {
       "package": "com.pumpdesk.operator",
       "adaptiveIcon": {
-        "backgroundColor": "#0A2A5A",
+        "backgroundColor": "#EA580C",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -33,9 +32,14 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#0A2A5A",
+          "backgroundColor": "#F8FAFC",
           "image": "./assets/images/splash-icon.png",
-          "imageWidth": 76
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "dark": {
+            "image": "./assets/images/splash-icon.png",
+            "backgroundColor": "#0B1220"
+          }
         }
       ],
       "@react-native-community/datetimepicker",
