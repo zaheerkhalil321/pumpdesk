@@ -132,18 +132,16 @@ export function TicketDetail({
           )}
         </div>
 
-        {/* Desktop & Tablet: Horizontal 4-step timeline */}
-        <div className="relative hidden sm:block">
-          <div className="absolute left-3 right-3 top-2.5 h-0.5 bg-slate-200" aria-hidden="true" />
-          <div className="absolute left-[33%] right-[33%] top-2.5 h-0.5 bg-orange-500" aria-hidden="true" />
-          <div className="relative grid grid-cols-4 gap-3">
-            {steps.map((step) => (
-              <div key={step.label} className="flex min-w-0 flex-col items-start">
+        {/* Desktop & Tablet: Horizontal 4-step timeline with exact edge-to-edge connectors */}
+        <div className="hidden grid-cols-4 sm:grid">
+          {steps.map((step, i) => (
+            <div key={step.label} className="flex min-w-0 flex-col items-start">
+              <div className="mb-1.5 flex w-full items-center">
                 <span
                   className={cn(
-                    'mb-1.5 flex h-5 w-5 items-center justify-center rounded-full border-2 bg-white',
+                    'flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 bg-white',
                     step.active
-                      ? 'border-orange-500 bg-orange-50'
+                      ? 'border-brand bg-brand-light'
                       : step.recorded
                         ? 'border-slate-400'
                         : 'border-slate-200',
@@ -153,20 +151,29 @@ export function TicketDetail({
                     className={cn(
                       'h-1.5 w-1.5 rounded-full',
                       step.active
-                        ? 'bg-orange-600'
+                        ? 'bg-brand'
                         : step.recorded
                           ? 'bg-slate-400'
                           : 'bg-slate-200',
                     )}
                   />
                 </span>
-                <span className="whitespace-nowrap text-xs text-slate-500">{step.label}</span>
-                <span className="mt-0.5 whitespace-nowrap text-sm font-bold tabular-nums text-slate-900">
-                  {step.value}
-                </span>
+                {i < steps.length - 1 && (
+                  <div
+                    className={cn(
+                      'h-0.5 flex-1',
+                      i === 1 ? 'bg-brand' : 'bg-slate-200',
+                    )}
+                    aria-hidden="true"
+                  />
+                )}
               </div>
-            ))}
-          </div>
+              <span className="whitespace-nowrap pr-2 text-xs text-slate-500">{step.label}</span>
+              <span className="mt-0.5 whitespace-nowrap pr-2 text-sm font-bold tabular-nums text-slate-900">
+                {step.value}
+              </span>
+            </div>
+          ))}
         </div>
 
         {/* Mobile: Compact vertical timeline so times never collide */}
@@ -178,7 +185,7 @@ export function TicketDetail({
                   className={cn(
                     'h-2.5 w-2.5 rounded-full border-2',
                     step.active
-                      ? 'border-orange-600 bg-orange-600'
+                      ? 'border-brand bg-brand'
                       : step.recorded
                         ? 'border-slate-400 bg-white'
                         : 'border-slate-200 bg-white',
