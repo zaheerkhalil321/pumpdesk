@@ -81,6 +81,39 @@ export const deletePumpSchema = z.object({ id: uuid });
 
 export const deleteOperatorSchema = z.object({ id: uuid });
 
+/** Most people list one or two; the cap keeps the card short. */
+export const MAX_EMERGENCY_CONTACTS = 5;
+
+const requiredPhone = z
+  .string()
+  .trim()
+  .min(1, 'Phone is required')
+  .transform((value, ctx) => {
+    const e164 = toE164(value);
+    if (!e164) {
+      ctx.addIssue({ code: 'custom', message: 'Enter a valid US phone number' });
+      return z.NEVER;
+    }
+    return e164;
+  });
+
+const emergencyContactFields = {
+  name: requiredText('Name', 80),
+  relationship: optionalText(40),
+  phone: requiredPhone,
+};
+
+/** The dialog's own fields, shared by add and edit. */
+export const emergencyContactFormSchema = z.object(emergencyContactFields);
+export type EmergencyContactFormValues = z.input<typeof emergencyContactFormSchema>;
+export type EmergencyContactFormOutput = z.output<typeof emergencyContactFormSchema>;
+
+export const addEmergencyContactSchema = z.object({ employeeId: uuid, ...emergencyContactFields });
+export const updateEmergencyContactSchema = z.object({ id: uuid, ...emergencyContactFields });
+export const deleteEmergencyContactSchema = z.object({ id: uuid });
+/** Moves a contact to the top, so it becomes the primary one. */
+export const makePrimaryEmergencyContactSchema = z.object({ id: uuid });
+
 export const assignPumpOperatorSchema = z.object({ id: uuid, operatorId: uuid.nullable() });
 
 const operatorFields = {

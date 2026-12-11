@@ -351,6 +351,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"employee_emergency_contacts": {
+                  Row: {
+                    "company_id": string,"created_at": string,"employee_id": string,"id": string,"name": string,"phone": string,"relationship": string | null,"sort_order": number,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "company_id"?: string,"created_at"?: string,"employee_id": string,"id"?: string,"name": string,"phone": string,"relationship"?: string | null,"sort_order"?: number,"updated_at"?: string
+                  }
+                  Update: {
+                    "company_id"?: string,"created_at"?: string,"employee_id"?: string,"id"?: string,"name"?: string,"phone"?: string,"relationship"?: string | null,"sort_order"?: number,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "employee_emergency_contacts_company_id_employee_id_fkey"
+      columns: ["company_id","employee_id"]
+isOneToOne: false
+      referencedRelation: "employees"
+      referencedColumns: ["company_id","id"]
+    },{
+      foreignKeyName: "employee_emergency_contacts_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"employee_time_entries": {
                   Row: {
                     "approved_at": string | null,"approved_by": string | null,"break_minutes": number,"clock_in": string,"clock_out": string | null,"company_id": string,"created_at": string,"employee_id": string,"id": string,"job_id": string | null,"notes": string | null,"overtime_hours": number | null,"regular_hours": number | null,"updated_at": string

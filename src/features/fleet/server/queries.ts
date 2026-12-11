@@ -17,7 +17,14 @@ import {
   type EmployeeRow,
   type EquipmentRow,
 } from '@/features/fleet/mappers';
-import type { BranchOption, CredentialAlertItem, OperatorItem, PumpItem } from '@/features/fleet/types';
+import type {
+  BranchOption,
+  CredentialAlertItem,
+  OperatorEmergencyContact,
+  OperatorItem,
+  PumpItem,
+} from '@/features/fleet/types';
+import { formatE164 } from '@/lib/phone';
 
 // All reads go through the user-scoped client, so RLS applies. Explicit column lists only.
 
@@ -98,7 +105,27 @@ export async function listOperators(): Promise<OperatorItem[]> {
 export async function getOperator(id: string): Promise<OperatorItem | null> {
   if (!isUuid(id)) return null;
   const operators = buildOperators(await loadFleet());
-  return operators.find((o) => o.id === id) ?? null;
+  const operator = operators.find((o) => o.id === id);
+  if (!operator) return null;
+  return { ...operator, emergencyContacts: await listEmergencyContacts(id) };
+}
+
+/** RLS returns none to roles that may not see them (mechanics, other operators). */
+async function listEmergencyContacts(employeeId: string): Promise<OperatorEmergencyContact[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from('employee_emergency_contacts')
+    .select('id, name, relationship, phone')
+    .eq('employee_id', employeeId)
+    .order('sort_order')
+    .order('created_at');
+  if (error) throw error;
+  return (data ?? []).map((row) => ({
+    id: row.id,
+    name: row.name,
+    relationship: row.relationship ?? '',
+    phone: formatE164(row.phone),
+  }));
 }
 
 export async function listBranchOptions(): Promise<BranchOption[]> {

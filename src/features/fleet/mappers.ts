@@ -47,7 +47,6 @@ export type EmployeeRow = Pick<
 const DUE_SOON_DAYS = 14;
 /** CDL and medical certificate alerts start this many days before the expiry date. */
 export const CREDENTIAL_ALERT_DAYS = 30;
-const NOT_PROVIDED = { name: 'Not provided', relationship: 'Not provided', phone: 'Not provided' };
 
 /** Whole days from `today` to `isoDate`; both are yyyy-mm-dd. Negative when `isoDate` is past. */
 export function daysUntil(isoDate: string, today: string): number {
@@ -119,7 +118,6 @@ export function mapOperator(
     defaultPump: defaultPumpLabel ?? 'None',
     todayStatus: { type: 'available', label: 'Available' },
     status: row.status === 'active' ? 'Active' : 'Inactive',
-    emergencyContact: NOT_PROVIDED,
     emergencyContacts: [],
     cdlExpiresOn: row.cdl_expires_on ?? '',
     medicalCertExpiresOn: row.medical_cert_expires_on ?? '',

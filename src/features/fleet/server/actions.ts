@@ -7,6 +7,11 @@ import { authedAction } from '@/server/action';
 import type { Database } from '@/types/database.types';
 import { FieldConflictError, NotFoundError } from '@/server/errors';
 import {
+  MAX_EMERGENCY_CONTACTS,
+  addEmergencyContactSchema,
+  deleteEmergencyContactSchema,
+  makePrimaryEmergencyContactSchema,
+  updateEmergencyContactSchema,
   deletePumpSchema,
   assignPumpOperatorSchema,
   createOperatorSchema,
@@ -254,6 +259,109 @@ export const deleteOperator = authedAction({
     revalidateFleet();
     revalidatePath('/schedule');
     revalidatePath('/orders');
+    return { id: input.id };
+  },
+});
+
+function revalidateOperator(employeeId: string) {
+  revalidatePath(`/operators/${employeeId}`);
+}
+
+/** Adds an emergency contact at the end of the operator's list (the first one is the primary). */
+export const addEmergencyContact = authedAction({
+  schema: addEmergencyContactSchema,
+  roles: CREW_EDITORS,
+  run: async ({ input, supabase }) => {
+    const existing = await supabase
+      .from('employee_emergency_contacts')
+      .select('sort_order')
+      .eq('employee_id', input.employeeId)
+      .order('sort_order', { ascending: false });
+    if (existing.error) throw existing.error;
+    if (existing.data.length >= MAX_EMERGENCY_CONTACTS) {
+      throw new FieldConflictError({
+        name: [`An operator can have up to ${MAX_EMERGENCY_CONTACTS} emergency contacts.`],
+      });
+    }
+
+    const { data, error } = await supabase
+      .from('employee_emergency_contacts')
+      .insert({
+        employee_id: input.employeeId,
+        name: input.name,
+        relationship: input.relationship,
+        phone: input.phone,
+        sort_order: (existing.data[0]?.sort_order ?? -1) + 1,
+      })
+      .select('id')
+      .single();
+    if (error) throw error;
+    revalidateOperator(input.employeeId);
+    return { id: data.id };
+  },
+});
+
+export const updateEmergencyContact = authedAction({
+  schema: updateEmergencyContactSchema,
+  roles: CREW_EDITORS,
+  run: async ({ input, supabase }) => {
+    const { data, error } = await supabase
+      .from('employee_emergency_contacts')
+      .update({ name: input.name, relationship: input.relationship, phone: input.phone })
+      .eq('id', input.id)
+      .select('employee_id');
+    if (error) throw error;
+    if (!data || data.length === 0) throw new NotFoundError();
+    revalidateOperator(data[0].employee_id);
+    return { id: input.id };
+  },
+});
+
+/** A hard delete: the row is someone's private phone number, not a business record. */
+export const deleteEmergencyContact = authedAction({
+  schema: deleteEmergencyContactSchema,
+  roles: CREW_EDITORS,
+  run: async ({ input, supabase }) => {
+    const { data, error } = await supabase
+      .from('employee_emergency_contacts')
+      .delete()
+      .eq('id', input.id)
+      .select('employee_id');
+    if (error) throw error;
+    if (!data || data.length === 0) throw new NotFoundError();
+    revalidateOperator(data[0].employee_id);
+    return { id: input.id };
+  },
+});
+
+/** Puts a contact first, so it shows as the primary one. */
+export const makePrimaryEmergencyContact = authedAction({
+  schema: makePrimaryEmergencyContactSchema,
+  roles: CREW_EDITORS,
+  run: async ({ input, supabase }) => {
+    const target = await supabase
+      .from('employee_emergency_contacts')
+      .select('employee_id')
+      .eq('id', input.id)
+      .maybeSingle();
+    if (target.error) throw target.error;
+    if (!target.data) throw new NotFoundError();
+
+    const first = await supabase
+      .from('employee_emergency_contacts')
+      .select('sort_order')
+      .eq('employee_id', target.data.employee_id)
+      .order('sort_order')
+      .limit(1)
+      .single();
+    if (first.error) throw first.error;
+
+    const { error } = await supabase
+      .from('employee_emergency_contacts')
+      .update({ sort_order: first.data.sort_order - 1 })
+      .eq('id', input.id);
+    if (error) throw error;
+    revalidateOperator(target.data.employee_id);
     return { id: input.id };
   },
 });

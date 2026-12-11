@@ -908,10 +908,12 @@ Table employee_emergency_contacts {
   employee_id uuid [not null, ref: > employees.id]
   name text [not null]
   relationship text
-  phone text [not null]
-  sort_order integer [not null]
+  phone text [not null, note: 'E.164']
+  sort_order integer [not null, note: 'lowest = primary']
+  created_at timestamptz [not null, note: 'now()']
+  updated_at timestamptz [not null, note: 'now(), trigger']
 
-  Note: 'Restricted like employee_private.'
+  Note: 'Read: owner, admin, dispatcher and the employee. Write: owner, admin, dispatcher. Hard delete (personal data).'
 }
 
 Table employee_certifications {

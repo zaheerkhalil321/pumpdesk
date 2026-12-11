@@ -50,8 +50,11 @@ export interface PumpItem {
 }
 
 export interface OperatorEmergencyContact {
+  id: string;
   name: string;
+  /** Empty when not given. */
   relationship: string;
+  /** Display format, e.g. (207) 555-0134. */
   phone: string;
 }
 
@@ -75,8 +78,8 @@ export interface OperatorItem {
     label: string;
   };
   status: 'Active' | 'Inactive';
-  emergencyContact: OperatorEmergencyContact;
-  emergencyContacts?: OperatorEmergencyContact[];
+  /** First one is the primary contact. Only loaded on the operator's own page; empty in lists. */
+  emergencyContacts: OperatorEmergencyContact[];
   cdlExpiresOn: string;
   medicalCertExpiresOn: string;
   credentialAlert?: {
