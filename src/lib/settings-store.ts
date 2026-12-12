@@ -47,23 +47,6 @@ export interface OfficeAlertRule {
   enabled: boolean;
 }
 
-export interface PourTypeSetting {
-  id: string;
-  name: string;
-  favorite: boolean;
-  status: 'Active' | 'Inactive';
-}
-
-export type TagColor = 'amber' | 'fuchsia' | 'blue' | 'teal' | 'slate';
-
-export interface TagSetting {
-  id: string;
-  name: string;
-  usedOn: string;
-  color: TagColor;
-  status: 'Active' | 'Inactive';
-}
-
 export interface InvoiceSettings {
   paymentTerms: string;
   stateTaxRate: string;
@@ -81,8 +64,6 @@ export interface SettingsState {
   services: PricingService[];
   charges: AdditionalCharge[];
   officeAlerts: OfficeAlertRule[];
-  pourTypes: PourTypeSetting[];
-  tags: TagSetting[];
   invoiceSettings: InvoiceSettings;
   paymentSettings: PaymentSettings;
 }
@@ -234,53 +215,6 @@ export const INITIAL_SETTINGS: SettingsState = {
       enabled: true,
     },
   ],
-  pourTypes: [
-    { id: 'pt-1', name: 'Footings', favorite: true, status: 'Active' },
-    { id: 'pt-2', name: 'House slab', favorite: true, status: 'Active' },
-    { id: 'pt-3', name: 'Cast-in-place wall', favorite: true, status: 'Active' },
-    { id: 'pt-4', name: 'ICF wall', favorite: true, status: 'Active' },
-    { id: 'pt-5', name: 'Slab on grade', favorite: false, status: 'Active' },
-    { id: 'pt-6', name: 'Driveway', favorite: false, status: 'Active' },
-    { id: 'pt-7', name: 'Sidewalk', favorite: false, status: 'Active' },
-    { id: 'pt-8', name: 'Grout', favorite: false, status: 'Active' },
-  ],
-  tags: [
-    {
-      id: 'tag-1',
-      name: 'Needs follow-up',
-      usedOn: 'Orders, customers & contacts',
-      color: 'amber',
-      status: 'Active',
-    },
-    {
-      id: 'tag-2',
-      name: 'Change requested',
-      usedOn: 'Orders',
-      color: 'fuchsia',
-      status: 'Active',
-    },
-    {
-      id: 'tag-3',
-      name: 'PO required',
-      usedOn: 'Customers & orders',
-      color: 'blue',
-      status: 'Active',
-    },
-    {
-      id: 'tag-4',
-      name: 'Extra hose needed',
-      usedOn: 'Orders',
-      color: 'teal',
-      status: 'Active',
-    },
-    {
-      id: 'tag-5',
-      name: 'Call before arrival',
-      usedOn: 'Orders',
-      color: 'slate',
-      status: 'Inactive',
-    },
-  ],
 };
 
 const STORAGE_KEY = 'pumpdesk_settings_state_v1';
@@ -363,16 +297,6 @@ export function updatePaymentSettings(updates: Partial<PaymentSettings>) {
   notify();
 }
 
-export function togglePourTypeFavorite(id: string) {
-  currentSettings = {
-    ...currentSettings,
-    pourTypes: currentSettings.pourTypes.map((pt) =>
-      pt.id === id ? { ...pt, favorite: !pt.favorite } : pt
-    ),
-  };
-  notify();
-}
-
 export function updateOfficeAlert(
   id: string,
   updates: Partial<OfficeAlertRule>
@@ -425,50 +349,6 @@ export function updateAdditionalCharge(id: string, updates: Partial<AdditionalCh
     ...currentSettings,
     charges: currentSettings.charges.map((c) =>
       c.id === id ? { ...c, ...updates } : c
-    ),
-  };
-  notify();
-}
-
-export function addPourType(type: Omit<PourTypeSetting, 'id'>) {
-  const newType: PourTypeSetting = {
-    ...type,
-    id: `pt-${Date.now()}`,
-  };
-  currentSettings = {
-    ...currentSettings,
-    pourTypes: [...currentSettings.pourTypes, newType],
-  };
-  notify();
-}
-
-export function updatePourType(id: string, updates: Partial<PourTypeSetting>) {
-  currentSettings = {
-    ...currentSettings,
-    pourTypes: currentSettings.pourTypes.map((pt) =>
-      pt.id === id ? { ...pt, ...updates } : pt
-    ),
-  };
-  notify();
-}
-
-export function addTag(tag: Omit<TagSetting, 'id'>) {
-  const newTag: TagSetting = {
-    ...tag,
-    id: `tag-${Date.now()}`,
-  };
-  currentSettings = {
-    ...currentSettings,
-    tags: [...currentSettings.tags, newTag],
-  };
-  notify();
-}
-
-export function updateTag(id: string, updates: Partial<TagSetting>) {
-  currentSettings = {
-    ...currentSettings,
-    tags: currentSettings.tags.map((t) =>
-      t.id === id ? { ...t, ...updates } : t
     ),
   };
   notify();

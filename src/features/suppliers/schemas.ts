@@ -23,7 +23,13 @@ const email = z
   .refine((v) => v === '' || z.email().safeParse(v).success, 'Enter a valid email address')
   .transform((v) => (v === '' ? null : v.toLowerCase()));
 
-export const createSupplierSchema = z.object({ name, phone });
+export const createSupplierSchema = z.object({ name, phone, email });
+
+/** The Add/Edit supplier dialog checks the same rules in the browser before it saves. */
+export const supplierFormSchema = z.object({ name, phone, email, isActive: z.boolean() });
+
+export type SupplierFormValues = z.input<typeof supplierFormSchema>;
+export type SupplierFormOutput = z.output<typeof supplierFormSchema>;
 
 export const updateSupplierSchema = z.object({
   id: z.string().uuid(),

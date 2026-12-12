@@ -10,6 +10,9 @@ import { todayIn } from '@/features/fleet/mappers';
 import { listOperators, listPumps } from '@/features/fleet/server/queries';
 import { listSuppliers } from '@/features/suppliers/server/queries';
 import type { OrderFormSupplier } from '@/features/suppliers/types';
+import { listInventoryItems } from '@/features/inventory/server/queries';
+import type { OrderFormInventoryItem } from '@/features/inventory/types';
+import { listPourTypes } from '@/features/pour-types/server/queries';
 import { getTicketForJob } from '@/features/tickets/server/queries';
 import { TICKET_STATE_LABEL } from '@/features/tickets/utils';
 import { formatE164 } from '@/lib/phone';
@@ -22,6 +25,7 @@ import {
   type JobRow,
 } from '@/features/orders/mappers';
 import type { ScheduleBooking } from '@/components/schedule/schedule-types';
+import { weekRange } from '@/features/orders/week';
 import type {
   DayBlock,
   DayCounts,
@@ -110,11 +114,13 @@ async function loadCustomers(keepIds: readonly string[] = []): Promise<OrderForm
 /** Everything the order forms need to offer real customers, contacts, sites, pumps and operators. */
 export async function getOrderFormOptions(keepCustomerIds: readonly string[] = []): Promise<OrderFormOptions> {
   await requireSession();
-  const [customers, allPumps, allOperators, allSuppliers] = await Promise.all([
+  const [customers, allPumps, allOperators, allSuppliers, allInventory, pourTypes] = await Promise.all([
     loadCustomers(keepCustomerIds),
     listPumps(),
     listOperators(),
     listSuppliers(),
+    listInventoryItems(),
+    listPourTypes(),
   ]);
 
   const pumps: OrderFormPump[] = allPumps
@@ -138,11 +144,22 @@ export async function getOrderFormOptions(keepCustomerIds: readonly string[] = [
     .filter((o) => o.status === 'Active')
     .map((o) => ({ id: o.id, name: o.name, phone: o.phone }));
 
-  const suppliers: OrderFormSupplier[] = allSuppliers
-    .filter((s) => s.isActive)
-    .map((s) => ({ id: s.id, name: s.name, phone: s.phone }));
+  // Inactive suppliers and items come too: the dropdowns show them last, faded and not clickable.
+  const suppliers: OrderFormSupplier[] = allSuppliers.map((s) => ({
+    id: s.id,
+    name: s.name,
+    phone: s.phone,
+    isActive: s.isActive,
+  }));
 
-  return { customers, pumps, operators, suppliers };
+  const inventory: OrderFormInventoryItem[] = allInventory.map((item) => ({
+    id: item.id,
+    name: item.name,
+    quantityKind: item.quantityKind,
+    isActive: item.isActive,
+  }));
+
+  return { customers, pumps, operators, suppliers, inventory, pourTypes };
 }
 
 // ── Orders ───────────────────────────────────────────────────────
@@ -313,6 +330,26 @@ export async function listSchedule(
     bookings: dayJobs.filter((h) => h.pump).map(toBooking),
     unassigned: upcomingJobs.filter((h) => !h.pump).map(toBooking),
   };
+}
+
+/**
+ * Every order in the week that holds a day (Monday to Sunday, yyyy-MM-dd), cancelled ones left out, on a
+ * pump or not, soonest first. For the schedule's week view.
+ */
+export async function listWeekSchedule(date: string): Promise<ScheduleBooking[]> {
+  await requireSession();
+  const supabase = await createClient();
+  const { from, to } = weekRange(date);
+  const { data, error } = await supabase
+    .from('jobs')
+    .select(JOB_COLUMNS)
+    .gte('service_date', from)
+    .lte('service_date', to)
+    .neq('booking_status', 'cancelled')
+    .order('scheduled_start')
+    .limit(500);
+  if (error) throw error;
+  return (await hydrate((data ?? []) as JobRow[])).map(toBooking);
 }
 
 /** The pours on pumps on one day (yyyy-MM-dd), for the overlap warning in the order form. */

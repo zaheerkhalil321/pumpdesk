@@ -1,6 +1,11 @@
 import { SettingsPage } from '@/components/settings/settings-page';
 import { getCompanyLogoUrl, getCompanyProfile } from '@/features/company/server/queries';
 import { listSuppliers } from '@/features/suppliers/server/queries';
+import { listInventoryItems } from '@/features/inventory/server/queries';
+import { INVENTORY_EDITORS } from '@/features/inventory/schemas';
+import { listPourTypes } from '@/features/pour-types/server/queries';
+import { listTags } from '@/features/tags/server/queries';
+import { listItemUseCounts } from '@/features/lists/server/queries';
 import { listYards } from '@/features/yards/server/queries';
 import { listBranches } from '@/features/branches/server/queries';
 import { BRANCH_EDITORS } from '@/features/branches/schemas';
@@ -8,9 +13,16 @@ import { getInspectionAlertSetting, listNotificationRules } from '@/features/not
 import { requireSession } from '@/server/session';
 
 export default async function Page() {
-  const [session, suppliers, logoUrl, yards, branches, profile, notificationRules, inspectionAlert] = await Promise.all([
+  const [session, suppliers, inventory, pourTypes, tags, supplierUses, pourTypeUses, inventoryUses, tagUses, logoUrl, yards, branches, profile, notificationRules, inspectionAlert] = await Promise.all([
     requireSession(),
     listSuppliers(),
+    listInventoryItems(),
+    listPourTypes(),
+    listTags(),
+    listItemUseCounts('supplier'),
+    listItemUseCounts('pour_type'),
+    listItemUseCounts('inventory'),
+    listItemUseCounts('tag'),
     getCompanyLogoUrl(),
     listYards(),
     listBranches(),
@@ -22,6 +34,11 @@ export default async function Page() {
   return (
     <SettingsPage
       suppliers={suppliers}
+      inventory={inventory}
+      pourTypes={pourTypes}
+      tags={tags}
+      listUseCounts={{ supplier: supplierUses, pour_type: pourTypeUses, inventory: inventoryUses, tag: tagUses }}
+      canEditLists={(INVENTORY_EDITORS as readonly string[]).includes(session.role)}
       logoUrl={logoUrl}
       yards={yards}
       branches={branches}

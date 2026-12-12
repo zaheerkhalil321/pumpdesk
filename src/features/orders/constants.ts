@@ -1,16 +1,3 @@
-/** Common pour types. These move to Settings > Lists once that is saved in the database. */
-export const POUR_TYPE_OPTIONS = [
-  'Foundation',
-  'Footings',
-  'House slab',
-  'Slab on grade',
-  'Cast-in-place wall',
-  'ICF wall',
-  'Commercial deck',
-  'Columns',
-  'Driveway',
-].map((label) => ({ value: label, label }));
-
 /** Pour and arrival times offered in the order forms. */
 export const STANDARD_TIMES = [
   '5:00 AM', '5:30 AM', '6:00 AM', '6:30 AM', '7:00 AM', '7:30 AM',

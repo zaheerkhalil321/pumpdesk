@@ -1,42 +1,39 @@
 'use client';
 
 import React, { useState, useRef, useEffect } from 'react';
-import {
-  Plus,
-  Search,
-  Info,
-  Star,
-  Package,
-} from 'lucide-react';
+import { Info } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { ModalCloseButton } from '@/components/ui/modal-close-button';
 import { AppSelect } from '@/components/ui/app-select';
-import { StatusSwitch } from '@/components/ui/status-switch';
-import {
-  useSettingsStore,
-  togglePourTypeFavorite,
-  addPourType,
-  updatePourType,
-  addTag,
-  updateTag,
-  PourTypeSetting,
-  TagSetting,
-} from '@/lib/settings-store';
-import { toast } from 'sonner';
 import { useRouter } from 'next/navigation';
-import { createSupplier, updateSupplier } from '@/features/suppliers/server/actions';
-import { PhoneInput, phoneProblem } from '@/components/ui/phone-input';
+import { SupplierDialog } from '@/components/settings/supplier-dialog';
 import type { SupplierItem } from '@/features/suppliers/types';
-import { reportAction } from '@/lib/action-feedback';
+import { AddListButton, ListToolbar, StatusFilter } from '@/components/settings/list-toolbar';
+import { InventoryListTab } from '@/components/settings/inventory-list-tab';
+import type { InventoryItem } from '@/features/inventory/types';
+import { PourTypesListTab } from '@/components/settings/pour-types-list-tab';
+import type { PourType } from '@/features/pour-types/types';
+import { TagsListTab } from '@/components/settings/tags-list-tab';
+import type { Tag } from '@/features/tags/types';
+import type { ListKind, ListUseCounts } from '@/features/lists/types';
 
-export function ListsSettingsTab({ suppliers }: { suppliers: SupplierItem[] }) {
+interface ListsSettingsTabProps {
+  suppliers: SupplierItem[];
+  inventory: InventoryItem[];
+  pourTypes: PourType[];
+  tags: Tag[];
+  /** How many orders use each item of each list; an item on no order can be deleted. */
+  useCounts: Record<ListKind, ListUseCounts>;
+  /** Owners and admins only: add and edit pour types, tags and inventory, and delete unused items. */
+  canEditLists: boolean;
+}
+
+export function ListsSettingsTab({ suppliers, inventory, pourTypes, tags, useCounts, canEditLists }: ListsSettingsTabProps) {
   const router = useRouter();
-  const { pourTypes, tags } = useSettingsStore();
 
   const [activeSubTab, setActiveSubTab] = useState<'suppliers' | 'pourTypes' | 'tags' | 'inventory'>('suppliers');
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'All' | 'Active' | 'Inactive'>('All');
-  const [sortOrder, setSortOrder] = useState<'favorites' | 'alphabetical'>('favorites');
+  const [isAddInventoryOpen, setIsAddInventoryOpen] = useState(false);
 
   const navRef = useRef<HTMLElement>(null);
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -66,21 +63,11 @@ export function ListsSettingsTab({ suppliers }: { suppliers: SupplierItem[] }) {
   // Supplier Modals
   const [isAddSupplierOpen, setIsAddSupplierOpen] = useState(false);
   const [editingSupplier, setEditingSupplier] = useState<SupplierItem | null>(null);
-  const [supplierName, setSupplierName] = useState('');
-  const [supplierPhone, setSupplierPhone] = useState('');
-  const [isSavingSupplier, setIsSavingSupplier] = useState(false);
 
   // Pour Type Modals
   const [isAddPourOpen, setIsAddPourOpen] = useState(false);
-  const [editingPour, setEditingPour] = useState<PourTypeSetting | null>(null);
-  const [pourTypeName, setPourTypeName] = useState('');
 
-  // Tag Modals
   const [isAddTagOpen, setIsAddTagOpen] = useState(false);
-  const [editingTag, setEditingTag] = useState<TagSetting | null>(null);
-  const [tagName, setTagName] = useState('');
-  const [tagUsedOn, setTagUsedOn] = useState('Orders');
-  const [tagColor, setTagColor] = useState<'amber' | 'fuchsia' | 'blue' | 'teal' | 'slate'>('teal');
 
   // Filters
   const filteredSuppliers = suppliers.filter((s) => {
@@ -91,48 +78,6 @@ export function ListsSettingsTab({ suppliers }: { suppliers: SupplierItem[] }) {
       statusFilter === 'All' ? true : (s.isActive ? 'Active' : 'Inactive') === statusFilter;
     return matchesSearch && matchesStatus;
   });
-
-  const sortedPourTypes = [...pourTypes]
-    .filter((pt) => {
-      const matchesSearch = pt.name
-        .toLowerCase()
-        .includes(searchQuery.toLowerCase());
-      const matchesStatus =
-        statusFilter === 'All' ? true : pt.status === statusFilter;
-      return matchesSearch && matchesStatus;
-    })
-    .sort((a, b) => {
-      if (sortOrder === 'favorites') {
-        if (a.favorite === b.favorite) return a.name.localeCompare(b.name);
-        return a.favorite ? -1 : 1;
-      }
-      return a.name.localeCompare(b.name);
-    });
-
-  const filteredTags = tags.filter((t) => {
-    const matchesSearch =
-      t.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      t.usedOn.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesStatus =
-      statusFilter === 'All' ? true : t.status === statusFilter;
-    return matchesSearch && matchesStatus;
-  });
-
-  const getTagColorClass = (color: TagSetting['color']) => {
-    switch (color) {
-      case 'amber':
-        return 'bg-amber-100 text-amber-900 border-amber-300';
-      case 'fuchsia':
-        return 'bg-fuchsia-100 text-fuchsia-900 border-fuchsia-300';
-      case 'blue':
-        return 'bg-blue-100 text-blue-900 border-blue-300';
-      case 'teal':
-        return 'bg-teal-100 text-teal-900 border-teal-300';
-      case 'slate':
-      default:
-        return 'bg-slate-100 text-slate-800 border-slate-300';
-    }
-  };
 
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
@@ -159,7 +104,7 @@ export function ListsSettingsTab({ suppliers }: { suppliers: SupplierItem[] }) {
                   type="button"
                   onClick={() => handleSubTabChange(tab.id)}
                   className={cn(
-                    'pb-3 pt-1 text-xs sm:text-sm font-semibold transition-colors relative cursor-pointer shrink-0 whitespace-nowrap',
+                    'pb-1.5 pt-1 text-xs sm:text-sm font-semibold transition-colors relative cursor-pointer shrink-0 whitespace-nowrap',
                     isActive
                       ? 'text-brand'
                       : 'text-slate-500 hover:text-slate-900'
@@ -175,43 +120,13 @@ export function ListsSettingsTab({ suppliers }: { suppliers: SupplierItem[] }) {
           </nav>
 
           {/* Desktop/Tablet Action Button */}
-          {activeSubTab === 'suppliers' && (
-            <div className="hidden sm:flex items-center pb-2.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => setIsAddSupplierOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-brand hover:bg-brand-hover text-xs font-semibold text-white shadow-2xs transition-all cursor-pointer active:scale-95"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                <span>Add supplier</span>
-              </button>
-            </div>
+          {activeSubTab === 'suppliers' && <AddListButton label="Add supplier" onClick={() => setIsAddSupplierOpen(true)} />}
+          {activeSubTab === 'pourTypes' && canEditLists && (
+            <AddListButton label="Add pour type" onClick={() => setIsAddPourOpen(true)} />
           )}
-
-          {activeSubTab === 'pourTypes' && (
-            <div className="hidden sm:flex items-center pb-2.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => setIsAddPourOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-brand hover:bg-brand-hover text-xs font-semibold text-white shadow-2xs transition-all cursor-pointer active:scale-95"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                <span>Add pour type</span>
-              </button>
-            </div>
-          )}
-
-          {activeSubTab === 'tags' && (
-            <div className="hidden sm:flex items-center pb-2.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => setIsAddTagOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-brand hover:bg-brand-hover text-xs font-semibold text-white shadow-2xs transition-all cursor-pointer active:scale-95"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                <span>Add tag</span>
-              </button>
-            </div>
+          {activeSubTab === 'tags' && canEditLists && <AddListButton label="Add tag" onClick={() => setIsAddTagOpen(true)} />}
+          {activeSubTab === 'inventory' && canEditLists && (
+            <AddListButton label="Add item" onClick={() => setIsAddInventoryOpen(true)} />
           )}
         </div>
       </div>
@@ -221,43 +136,15 @@ export function ListsSettingsTab({ suppliers }: { suppliers: SupplierItem[] }) {
       {/* ────────────────────────────────────────────────────────── */}
       {activeSubTab === 'suppliers' && (
         <div className="space-y-4">
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-1">
-            <div className="flex items-center gap-2.5 flex-1 max-w-lg">
-              <div className="relative flex-1">
-                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search suppliers"
-                  className="w-full h-10 pl-10 pr-4 rounded-xl border border-slate-200/90 bg-white text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-brand shadow-2xs"
-                />
-              </div>
-
-              {/* Mobile Action Button: sleek, compact, elegant, right beside the search bar */}
-              <button
-                type="button"
-                onClick={() => setIsAddSupplierOpen(true)}
-                className="sm:hidden inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-brand hover:bg-brand-hover text-xs font-semibold text-white shadow-2xs transition-all cursor-pointer active:scale-95 shrink-0"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                <span>Add supplier</span>
-              </button>
-            </div>
-
-            <AppSelect
-              value={`Status: ${statusFilter}`}
-              onChange={(val) =>
-                setStatusFilter(val.replace('Status: ', '') as 'All' | 'Active' | 'Inactive')
-              }
-              options={[
-                { value: 'Status: All', label: 'Status: All' },
-                { value: 'Status: Active', label: 'Status: Active' },
-                { value: 'Status: Inactive', label: 'Status: Inactive' },
-              ]}
-              className="w-full sm:w-36 h-10 rounded-xl text-xs sm:text-sm"
-            />
-          </div>
+          <ListToolbar
+            searchValue={searchQuery}
+            onSearchChange={setSearchQuery}
+            searchPlaceholder="Search suppliers"
+            addLabel="Add supplier"
+            onAdd={() => setIsAddSupplierOpen(true)}
+          >
+            <StatusFilter value={statusFilter} onChange={setStatusFilter} />
+          </ListToolbar>
 
           <p className="text-xs text-slate-500 font-medium">
             {filteredSuppliers.length} supplier{filteredSuppliers.length !== 1 ? 's' : ''}
@@ -388,845 +275,58 @@ export function ListsSettingsTab({ suppliers }: { suppliers: SupplierItem[] }) {
         </div>
       )}
 
-      {/* ────────────────────────────────────────────────────────── */}
-      {/* SUBTAB 2: POUR TYPES (matches Group 1.png)                 */}
-      {/* ────────────────────────────────────────────────────────── */}
       {activeSubTab === 'pourTypes' && (
-        <div className="space-y-4">
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-1">
-            <div className="flex items-center gap-2.5 flex-1 max-w-lg">
-              <div className="relative flex-1">
-                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search pour types"
-                  className="w-full h-10 pl-10 pr-4 rounded-xl border border-slate-200/90 bg-white text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-brand shadow-2xs"
-                />
-              </div>
-
-              {/* Mobile Action Button */}
-              <button
-                type="button"
-                onClick={() => setIsAddPourOpen(true)}
-                className="sm:hidden inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-brand hover:bg-brand-hover text-xs font-semibold text-white shadow-2xs transition-all cursor-pointer active:scale-95 shrink-0"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                <span>Add pour type</span>
-              </button>
-            </div>
-
-            <div className="flex items-center gap-2.5 w-full sm:w-auto justify-between sm:justify-end">
-              <AppSelect
-                value={`Status: ${statusFilter}`}
-                onChange={(val) =>
-                  setStatusFilter(val.replace('Status: ', '') as 'All' | 'Active' | 'Inactive')
-                }
-                options={[
-                  { value: 'Status: All', label: 'Status: All' },
-                  { value: 'Status: Active', label: 'Status: Active' },
-                  { value: 'Status: Inactive', label: 'Status: Inactive' },
-                ]}
-                className="w-36 h-10 rounded-xl text-xs sm:text-sm"
-              />
-
-              <AppSelect
-                value={
-                  sortOrder === 'favorites' ? 'Favorites first' : 'Alphabetical'
-                }
-                onChange={(val) =>
-                  setSortOrder(
-                    val === 'Favorites first' ? 'favorites' : 'alphabetical'
-                  )
-                }
-                options={[
-                  { value: 'Favorites first', label: 'Favorites first' },
-                  { value: 'Alphabetical', label: 'Alphabetical' },
-                ]}
-                className="w-36 sm:w-40 h-10 rounded-xl text-xs sm:text-sm"
-              />
-            </div>
-          </div>
-
-          <p className="text-xs text-slate-500 font-medium">
-            {sortedPourTypes.length} active pour type{sortedPourTypes.length !== 1 ? 's' : ''}
-          </p>
-
-          <div className="rounded-xl border border-slate-200/90 bg-white shadow-2xs overflow-hidden">
-            {/* Mobile / Tablet Card View */}
-            <div className="md:hidden divide-y divide-slate-100">
-              {sortedPourTypes.map((pt) => (
-                <div
-                  key={pt.id}
-                  onClick={() => setEditingPour(pt)}
-                  className="p-4 hover:bg-slate-50/70 transition-colors cursor-pointer space-y-2 active:scale-[0.99]"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          togglePourTypeFavorite(pt.id);
-                          toast.success(
-                            pt.favorite
-                              ? `Removed ${pt.name} from favorites`
-                              : `Added ${pt.name} to favorites`
-                          );
-                        }}
-                        className="p-1 rounded-md hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
-                        title={pt.favorite ? 'Unfavorite' : 'Favorite'}
-                      >
-                        <Star
-                          className={cn(
-                            'h-4 w-4 transition-transform duration-150',
-                            pt.favorite
-                              ? 'fill-brand text-brand scale-110'
-                              : 'text-slate-300 hover:text-slate-500'
-                          )}
-                        />
-                      </button>
-                      <span className="font-bold text-sm text-slate-900 truncate">
-                        {pt.name}
-                      </span>
-                    </div>
-
-                    <span
-                      className={cn(
-                        'inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0',
-                        pt.status === 'Active'
-                          ? 'bg-brand text-white shadow-2xs'
-                          : 'bg-slate-200 text-slate-700'
-                      )}
-                    >
-                      {pt.status}
-                    </span>
-                  </div>
-
-                  <div className="pt-1 flex items-center justify-end">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setEditingPour(pt);
-                      }}
-                      className="px-3 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 shadow-2xs transition-all cursor-pointer active:scale-95"
-                    >
-                      Edit
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {/* Desktop Table View */}
-            <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-left text-xs sm:text-sm min-w-[500px]">
-                <thead>
-                  <tr className="border-b border-slate-200/80 bg-slate-50/60 text-slate-500 font-semibold">
-                    <th className="py-3 px-4 sm:px-6 w-20 text-center">Favorite</th>
-                    <th className="py-3 px-4 sm:px-6">Pour type</th>
-                    <th className="py-3 px-4 sm:px-6">Status</th>
-                    <th className="py-3 px-4 sm:px-6 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {sortedPourTypes.map((pt) => (
-                    <tr
-                      key={pt.id}
-                      onClick={() => setEditingPour(pt)}
-                      className="hover:bg-slate-50/70 transition-colors cursor-pointer group"
-                    >
-                      <td
-                        className="py-3.5 px-4 sm:px-6 text-center"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          togglePourTypeFavorite(pt.id);
-                          toast.success(
-                            pt.favorite
-                              ? `Removed ${pt.name} from favorites`
-                              : `Added ${pt.name} to favorites`
-                          );
-                        }}
-                      >
-                        <button
-                          type="button"
-                          className="p-1 rounded-md hover:bg-slate-100 transition-colors cursor-pointer inline-flex items-center justify-center"
-                          title={pt.favorite ? 'Unfavorite' : 'Favorite'}
-                        >
-                          <Star
-                            className={cn(
-                              'h-4.5 w-4.5 transition-transform duration-150',
-                              pt.favorite
-                                ? 'fill-brand text-brand scale-110'
-                                : 'text-slate-300 hover:text-slate-500'
-                            )}
-                          />
-                        </button>
-                      </td>
-
-                      <td className="py-3.5 px-4 sm:px-6 font-semibold text-slate-900 group-hover:text-brand transition-colors">
-                        {pt.name}
-                      </td>
-
-                      <td className="py-3.5 px-4 sm:px-6">
-                        <span
-                          className={cn(
-                            'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium',
-                            pt.status === 'Active'
-                              ? 'bg-brand text-white shadow-2xs'
-                              : 'bg-slate-200 text-slate-700'
-                          )}
-                        >
-                          {pt.status}
-                        </span>
-                      </td>
-
-                      <td className="py-3.5 px-4 sm:px-6 text-right">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setEditingPour(pt);
-                          }}
-                          className="px-3 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 shadow-2xs transition-all cursor-pointer active:scale-95"
-                        >
-                          Edit
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          <p className="text-xs text-slate-400">
-            Inactive types stay on past jobs but are hidden from new bookings.
-          </p>
-        </div>
+        <PourTypesListTab
+          pourTypes={pourTypes}
+          canEdit={canEditLists}
+          addOpen={isAddPourOpen}
+          onAddOpenChange={setIsAddPourOpen}
+          useCounts={useCounts.pour_type}
+        />
       )}
 
       {/* ────────────────────────────────────────────────────────── */}
       {/* SUBTAB 3: TAGS (matches tags 1.png)                        */}
       {/* ────────────────────────────────────────────────────────── */}
       {activeSubTab === 'tags' && (
-        <div className="space-y-4">
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-1">
-            <div className="flex items-center gap-2.5 flex-1 max-w-lg">
-              <div className="relative flex-1">
-                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search tags"
-                  className="w-full h-10 pl-10 pr-4 rounded-xl border border-slate-200/90 bg-white text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-brand shadow-2xs"
-                />
-              </div>
-
-              {/* Mobile Action Button */}
-              <button
-                type="button"
-                onClick={() => setIsAddTagOpen(true)}
-                className="sm:hidden inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-brand hover:bg-brand-hover text-xs font-semibold text-white shadow-2xs transition-all cursor-pointer active:scale-95 shrink-0"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                <span>Add tag</span>
-              </button>
-            </div>
-
-            <AppSelect
-              value={`Status: ${statusFilter}`}
-              onChange={(val) =>
-                setStatusFilter(val.replace('Status: ', '') as 'All' | 'Active' | 'Inactive')
-              }
-              options={[
-                { value: 'Status: All', label: 'Status: All' },
-                { value: 'Status: Active', label: 'Status: Active' },
-                { value: 'Status: Inactive', label: 'Status: Inactive' },
-              ]}
-              className="w-full sm:w-36 h-10 rounded-xl text-xs sm:text-sm"
-            />
-          </div>
-
-          <p className="text-xs text-slate-500 font-medium">
-            {filteredTags.length} tag{filteredTags.length !== 1 ? 's' : ''}
-          </p>
-
-          <div className="rounded-xl border border-slate-200/90 bg-white shadow-2xs overflow-hidden">
-            {/* Mobile / Tablet Card View */}
-            <div className="md:hidden divide-y divide-slate-100">
-              {filteredTags.map((tag) => (
-                <div
-                  key={tag.id}
-                  onClick={() => setEditingTag(tag)}
-                  className="p-4 hover:bg-slate-50/70 transition-colors cursor-pointer space-y-2 active:scale-[0.99]"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <span
-                      className={cn(
-                        'inline-block px-3 py-1 rounded-full text-xs font-semibold border shadow-2xs',
-                        getTagColorClass(tag.color)
-                      )}
-                    >
-                      {tag.name}
-                    </span>
-
-                    <span
-                      className={cn(
-                        'inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0',
-                        tag.status === 'Active'
-                          ? 'bg-brand text-white shadow-2xs'
-                          : 'bg-slate-200 text-slate-700'
-                      )}
-                    >
-                      {tag.status}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center justify-between text-xs text-slate-600">
-                    <span>Used on: <strong className="text-slate-800">{tag.usedOn}</strong></span>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setEditingTag(tag);
-                      }}
-                      className="px-3 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 shadow-2xs transition-all cursor-pointer active:scale-95"
-                    >
-                      Edit
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {/* Desktop Table View */}
-            <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-left text-xs sm:text-sm min-w-[500px]">
-                <thead>
-                  <tr className="border-b border-slate-200/80 bg-slate-50/60 text-slate-500 font-semibold">
-                    <th className="py-3 px-4 sm:px-6">Tag</th>
-                    <th className="py-3 px-4 sm:px-6">Used on</th>
-                    <th className="py-3 px-4 sm:px-6">Status</th>
-                    <th className="py-3 px-4 sm:px-6 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {filteredTags.map((tag) => (
-                    <tr
-                      key={tag.id}
-                      onClick={() => setEditingTag(tag)}
-                      className="hover:bg-slate-50/70 transition-colors cursor-pointer group"
-                    >
-                      <td className="py-3.5 px-4 sm:px-6">
-                        <span
-                          className={cn(
-                            'inline-block px-3 py-1 rounded-full text-xs font-semibold border shadow-2xs',
-                            getTagColorClass(tag.color)
-                          )}
-                        >
-                          {tag.name}
-                        </span>
-                      </td>
-
-                      <td className="py-3.5 px-4 sm:px-6 font-medium text-slate-700">
-                        {tag.usedOn}
-                      </td>
-
-                      <td className="py-3.5 px-4 sm:px-6">
-                        <span
-                          className={cn(
-                            'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium',
-                            tag.status === 'Active'
-                              ? 'bg-brand text-white shadow-2xs'
-                              : 'bg-slate-200 text-slate-700'
-                          )}
-                        >
-                          {tag.status}
-                        </span>
-                      </td>
-
-                      <td className="py-3.5 px-4 sm:px-6 text-right">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setEditingTag(tag);
-                          }}
-                          className="px-3 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 shadow-2xs transition-all cursor-pointer active:scale-95"
-                        >
-                          Edit
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            <div className="p-4 bg-slate-50/70 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs">
-              <div className="flex items-center gap-2 text-slate-600">
-                <Info className="h-4 w-4 text-slate-400 shrink-0" />
-                <span>Tags help organize and filter your records.</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="text-slate-500 font-medium">Show:</span>
-                <AppSelect
-                  defaultValue="All tags"
-                  options={[
-                    { value: 'All tags', label: 'All tags' },
-                    { value: 'Active tags', label: 'Active tags' },
-                  ]}
-                  className="w-32 h-8 text-xs"
-                />
-              </div>
-            </div>
-          </div>
-
-          <p className="text-xs text-slate-400">
-            Inactive tags stay on existing records.
-          </p>
-        </div>
+        <TagsListTab
+          tags={tags}
+          canEdit={canEditLists}
+          addOpen={isAddTagOpen}
+          onAddOpenChange={setIsAddTagOpen}
+          useCounts={useCounts.tag}
+        />
       )}
 
       {/* ────────────────────────────────────────────────────────── */}
       {/* SUBTAB 4: INVENTORY                                        */}
       {/* ────────────────────────────────────────────────────────── */}
       {activeSubTab === 'inventory' && (
-        <div className="rounded-xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-2xs space-y-4">
-          <div className="flex items-center gap-2">
-            <Package className="h-4 w-4 text-brand" />
-            <h3 className="font-bold text-base text-slate-900">
-              Pump Accessories & Line Inventory
-            </h3>
-          </div>
-          <p className="text-xs text-slate-500">
-            Hose lengths, reducers, clamps, and washout balls tracked across the fleet.
-          </p>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
-            {[
-              { item: '4" Heavy Duty Slickline (150 ft)', yard: 'Warren HQ', qty: '8 sets', status: 'In service' },
-              { item: '5" to 4" Heavy Reducers', yard: 'Portland Terminal', qty: '6 units', status: 'Ready' },
-              { item: 'Hydraulic Clamp Kits', yard: 'Bangor Staging', qty: '14 units', status: 'Good' },
-            ].map((inv) => (
-              <div
-                key={inv.item}
-                className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 space-y-2"
-              >
-                <h4 className="font-bold text-xs text-slate-800">{inv.item}</h4>
-                <div className="flex items-center justify-between text-xs text-slate-600">
-                  <span>{inv.yard}</span>
-                  <span className="font-semibold text-brand">{inv.qty}</span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
+        <InventoryListTab
+          items={inventory}
+          canEdit={canEditLists}
+          addOpen={isAddInventoryOpen}
+          onAddOpenChange={setIsAddInventoryOpen}
+          useCounts={useCounts.inventory}
+        />
       )}
 
       {/* ── MODALS: Supplier, Pour Type, Tag ── */}
-      {isAddSupplierOpen && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl bg-white border border-slate-200 shadow-xl p-5 space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h3 className="font-bold text-base text-slate-900">Add Concrete Supplier</h3>
-              <ModalCloseButton
-                onClick={() => setIsAddSupplierOpen(false)}
-                size="sm"
-              />
-            </div>
-            <div className="space-y-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Supplier Name</label>
-                <input
-                  type="text"
-                  placeholder="e.g. Rockland Ready Mix"
-                  value={supplierName}
-                  onChange={(e) => setSupplierName(e.target.value)}
-                  className="w-full h-9 px-3 rounded-lg border border-slate-300 text-xs text-slate-900"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Dispatch Phone</label>
-                <PhoneInput
-                  placeholder="(207) 555-0199"
-                  value={supplierPhone}
-                  onValueChange={setSupplierPhone}
-                  className="h-9 px-3 rounded-lg border-slate-300 text-xs text-slate-900"
-                />
-              </div>
-            </div>
-            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={() => setIsAddSupplierOpen(false)}
-                className="px-3.5 py-1.5 rounded-lg border border-slate-300 text-xs text-slate-700 hover:bg-slate-50 cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={isSavingSupplier}
-                onClick={async () => {
-                  if (!supplierName.trim()) return;
-                  const phoneIssue = phoneProblem(supplierPhone);
-                  if (phoneIssue) {
-                    toast.error(phoneIssue);
-                    return;
-                  }
-                  setIsSavingSupplier(true);
-                  const result = await createSupplier({
-                    name: supplierName.trim(),
-                    phone: supplierPhone.trim(),
-                  });
-                  setIsSavingSupplier(false);
-                  if (!reportAction(result, { entity: 'supplier', refresh: () => router.refresh() })) return;
-                  toast.success(`Supplier added: ${supplierName.trim()}`);
-                  setIsAddSupplierOpen(false);
-                  setSupplierName('');
-                  setSupplierPhone('');
-                }}
-                className="px-4 py-1.5 rounded-lg bg-brand text-xs font-semibold text-white hover:bg-brand-hover cursor-pointer disabled:opacity-60"
-              >
-                {isSavingSupplier ? 'Saving...' : 'Create supplier'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <SupplierDialog
+        open={isAddSupplierOpen}
+        onOpenChange={setIsAddSupplierOpen}
+        supplier={null}
+        onSaved={() => router.refresh()}
+      />
+      <SupplierDialog
+        open={editingSupplier !== null}
+        onOpenChange={(open) => !open && setEditingSupplier(null)}
+        supplier={editingSupplier}
+        uses={editingSupplier ? (useCounts.supplier[editingSupplier.id] ?? 0) : 0}
+        canDelete={canEditLists}
+        onSaved={() => router.refresh()}
+      />
 
-      {editingSupplier && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl bg-white border border-slate-200 shadow-xl p-5 space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h3 className="font-bold text-base text-slate-900">Edit Supplier</h3>
-              <ModalCloseButton
-                onClick={() => setEditingSupplier(null)}
-                size="sm"
-              />
-            </div>
-            <div className="space-y-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Supplier Name</label>
-                <input
-                  type="text"
-                  value={editingSupplier.name}
-                  onChange={(e) => setEditingSupplier({ ...editingSupplier, name: e.target.value })}
-                  className="w-full h-9 px-3 rounded-lg border border-slate-300 text-xs text-slate-900"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Dispatch Phone</label>
-                <PhoneInput
-                  value={editingSupplier.phone}
-                  onValueChange={(phone) => setEditingSupplier({ ...editingSupplier, phone })}
-                  className="h-9 px-3 rounded-lg border-slate-300 text-xs text-slate-900"
-                />
-              </div>
-              <StatusSwitch
-                title="Supplier status"
-                ariaLabel="Supplier is active"
-                checked={editingSupplier.isActive}
-                onCheckedChange={(isActive) => setEditingSupplier({ ...editingSupplier, isActive })}
-                description={(on) =>
-                  on ? 'Active: offered when booking an order.' : 'Inactive: kept on file, not offered for new orders.'
-                }
-              />
-            </div>
-            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={() => setEditingSupplier(null)}
-                className="px-3.5 py-1.5 rounded-lg border border-slate-300 text-xs text-slate-700 hover:bg-slate-50 cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={isSavingSupplier}
-                onClick={async () => {
-                  const phoneIssue = phoneProblem(editingSupplier.phone);
-                  if (phoneIssue) {
-                    toast.error(phoneIssue);
-                    return;
-                  }
-                  setIsSavingSupplier(true);
-                  const result = await updateSupplier({
-                    id: editingSupplier.id,
-                    name: editingSupplier.name,
-                    phone: editingSupplier.phone,
-                    email: editingSupplier.email,
-                    isActive: editingSupplier.isActive,
-                  });
-                  setIsSavingSupplier(false);
-                  if (!reportAction(result, { entity: 'supplier', refresh: () => router.refresh() })) return;
-                  toast.success(`Updated ${editingSupplier.name}`);
-                  setEditingSupplier(null);
-                }}
-                className="px-4 py-1.5 rounded-lg bg-brand text-xs font-semibold text-white hover:bg-brand-hover cursor-pointer disabled:opacity-60"
-              >
-                Save Changes
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Add Pour Type */}
-      {isAddPourOpen && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl bg-white border border-slate-200 shadow-xl p-5 space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h3 className="font-bold text-base text-slate-900">Add Pour Type</h3>
-              <ModalCloseButton
-                onClick={() => setIsAddPourOpen(false)}
-                size="sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Pour Type Name</label>
-              <input
-                type="text"
-                placeholder="e.g. Grade Beam Pour"
-                value={pourTypeName}
-                onChange={(e) => setPourTypeName(e.target.value)}
-                className="w-full h-9 px-3 rounded-lg border border-slate-300 text-xs text-slate-900"
-              />
-            </div>
-            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={() => setIsAddPourOpen(false)}
-                className="px-3.5 py-1.5 rounded-lg border border-slate-300 text-xs text-slate-700 cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (!pourTypeName.trim()) return;
-                  addPourType({
-                    name: pourTypeName.trim(),
-                    favorite: false,
-                    status: 'Active',
-                  });
-                  toast.success(`Pour type added: ${pourTypeName}`);
-                  setIsAddPourOpen(false);
-                  setPourTypeName('');
-                }}
-                className="px-4 py-1.5 rounded-lg bg-brand text-xs font-semibold text-white cursor-pointer"
-              >
-                Create Pour Type
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Edit Pour Type */}
-      {editingPour && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl bg-white border border-slate-200 shadow-xl p-5 space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h3 className="font-bold text-base text-slate-900">Edit Pour Type</h3>
-              <ModalCloseButton
-                onClick={() => setEditingPour(null)}
-                size="sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Pour Type Name</label>
-              <input
-                type="text"
-                value={editingPour.name}
-                onChange={(e) => setEditingPour({ ...editingPour, name: e.target.value })}
-                className="w-full h-9 px-3 rounded-lg border border-slate-300 text-xs text-slate-900"
-              />
-            </div>
-            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={() => setEditingPour(null)}
-                className="px-3.5 py-1.5 rounded-lg border border-slate-300 text-xs text-slate-700 cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  updatePourType(editingPour.id, editingPour);
-                  toast.success(`Updated ${editingPour.name}`);
-                  setEditingPour(null);
-                }}
-                className="px-4 py-1.5 rounded-lg bg-brand text-xs font-semibold text-white cursor-pointer"
-              >
-                Save Changes
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Add Tag */}
-      {isAddTagOpen && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl bg-white border border-slate-200 shadow-xl p-5 space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h3 className="font-bold text-base text-slate-900">Add Record Tag</h3>
-              <ModalCloseButton
-                onClick={() => setIsAddTagOpen(false)}
-                size="sm"
-              />
-            </div>
-            <div className="space-y-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Tag Name</label>
-                <input
-                  type="text"
-                  placeholder="e.g. Saturday Pour"
-                  value={tagName}
-                  onChange={(e) => setTagName(e.target.value)}
-                  className="w-full h-9 px-3 rounded-lg border border-slate-300 text-xs text-slate-900"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Used On</label>
-                <input
-                  type="text"
-                  placeholder="e.g. Orders, customers"
-                  value={tagUsedOn}
-                  onChange={(e) => setTagUsedOn(e.target.value)}
-                  className="w-full h-9 px-3 rounded-lg border border-slate-300 text-xs text-slate-900"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Color Palette</label>
-                <div className="flex gap-2">
-                  {(['amber', 'fuchsia', 'blue', 'teal', 'slate'] as const).map((c) => (
-                    <button
-                      key={c}
-                      type="button"
-                      onClick={() => setTagColor(c)}
-                      className={cn(
-                        'px-2.5 py-1 rounded-full text-xs font-semibold capitalize border cursor-pointer',
-                        getTagColorClass(c),
-                        tagColor === c && 'border-2 border-slate-900 font-bold shadow-xs'
-                      )}
-                    >
-                      {c}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={() => setIsAddTagOpen(false)}
-                className="px-3.5 py-1.5 rounded-lg border border-slate-300 text-xs text-slate-700 cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (!tagName.trim()) return;
-                  addTag({
-                    name: tagName.trim(),
-                    usedOn: tagUsedOn.trim() || 'Orders',
-                    color: tagColor,
-                    status: 'Active',
-                  });
-                  toast.success(`Tag added: ${tagName}`);
-                  setIsAddTagOpen(false);
-                  setTagName('');
-                }}
-                className="px-4 py-1.5 rounded-lg bg-brand text-xs font-semibold text-white cursor-pointer"
-              >
-                Create Tag
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Edit Tag */}
-      {editingTag && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl bg-white border border-slate-200 shadow-xl p-5 space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h3 className="font-bold text-base text-slate-900">Edit Record Tag</h3>
-              <ModalCloseButton
-                onClick={() => setEditingTag(null)}
-                size="sm"
-              />
-            </div>
-            <div className="space-y-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Tag Name</label>
-                <input
-                  type="text"
-                  value={editingTag.name}
-                  onChange={(e) => setEditingTag({ ...editingTag, name: e.target.value })}
-                  className="w-full h-9 px-3 rounded-lg border border-slate-300 text-xs text-slate-900"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Used On</label>
-                <input
-                  type="text"
-                  value={editingTag.usedOn}
-                  onChange={(e) => setEditingTag({ ...editingTag, usedOn: e.target.value })}
-                  className="w-full h-9 px-3 rounded-lg border border-slate-300 text-xs text-slate-900"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Color Palette</label>
-                <div className="flex gap-2">
-                  {(['amber', 'fuchsia', 'blue', 'teal', 'slate'] as const).map((c) => (
-                    <button
-                      key={c}
-                      type="button"
-                      onClick={() => setEditingTag({ ...editingTag, color: c })}
-                      className={cn(
-                        'px-2.5 py-1 rounded-full text-xs font-semibold capitalize border cursor-pointer',
-                        getTagColorClass(c),
-                        editingTag.color === c && 'border-2 border-slate-900 font-bold shadow-xs'
-                      )}
-                    >
-                      {c}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={() => setEditingTag(null)}
-                className="px-3.5 py-1.5 rounded-lg border border-slate-300 text-xs text-slate-700 cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  updateTag(editingTag.id, editingTag);
-                  toast.success(`Updated tag ${editingTag.name}`);
-                  setEditingTag(null);
-                }}
-                className="px-4 py-1.5 rounded-lg bg-brand text-xs font-semibold text-white cursor-pointer"
-              >
-                Save Changes
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

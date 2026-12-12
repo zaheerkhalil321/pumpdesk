@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { MAX_COUNT_QUANTITY, MAX_LENGTH_QUANTITY } from '@/features/orders/extra-items';
 import { optionalCoordsFields } from '@/features/places/coords';
 
 /** Shared by the order forms and the Server Actions. Times are what the forms show, e.g. "7:30 AM". */
@@ -68,14 +69,23 @@ const orderFields = {
   unfoldSide: z.enum(['passenger', 'driver', '']).optional(),
   extraItems: z
     .array(
-      z.object({
-        name: z.string().trim().min(1, 'Name the item').max(120, 'Keep this under 120 characters'),
-        quantity: z
-          .number({ error: 'Quantity must be a number' })
-          .int('Quantity must be a whole number')
-          .min(1, 'Quantity must be between 1 and 100')
-          .max(100, 'Quantity must be between 1 and 100'),
-      }),
+      z
+        .object({
+          /** The inventory item picked, or null for free text. Left out on orders saved before the inventory list. */
+          itemId: uuid.nullable().optional(),
+          name: z.string().trim().min(1, 'Pick an item').max(120, 'Keep this under 120 characters'),
+          quantity: z.number({ error: 'Quantity must be a number' }),
+          unit: z.enum(['ft', 'm', 'count']).default('count'),
+        })
+        .superRefine((item, ctx) => {
+          if (item.unit === 'count') {
+            if (!Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > MAX_COUNT_QUANTITY) {
+              ctx.addIssue({ code: 'custom', path: ['quantity'], message: `Quantity must be a whole number from 1 to ${MAX_COUNT_QUANTITY}` });
+            }
+          } else if (item.quantity <= 0 || item.quantity > MAX_LENGTH_QUANTITY) {
+            ctx.addIssue({ code: 'custom', path: ['quantity'], message: `Length must be more than 0 and at most ${MAX_LENGTH_QUANTITY}` });
+          }
+        }),
     )
     .max(20, 'No more than 20 items')
     .optional(),

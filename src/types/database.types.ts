@@ -181,14 +181,14 @@ isOneToOne: false
                   ]
                 },"company_settings": {
                   Row: {
-                    "accepted_payment_methods": string | null,"billing_email": string | null,"company_id": string,"default_cancellation_fee": number | null,"default_job_minutes": number,"default_minimum_hours": number,"default_tax_rate": number,"dispatch_alert_phone": string | null,"inspection_alert_enabled": boolean,"invoice_due_days": number,"remit_to": string | null,"require_operator_ticket_approval": boolean,"require_ticket_signature": boolean,"terms_url": string | null,"updated_at": string,"use_address_on_invoices": boolean,"volume_unit": string
+                    "accepted_payment_methods": string | null,"billing_email": string | null,"brand_theme": string,"company_id": string,"default_cancellation_fee": number | null,"default_job_minutes": number,"default_minimum_hours": number,"default_tax_rate": number,"dispatch_alert_phone": string | null,"inspection_alert_enabled": boolean,"invoice_due_days": number,"remit_to": string | null,"require_operator_ticket_approval": boolean,"require_ticket_signature": boolean,"terms_url": string | null,"updated_at": string,"use_address_on_invoices": boolean,"volume_unit": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "accepted_payment_methods"?: string | null,"billing_email"?: string | null,"company_id": string,"default_cancellation_fee"?: number | null,"default_job_minutes"?: number,"default_minimum_hours"?: number,"default_tax_rate"?: number,"dispatch_alert_phone"?: string | null,"inspection_alert_enabled"?: boolean,"invoice_due_days"?: number,"remit_to"?: string | null,"require_operator_ticket_approval"?: boolean,"require_ticket_signature"?: boolean,"terms_url"?: string | null,"updated_at"?: string,"use_address_on_invoices"?: boolean,"volume_unit"?: string
+                    "accepted_payment_methods"?: string | null,"billing_email"?: string | null,"brand_theme"?: string,"company_id": string,"default_cancellation_fee"?: number | null,"default_job_minutes"?: number,"default_minimum_hours"?: number,"default_tax_rate"?: number,"dispatch_alert_phone"?: string | null,"inspection_alert_enabled"?: boolean,"invoice_due_days"?: number,"remit_to"?: string | null,"require_operator_ticket_approval"?: boolean,"require_ticket_signature"?: boolean,"terms_url"?: string | null,"updated_at"?: string,"use_address_on_invoices"?: boolean,"volume_unit"?: string
                   }
                   Update: {
-                    "accepted_payment_methods"?: string | null,"billing_email"?: string | null,"company_id"?: string,"default_cancellation_fee"?: number | null,"default_job_minutes"?: number,"default_minimum_hours"?: number,"default_tax_rate"?: number,"dispatch_alert_phone"?: string | null,"inspection_alert_enabled"?: boolean,"invoice_due_days"?: number,"remit_to"?: string | null,"require_operator_ticket_approval"?: boolean,"require_ticket_signature"?: boolean,"terms_url"?: string | null,"updated_at"?: string,"use_address_on_invoices"?: boolean,"volume_unit"?: string
+                    "accepted_payment_methods"?: string | null,"billing_email"?: string | null,"brand_theme"?: string,"company_id"?: string,"default_cancellation_fee"?: number | null,"default_job_minutes"?: number,"default_minimum_hours"?: number,"default_tax_rate"?: number,"dispatch_alert_phone"?: string | null,"inspection_alert_enabled"?: boolean,"invoice_due_days"?: number,"remit_to"?: string | null,"require_operator_ticket_approval"?: boolean,"require_ticket_signature"?: boolean,"terms_url"?: string | null,"updated_at"?: string,"use_address_on_invoices"?: boolean,"volume_unit"?: string
                   }
                   Relationships: [
                     {
@@ -479,6 +479,26 @@ isOneToOne: false
       referencedColumns: ["company_id","id"]
     },{
       foreignKeyName: "equipment_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"inventory_items": {
+                  Row: {
+                    "company_id": string,"created_at": string,"id": string,"is_active": boolean,"name": string,"quantity_kind": string,"sort_order": number,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "company_id"?: string,"created_at"?: string,"id"?: string,"is_active"?: boolean,"name": string,"quantity_kind": string,"sort_order"?: number,"updated_at"?: string
+                  }
+                  Update: {
+                    "company_id"?: string,"created_at"?: string,"id"?: string,"is_active"?: boolean,"name"?: string,"quantity_kind"?: string,"sort_order"?: number,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "inventory_items_company_id_fkey"
       columns: ["company_id"]
 isOneToOne: false
       referencedRelation: "companies"
@@ -823,6 +843,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"pour_types": {
+                  Row: {
+                    "company_id": string,"created_at": string,"id": string,"is_active": boolean,"is_favorite": boolean,"name": string,"sort_order": number,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "company_id"?: string,"created_at"?: string,"id"?: string,"is_active"?: boolean,"is_favorite"?: boolean,"name": string,"sort_order"?: number,"updated_at"?: string
+                  }
+                  Update: {
+                    "company_id"?: string,"created_at"?: string,"id"?: string,"is_active"?: boolean,"is_favorite"?: boolean,"name"?: string,"sort_order"?: number,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "pour_types_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"sms_messages": {
                   Row: {
                     "body": string,"company_id": string,"contact_id": string | null,"created_at": string,"customer_id": string | null,"employee_id": string | null,"error_code": string | null,"error_message": string | null,"id": string,"job_id": string | null,"notification_event": string | null,"provider_sid": string | null,"recipient_kind": string,"sent_by": string | null,"status": string,"to_phone": string
@@ -870,6 +910,26 @@ isOneToOne: false
       columns: ["sent_by"]
 isOneToOne: false
       referencedRelation: "app_users"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"tags": {
+                  Row: {
+                    "applies_to": (string)[],"color": string,"company_id": string,"created_at": string,"id": string,"is_active": boolean,"name": string,"sort_order": number,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "applies_to"?: (string)[],"color"?: string,"company_id"?: string,"created_at"?: string,"id"?: string,"is_active"?: boolean,"name": string,"sort_order"?: number,"updated_at"?: string
+                  }
+                  Update: {
+                    "applies_to"?: (string)[],"color"?: string,"company_id"?: string,"created_at"?: string,"id"?: string,"is_active"?: boolean,"name"?: string,"sort_order"?: number,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "tags_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
       referencedColumns: ["id"]
     }
                   ]
@@ -1025,6 +1085,9 @@ isOneToOne: false
 "delete_job":
 { Args: { "p_job": string,"p_version": number }; Returns: Json
                            },
+"delete_list_item":
+{ Args: { "p_id": string,"p_kind": string }; Returns: Json
+                           },
 "delete_operator":
 { Args: { "p_id": string }; Returns: undefined
                            },
@@ -1045,6 +1108,11 @@ isOneToOne: false
                            },
 "link_operator_login":
 { Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"list_item_use_counts":
+{ Args: { "p_kind": string }; Returns: {
+              "id": string,"uses": number
+            }[]
                            },
 "mark_job_seen":
 { Args: { "p_job_id": string }; Returns: undefined

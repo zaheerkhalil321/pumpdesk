@@ -11,6 +11,7 @@ import { getSession } from '@/server/session';
 import { createClient } from '@/server/supabase';
 import { detectLogoType, LOGO_MAX_BYTES } from '@/features/company/logo';
 import { volumeUnitSchema } from '@/features/company/volume';
+import { brandThemeSchema } from '@/features/company/brand-theme';
 
 const BUCKET = 'company-logos';
 const LOGO_EDITORS = ['owner', 'admin'] as const;
@@ -144,5 +145,20 @@ export const updateVolumeUnit = authedAction({
     if (error) throw error;
     revalidatePath('/', 'layout');
     return { unit: input.unit };
+  },
+});
+
+/** Owner and admin pick the company's color theme; it changes for every user of the company. */
+export const updateBrandTheme = authedAction({
+  schema: brandThemeSchema,
+  roles: LOGO_EDITORS,
+  run: async ({ input, session, supabase }) => {
+    const { error } = await supabase
+      .from('company_settings')
+      .update({ brand_theme: input.theme })
+      .eq('company_id', session.companyId);
+    if (error) throw error;
+    revalidatePath('/', 'layout');
+    return { theme: input.theme };
   },
 });

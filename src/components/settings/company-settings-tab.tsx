@@ -518,8 +518,7 @@ export function CompanySettingsTab({
                   <div
                     key={t.id}
                     onClick={() => {
-                      setBrandTheme(t.id);
-                      toast.success(`Theme switched to ${t.name}`);
+                      void setBrandTheme(t.id);
                     }}
                     className={cn(
                       'p-4 rounded-xl border text-left cursor-pointer transition-all duration-150 relative flex flex-col justify-between group active:scale-[0.98]',

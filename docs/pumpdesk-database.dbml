@@ -232,11 +232,16 @@ Enum doc_type {
 }
 
 Enum tag_color {
-  amber
-  fuchsia
-  blue
-  teal
   slate
+  red
+  orange
+  amber
+  green
+  teal
+  sky
+  blue
+  violet
+  fuchsia
 }
 
 // ── Company and team ────────────────────────────────────────────
@@ -357,6 +362,7 @@ Table company_settings {
   accepted_payment_methods text [note: 'e.g. \'ACH, Check, Wire\'']
   dispatch_alert_phone text [note: 'E.164; gets a text when a customer is waiting on inspection (0033)']
   inspection_alert_enabled boolean [not null, note: 'true; the waiting-on-inspection dispatch text (0033)']
+  brand_theme text [not null, note: 'teal | orange | slate | blue; default teal; owner/admin change it for the whole company (0041)']
   updated_at timestamptz [not null, note: 'now(), trigger']
 
   Note: 'One row per company.'
@@ -539,6 +545,19 @@ Table concrete_suppliers {
   updated_at timestamptz [not null, note: 'now(), trigger']
 
   Note: 'Ready-mix plants.'
+}
+
+Table inventory_items {
+  id uuid [pk, note: 'gen_random_uuid()']
+  company_id uuid [not null, ref: > companies.id, note: 'tenant']
+  name text [not null, note: '1-60 chars; unique per company, ignoring case']
+  quantity_kind text [not null, note: 'length (ft or m on the order) or count']
+  is_active boolean [not null, note: 'default true; soft delete']
+  sort_order integer [not null, note: 'default 0']
+  created_at timestamptz [not null, note: 'now()']
+  updated_at timestamptz [not null, note: 'now(), trigger']
+
+  Note: 'Equipment and supplies offered on the order form (hose, pipe, saucers). Orders copy the name and unit into jobs.extra_items [{itemId, name, quantity, unit}].'
 }
 
 // ── Dispatch ────────────────────────────────────────────────────
@@ -1162,12 +1181,15 @@ Table pour_types {
 Table tags {
   id uuid [pk, note: 'gen_random_uuid()']
   company_id uuid [not null, ref: > companies.id, note: 'tenant']
-  name text [not null]
-  color tag_color [not null]
-  applies_to "text[]" [not null, note: 'e.g. {\'customer\',\'job\'}']
+  name text [not null, note: '1-40 chars; unique per company, any letters']
+  color tag_color [not null, note: 'stored as text with a check (migration 0040)']
+  applies_to "text[]" [not null, note: 'any of job, customer, contact; at least one']
   is_active boolean [not null, note: 'default true; soft delete']
+  sort_order integer [not null, note: 'default 0; new tags go to the end']
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
 
-  Note: 'Coloured labels.'
+  Note: 'Coloured labels. Settings > Lists > Tags. Owner/admin write, company reads, never deleted. New companies get 5 starting tags.'
 }
 
 Table customer_tags {

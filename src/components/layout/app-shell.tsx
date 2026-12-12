@@ -11,6 +11,8 @@ import type { NavCounts } from "@/features/orders/types";
 import type { Workspace } from "@/features/branches/types";
 import type { VolumeUnit } from "@/features/company/volume";
 import { VolumeUnitProvider } from "@/components/providers/volume-unit-provider";
+import { CompanyBrandThemeSync } from "@/components/providers/brand-theme-provider";
+import type { BrandTheme } from "@/features/company/brand-theme";
 
 import { usePathname } from "next/navigation";
 
@@ -63,16 +65,19 @@ export function AppShell({
   logoUrl,
   workspace,
   volumeUnit,
+  brandTheme,
 }: {
   children: React.ReactNode;
   navCounts: NavCounts;
   logoUrl: string | null;
   workspace: Workspace;
   volumeUnit: VolumeUnit;
+  brandTheme: BrandTheme;
 }) {
   return (
     <MotionProvider>
       <SettingsProvider>
+        <CompanyBrandThemeSync theme={brandTheme} />
         <VolumeUnitProvider unit={volumeUnit}>
           <AppShellInner navCounts={navCounts} logoUrl={logoUrl} workspace={workspace}>{children}</AppShellInner>
         </VolumeUnitProvider>

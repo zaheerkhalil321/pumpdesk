@@ -1,8 +1,16 @@
 'use client';
 
 import React, { createContext, useContext, useEffect, useSyncExternalStore } from 'react';
+import { toast } from 'sonner';
 
-export type BrandTheme = 'teal' | 'orange' | 'slate' | 'blue';
+import { updateBrandTheme } from '@/features/company/server/actions';
+import { toBrandTheme, type BrandTheme } from '@/features/company/brand-theme';
+import { reportAction } from '@/lib/action-feedback';
+
+export type { BrandTheme };
+
+/** This browser's copy of the company theme, so the right colors show before the page data arrives. */
+const THEME_CACHE_KEY = 'pumpdesk_brand_theme';
 
 export interface BrandThemeOption {
   id: BrandTheme;
@@ -150,17 +158,39 @@ export const BRAND_THEMES: BrandThemeOption[] = [
 
 interface BrandThemeContextType {
   brandTheme: BrandTheme;
-  setBrandTheme: (theme: BrandTheme) => void;
+  setBrandTheme: (theme: BrandTheme) => Promise<void>;
   themes: BrandThemeOption[];
   currentTheme: BrandThemeOption;
 }
 
 const BrandThemeContext = createContext<BrandThemeContextType>({
   brandTheme: 'teal',
-  setBrandTheme: () => {},
+  setBrandTheme: async () => {},
   themes: BRAND_THEMES,
   currentTheme: BRAND_THEMES[0],
 });
+
+/** Puts a theme on the page and in this browser's cache. */
+function showBrandTheme(theme: BrandTheme) {
+  try {
+    localStorage.setItem(THEME_CACHE_KEY, theme);
+  } catch {
+    // Private mode or storage off: the theme still shows, it just is not cached.
+  }
+  applyBrandThemeToDOM(theme);
+  window.dispatchEvent(new Event('pumpdesk-theme-change'));
+}
+
+/**
+ * Inside the app, the company's saved theme wins over this browser's cache: on sign-in, on another computer, or
+ * after an admin changed it, the page switches to the company's theme.
+ */
+export function CompanyBrandThemeSync({ theme }: { theme: BrandTheme }) {
+  useEffect(() => {
+    if (getClientSnapshot() !== theme) showBrandTheme(theme);
+  }, [theme]);
+  return null;
+}
 
 function subscribe(callback: () => void) {
   if (typeof window === 'undefined') return () => {};
@@ -175,10 +205,7 @@ function subscribe(callback: () => void) {
 function getClientSnapshot(): BrandTheme {
   if (typeof window === 'undefined') return 'teal';
   try {
-    const saved = localStorage.getItem('pumpdesk_brand_theme');
-    if (saved === 'teal' || saved === 'orange' || saved === 'slate' || saved === 'blue') {
-      return saved;
-    }
+    return toBrandTheme(localStorage.getItem(THEME_CACHE_KEY));
   } catch {
     // ignore
   }
@@ -201,16 +228,18 @@ export function BrandThemeProvider({ children }: { children: React.ReactNode }) 
     applyBrandThemeToDOM(brandTheme);
   }, [brandTheme]);
 
-  const setBrandTheme = (theme: BrandTheme) => {
-    try {
-      localStorage.setItem('pumpdesk_brand_theme', theme);
-    } catch {
-      // ignore
+  /** Shows the new theme at once, saves it for the whole company, and goes back if the save fails. */
+  const setBrandTheme = async (theme: BrandTheme) => {
+    const previous = brandTheme;
+    if (theme === previous) return;
+    showBrandTheme(theme);
+    const result = await updateBrandTheme({ theme });
+    if (!reportAction(result, { entity: 'theme' })) {
+      showBrandTheme(previous);
+      return;
     }
-    applyBrandThemeToDOM(theme);
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(new Event('pumpdesk-theme-change'));
-    }
+    const name = BRAND_THEMES.find((t) => t.id === theme)?.name ?? theme;
+    toast.success(`Theme switched to ${name}`, { description: 'Everyone in your company now sees this theme.' });
   };
 
   const currentTheme =

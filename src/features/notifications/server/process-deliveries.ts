@@ -25,7 +25,6 @@ function skipReason(row: ClaimedDelivery): string | null {
   if (!row.rule_enabled) return 'rule_off';
   if (!row.pref_enabled) return 'customer_off';
   if (!row.current_phone || !row.to_phone) return 'no_phone';
-  if (row.event === 'operator_details' && !row.operator_name) return 'no_operator';
   // Confirmed by dispatch in the meantime, or the pour has started: no point asking.
   if (row.event === 'confirmation_request') {
     if (!['pending', 'inspection_pending'].includes(row.booking_status)) return 'already_confirmed';

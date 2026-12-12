@@ -1,6 +1,5 @@
 import { formatInTimeZone } from 'date-fns-tz';
 
-import { formatE164 } from '@/lib/phone';
 import type { NotificationEvent } from '@/features/notifications/events';
 import { formatVolume, type VolumeUnit } from '@/features/company/volume';
 
@@ -60,18 +59,14 @@ function confirmationRequest(data: NotificationTextData): string | null {
   return `${head} Review the job details and confirm here: ${data.confirmationLink} Reply STOP to opt out.`;
 }
 
-function operatorDetails(data: NotificationTextData): string {
-  const phone = formatE164(data.operatorPhone);
-  const operator = data.operatorName ?? 'Your operator';
-  const tail = phone ? ` Operator phone ${phone}.` : '';
-  return sign(`${greeting(data)}, ${operator} will run your pump for ${data.jobNumber}.${tail}`, data);
-}
-
+/** "Rob Black is on the way to 24 Main St, Rockland with your pump", or just "your pump is on the way". */
 function pumpEnRoute(data: NotificationTextData): string {
-  return sign(
-    `${greeting(data)}, the pump for ${data.jobNumber} has left the yard and is on its way to ${clip(data.siteLabel, 80)}.`,
-    data,
-  );
+  const site = clip(data.siteLabel, 80);
+  const operator = data.operatorName?.trim();
+  const body = operator
+    ? `${greeting(data)}, ${operator} is on the way to ${site} with your pump for ${data.jobNumber}.`
+    : `${greeting(data)}, your pump for ${data.jobNumber} is on the way to ${site}.`;
+  return sign(body, data);
 }
 
 function workTicketReview(data: NotificationTextData): string {
@@ -91,7 +86,8 @@ export function renderNotificationText(event: NotificationEvent, data: Notificat
       // Not clipped: cutting the text could cut the link.
       return confirmationRequest(data);
     case 'operator_details':
-      return clip(operatorDetails(data), NOTIFICATION_TEXT_MAX);
+      // Not sent any more: the customer hears when the operator is on the way (pump_en_route).
+      return null;
     case 'pump_en_route':
       return clip(pumpEnRoute(data), NOTIFICATION_TEXT_MAX);
     case 'work_ticket_review':

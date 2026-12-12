@@ -23,6 +23,8 @@ export interface ScheduleBooking {
   /** The customer's id: two customers can share a name. */
   customerId?: string;
   customerName: string;
+  /** The order's job name, when it has one. */
+  jobName?: string;
   jobSiteName: string;
   address?: string;
   /** The whole block on the board: prep before the pour through clean-up. e.g. 6.5 for 6:30 AM. */

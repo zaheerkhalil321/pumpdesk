@@ -3,13 +3,15 @@
 import { useId, useMemo, useRef, useState } from 'react';
 import { Factory } from 'lucide-react';
 
+import { INACTIVE_BADGE, INACTIVE_BADGE_CLASS } from '@/features/lists/options';
+import { findSupplier, supplierMatches } from '@/features/suppliers/options';
 import type { OrderFormSupplier } from '@/features/suppliers/types';
 import { cn } from '@/lib/utils';
 
 interface SupplierComboboxProps {
   value: string;
   onChange: (value: string) => void;
-  /** The company's active suppliers. Anything else that is typed is added to the list when the order is saved. */
+  /** The company's suppliers; inactive ones show last, faded, and can't be picked. A new typed name is added on save. */
   suppliers: OrderFormSupplier[];
   placeholder?: string;
   className?: string;
@@ -24,14 +26,12 @@ export function SupplierCombobox({ value, onChange, suppliers, placeholder, clas
   const rootRef = useRef<HTMLDivElement>(null);
 
   const typed = value.trim();
-  const isExisting = suppliers.some((s) => s.name.toLowerCase() === typed.toLowerCase());
-  const matches = useMemo(() => {
-    const needle = typed.toLowerCase();
-    return !needle || isExisting
-      ? suppliers
-      : suppliers.filter((s) => s.name.toLowerCase().includes(needle));
-  }, [suppliers, typed, isExisting]);
-  const isNew = typed !== '' && !isExisting;
+  const existing = findSupplier(suppliers, typed);
+  const matches = useMemo(() => supplierMatches(suppliers, typed), [suppliers, typed]);
+  // Arrow keys move only over suppliers that can be picked.
+  const pickable = matches.filter((s) => s.isActive);
+  const isNew = typed !== '' && !existing;
+  const isTurnedOff = existing ? !existing.isActive : false;
 
   const pick = (name: string) => {
     onChange(name);
@@ -44,18 +44,18 @@ export function SupplierCombobox({ value, onChange, suppliers, placeholder, clas
       setOpen(false);
       return;
     }
-    if (!matches.length) return;
+    if (!pickable.length) return;
     if (e.key === 'ArrowDown') {
       e.preventDefault();
       setOpen(true);
-      setActive((i) => (i + 1) % matches.length);
+      setActive((i) => (i + 1) % pickable.length);
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       setOpen(true);
-      setActive((i) => (i <= 0 ? matches.length - 1 : i - 1));
-    } else if (e.key === 'Enter' && open && active >= 0) {
+      setActive((i) => (i <= 0 ? pickable.length - 1 : i - 1));
+    } else if (e.key === 'Enter' && open && active >= 0 && active < pickable.length) {
       e.preventDefault();
-      pick(matches[active].name);
+      pick(pickable[active].name);
     }
   };
 
@@ -101,29 +101,55 @@ export function SupplierCombobox({ value, onChange, suppliers, placeholder, clas
             role="listbox"
             className="absolute z-50 mt-1 w-full max-h-60 overflow-auto rounded-lg border border-slate-200 bg-white p-1 shadow-lg"
           >
-            {matches.map((s, index) => (
-              <li
-                key={s.id}
-                role="option"
-                aria-selected={index === active}
-                tabIndex={-1}
-                // Keep focus in the input so the list does not close before the click lands.
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => pick(s.name)}
-                onMouseEnter={() => setActive(index)}
-                className={cn(
-                  'cursor-pointer rounded-md px-2.5 py-2 text-xs text-slate-800',
-                  index === active ? 'bg-brand-light text-brand' : 'hover:bg-slate-50',
-                )}
-              >
-                <span className="font-semibold">{s.name}</span>
-                {s.phone && <span className="ml-2 text-slate-400">{s.phone}</span>}
-              </li>
-            ))}
+            {matches.map((s, index) =>
+              s.isActive ? (
+                <li
+                  key={s.id}
+                  role="option"
+                  aria-selected={index === active}
+                  tabIndex={-1}
+                  // Keep focus in the input so the list does not close before the click lands.
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => pick(s.name)}
+                  onMouseEnter={() => setActive(index)}
+                  className={cn(
+                    'cursor-pointer rounded-md px-2.5 py-2 text-xs text-slate-800',
+                    index === active ? 'bg-brand-light text-brand' : 'hover:bg-slate-50',
+                  )}
+                >
+                  <span className="font-semibold">{s.name}</span>
+                  {s.phone && <span className="ml-2 text-slate-400">{s.phone}</span>}
+                </li>
+              ) : (
+                <li
+                  key={s.id}
+                  role="option"
+                  aria-disabled="true"
+                  aria-selected={false}
+                  onMouseDown={(e) => e.preventDefault()}
+                  className="flex items-center justify-between gap-2 rounded-md px-2.5 py-2 text-xs text-slate-800 opacity-40 cursor-not-allowed"
+                >
+                  <span className="truncate">
+                    <span className="font-semibold">{s.name}</span>
+                    {s.phone && <span className="ml-2 text-slate-400">{s.phone}</span>}
+                  </span>
+                  <span
+                    className={cn('px-1.5 py-0.5 rounded-md text-[10px] font-semibold shrink-0', INACTIVE_BADGE_CLASS)}
+                  >
+                    {INACTIVE_BADGE}
+                  </span>
+                </li>
+              ),
+            )}
           </ul>
         )}
       </div>
 
+      {isTurnedOff && (
+        <p className="mt-1 text-[10.5px] font-medium leading-snug text-slate-500">
+          This supplier is turned off in Settings.
+        </p>
+      )}
       {isNew && (
         <p className="mt-1 text-[10.5px] font-medium leading-snug text-brand">
           New supplier, it will be added to your list when you save.

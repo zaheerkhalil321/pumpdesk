@@ -149,6 +149,19 @@ export function ScheduleDateHeader({ currentDate, onDateChange, dayCounts, class
   const arrowButton =
     "hidden sm:flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 shadow-2xs transition-all duration-150 hover:border-brand/40 hover:bg-brand-light hover:text-brand hover:shadow-sm active:scale-90";
 
+  /**
+   * Opens today and rolls the row back to this week. When today is already open the date does not change,
+   * so the row would stay on whatever week the arrows rolled to: roll it here.
+   */
+  const goToday = () => {
+    onDateChange(parseISO(todayIso));
+    const el = scrollerRef.current;
+    if (el && isToday) {
+      visibleIndex.current = selectedIndex;
+      el.scrollTo({ left: selectedIndex * el.clientWidth, behavior: "smooth" });
+    }
+  };
+
   const roll = (direction: 1 | -1) => {
     const el = scrollerRef.current;
     if (el) el.scrollBy({ left: direction * el.clientWidth, behavior: "smooth" });
@@ -166,7 +179,7 @@ export function ScheduleDateHeader({ currentDate, onDateChange, dayCounts, class
     >
       <button
         type="button"
-        onClick={() => onDateChange(parseISO(todayIso))}
+        onClick={goToday}
         className={cn(iconButton, "w-auto px-3 text-xs font-semibold", isToday && "text-brand")}
       >
         Today
@@ -240,7 +253,7 @@ export function ScheduleDateHeader({ currentDate, onDateChange, dayCounts, class
             <button
               type="button"
               onClick={() => {
-                onDateChange(parseISO(todayIso));
+                goToday();
                 setIsOpen(false);
               }}
               className="cursor-pointer font-semibold text-brand hover:underline"

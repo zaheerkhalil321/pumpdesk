@@ -23,3 +23,8 @@ export function formatVolume(amount: number, unit: VolumeUnit): string {
   const singular = unit === 'yards' ? 'yard' : 'meter';
   return `${amount} ${amount === 1 ? singular : unit}`;
 }
+
+/** The short form for tight spaces such as a week view card: "45 yd", "30 m³". */
+export function formatVolumeShort(amount: number, unit: VolumeUnit): string {
+  return `${amount} ${unit === 'yards' ? 'yd' : 'm³'}`;
+}

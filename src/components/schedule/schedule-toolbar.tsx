@@ -76,8 +76,10 @@ export function ScheduleToolbar({
     "EEE, MMM d"
   );
 
-  const handlePrevDay = () => onDateChange(subDays(currentDate, 1));
-  const handleNextDay = () => onDateChange(addDays(currentDate, 1));
+  // The week view moves a whole week at a time.
+  const stepDays = viewMode === "week" ? 7 : 1;
+  const handlePrevDay = () => onDateChange(subDays(currentDate, stepDays));
+  const handleNextDay = () => onDateChange(addDays(currentDate, stepDays));
 
   // Only people marked as active operators.
   const operators = operatorNames;
@@ -109,7 +111,7 @@ export function ScheduleToolbar({
               type="button"
               onClick={handlePrevDay}
               className="h-8 w-6.5 sm:w-7 rounded-lg flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
-              aria-label="Previous day"
+              aria-label={viewMode === "week" ? "Previous week" : "Previous day"}
             >
               <ChevronLeft className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
             </button>
@@ -153,7 +155,7 @@ export function ScheduleToolbar({
               type="button"
               onClick={handleNextDay}
               className="h-8 w-6.5 sm:w-7 rounded-lg flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
-              aria-label="Next day"
+              aria-label={viewMode === "week" ? "Next week" : "Next day"}
             >
               <ChevronRight className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
             </button>

@@ -25,6 +25,8 @@ import { createOrder, getDayBlocks, updateOrder } from "@/features/orders/server
 import { findOverlap } from "@/features/orders/conflicts";
 import { DEFAULT_TRAVEL_MINUTES, findTravelClash } from "@/features/orders/travel";
 import { TravelClashDialog, type PendingTravelClash } from "@/components/schedule/travel-clash-dialog";
+import { EquipmentSuppliesCard } from "@/components/orders/equipment-supplies-card";
+import { rowsFromItems, rowsToItems, type ExtraItemRow } from "@/features/orders/extra-items";
 import { PowerLinesToggle } from "@/components/orders/power-lines-toggle";
 import { UnfoldSideSelect } from "@/components/orders/unfold-side-select";
 import { OrderNotesCard } from "@/components/orders/order-notes-card";
@@ -43,7 +45,8 @@ import type {
   OrderFormSite,
   UnfoldSide,
 } from "@/features/orders/types";
-import { NO_MAX_PUMP_SIZE, POUR_TYPE_OPTIONS } from "@/features/orders/constants";
+import { NO_MAX_PUMP_SIZE } from "@/features/orders/constants";
+import { pourTypeSelectOptions } from "@/features/pour-types/options";
 import { QuickCustomerDialog } from "@/components/schedule/quick-customer-dialog";
 import { customerChoices } from "@/features/crm/duplicates";
 
@@ -380,13 +383,7 @@ export function OrderForm({ options, todayIso, order, onClose }: OrderFormProps)
 
   // Sites and contacts added from this form show up at once, before the page data reloads.
   // Extra equipment or supplies, one row each.
-  const [extraItems, setExtraItems] = useState<{ name: string; quantity: string }[]>(() =>
-    order?.extraItems.length
-      ? order.extraItems.map((item) => ({ name: item.name, quantity: String(item.quantity) }))
-      : [{ name: "", quantity: "1" }],
-  );
-  const updateExtraItem = (index: number, change: Partial<{ name: string; quantity: string }>) =>
-    setExtraItems((rows) => rows.map((row, i) => (i === index ? { ...row, ...change } : row)));
+  const [extraItems, setExtraItems] = useState<ExtraItemRow[]>(() => rowsFromItems(order?.extraItems ?? []));
   // Pump section extras.
   const [maxPumpSize, setMaxPumpSize] = useState(order?.maxPumpSize ?? "");
   const [unfoldSide, setUnfoldSide] = useState<UnfoldSide | "">(order?.unfoldSide ?? "");
@@ -426,12 +423,10 @@ export function OrderForm({ options, todayIso, order, onClose }: OrderFormProps)
     return sizes;
   }, [options.pumps, order?.pumpRequested, order?.maxPumpSize]);
 
-  const pourTypeChoices = useMemo(() => {
-    const saved = order?.pourType;
-    return saved && !POUR_TYPE_OPTIONS.some((o) => o.value === saved)
-      ? [{ value: saved, label: saved }, ...POUR_TYPE_OPTIONS]
-      : POUR_TYPE_OPTIONS;
-  }, [order?.pourType]);
+  const pourTypeChoices = useMemo(
+    () => pourTypeSelectOptions(options.pourTypes, order?.pourType),
+    [options.pourTypes, order?.pourType],
+  );
 
   const billingServiceOptions = useMemo(
     () =>
@@ -507,8 +502,6 @@ export function OrderForm({ options, todayIso, order, onClose }: OrderFormProps)
     // An edit keeps the saved contact when its name is unchanged, even if they are no longer listed.
     const contactId = contact?.id ?? (order && data.jobContact === order.customerContact ? order.contactId : null);
     const savedSite = siteChoices.find((site) => site.address === data.jobSite);
-    const pourTypeLabel =
-      POUR_TYPE_OPTIONS.find((o) => o.value === data.pourType)?.label ?? data.pourType;
 
     const payload = {
       customerId: selectedCustomer?.id ?? "",
@@ -516,7 +509,7 @@ export function OrderForm({ options, todayIso, order, onClose }: OrderFormProps)
       siteLabel: data.jobSite,
       ...siteCoordsPayload(savedSite ? null : siteCoords),
       jobName: data.jobName ?? "",
-      pourType: pourTypeLabel,
+      pourType: data.pourType,
       supplierName: data.supplier ?? "",
       date: data.date,
       pourTime: data.pourTime,
@@ -540,9 +533,7 @@ export function OrderForm({ options, todayIso, order, onClose }: OrderFormProps)
       employeeId: operatorId,
       maxPumpSize,
       unfoldSide,
-      extraItems: extraItems
-        .filter((row) => row.name.trim())
-        .map((row) => ({ name: row.name.trim(), quantity: Number(row.quantity) || 1 })),
+      extraItems: rowsToItems(extraItems),
       secondEmployeeId: showSecondOperator && secondOperatorId !== "unassigned" ? secondOperatorId : null,
     };
 
@@ -922,66 +913,7 @@ export function OrderForm({ options, todayIso, order, onClose }: OrderFormProps)
             </div>
 
             {/* 3. Equipment & supplies Card */}
-            <div className="p-5 rounded-2xl border border-slate-200/90 bg-white shadow-2xs space-y-4">
-              <h2 className="text-sm font-bold text-slate-900 tracking-tight">
-                Equipment & supplies
-              </h2>
-
-              <div className="space-y-2.5">
-                {extraItems.map((row, index) => (
-                  <div key={index} className="grid grid-cols-[1fr_5.5rem_auto] gap-3 items-end">
-                    <div>
-                      {index === 0 && (
-                        <label className="text-xs font-semibold text-slate-700 block mb-1">Item</label>
-                      )}
-                      <input
-                        type="text"
-                        value={row.name}
-                        onChange={(e) => updateExtraItem(index, { name: e.target.value })}
-                        placeholder="e.g. Extra 10 ft hose"
-                        aria-label={`Item ${index + 1}`}
-                        className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 outline-none focus:border-brand placeholder:text-slate-400"
-                      />
-                    </div>
-                    <div>
-                      {index === 0 && (
-                        <label className="text-xs font-semibold text-slate-700 block mb-1">Quantity</label>
-                      )}
-                      <input
-                        type="number"
-                        min={1}
-                        max={100}
-                        step={1}
-                        value={row.quantity}
-                        onChange={(e) => updateExtraItem(index, { quantity: e.target.value })}
-                        aria-label={`Quantity ${index + 1}`}
-                        className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 outline-none focus:border-brand"
-                      />
-                    </div>
-                    <button
-                      type="button"
-                      aria-label={`Remove item ${index + 1}`}
-                      onClick={() =>
-                        setExtraItems((rows) => (rows.length > 1 ? rows.filter((_, i) => i !== index) : [{ name: "", quantity: "1" }]))
-                      }
-                      className="h-9 w-9 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 flex items-center justify-center cursor-pointer"
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setExtraItems((rows) => (rows.length >= 20 ? rows : [...rows, { name: "", quantity: "1" }]))}
-                className="text-xs text-brand font-semibold hover:underline cursor-pointer inline-flex items-center gap-1"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                <span>Add item</span>
-              </button>
-
-            </div>
+            <EquipmentSuppliesCard rows={extraItems} onChange={setExtraItems} inventory={options.inventory} />
 
             {/* 4. Order notes: who sees each one */}
             <OrderNotesCard

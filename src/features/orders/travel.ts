@@ -90,3 +90,63 @@ export function previousBlock<T extends Pick<DayBlock, 'id' | 'pumpId' | 'startH
       .pop() ?? null
   );
 }
+
+/** A job as far as "which job comes before this one on the pump" is concerned. */
+export interface PumpJob {
+  id: string;
+  /** The pump the job is on. Null when it has none. */
+  pumpId: string | null;
+  /** The local day of the pour, yyyy-MM-dd. */
+  serviceDate: string;
+  /** The pour's start, as an ISO instant. */
+  scheduledStart: string;
+  siteLabel: string;
+  bookingStatus: string;
+  /** Set when the order was deleted. */
+  deletedAt?: string | null;
+}
+
+/** The place and time a job is being moved to. */
+export interface PumpSlot {
+  pumpId: string;
+  serviceDate: string;
+  scheduledStart: string;
+  /** The job being saved, which is never its own neighbour. */
+  ignoreId?: string;
+}
+
+function onSamePumpDay<T extends PumpJob>(jobs: T[], slot: PumpSlot): T[] {
+  return jobs.filter(
+    (job) =>
+      job.pumpId === slot.pumpId &&
+      job.serviceDate === slot.serviceDate &&
+      job.id !== slot.ignoreId &&
+      job.bookingStatus !== 'cancelled' &&
+      !job.deletedAt,
+  );
+}
+
+/**
+ * The job the crew drives from to reach this one: on the same pump and day, not cancelled or deleted,
+ * the latest one that starts earlier. Null when this is the pump's first job of the day.
+ */
+export function findPreviousJob<T extends PumpJob>(jobs: T[], slot: PumpSlot): T | null {
+  const start = Date.parse(slot.scheduledStart);
+  return (
+    onSamePumpDay(jobs, slot)
+      .filter((job) => Date.parse(job.scheduledStart) < start)
+      .sort((a, b) => Date.parse(a.scheduledStart) - Date.parse(b.scheduledStart))
+      .pop() ?? null
+  );
+}
+
+/** The job that follows this one on the pump that day: the earliest one that starts later. */
+export function findNextJob<T extends PumpJob>(jobs: T[], slot: PumpSlot): T | null {
+  const start = Date.parse(slot.scheduledStart);
+  return (
+    onSamePumpDay(jobs, slot)
+      .filter((job) => Date.parse(job.scheduledStart) > start)
+      .sort((a, b) => Date.parse(a.scheduledStart) - Date.parse(b.scheduledStart))
+      .shift() ?? null
+  );
+}

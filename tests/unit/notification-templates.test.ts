@@ -27,19 +27,19 @@ describe('notification texts', () => {
     expect(renderNotificationText('order_confirmation', { ...data, timezone: 'America/Chicago' })).toContain('at 6:00 AM');
   });
 
-  it('gives the operator name and phone', () => {
-    expect(renderNotificationText('operator_details', data)).toBe(
-      'Hi Dave, Rob Black will run your pump for ORD-1524. Operator phone (207) 555-0100. - Midcoast Concrete Pumping',
+  it('no longer writes the operator details text', () => {
+    expect(renderNotificationText('operator_details', data)).toBeNull();
+  });
+
+  it('says the operator is on the way, by name', () => {
+    expect(renderNotificationText('pump_en_route', data)).toBe(
+      'Hi Dave, Rob Black is on the way to 24 Main St, Rockland with your pump for ORD-1524. - Midcoast Concrete Pumping',
     );
   });
 
-  it('leaves the phone out when the operator has none', () => {
-    expect(renderNotificationText('operator_details', { ...data, operatorPhone: null })).not.toContain('phone');
-  });
-
-  it('says the pump is on its way', () => {
-    expect(renderNotificationText('pump_en_route', data)).toBe(
-      'Hi Dave, the pump for ORD-1524 has left the yard and is on its way to 24 Main St, Rockland. - Midcoast Concrete Pumping',
+  it('says the pump is on the way when there is no operator name', () => {
+    expect(renderNotificationText('pump_en_route', { ...data, operatorName: null })).toBe(
+      'Hi Dave, your pump for ORD-1524 is on the way to 24 Main St, Rockland. - Midcoast Concrete Pumping',
     );
   });
 
@@ -62,10 +62,12 @@ describe('notification texts', () => {
     }
   });
 
-  it('has no text for the two messages that are not sent yet', () => {
+  it('has no text for the messages that are not sent', () => {
     expect(renderNotificationText('pre_work_authorization', data)).toBeNull();
     expect(renderNotificationText('missing_job_details', data)).toBeNull();
-    // The four status texts plus the confirmation request (which needs a link, so it has its own test).
-    expect(NOTIFICATION_EVENTS.filter((e) => NOTIFICATION_EVENT_INFO[e].automatic)).toHaveLength(5);
+    // Order confirmation, pump en route and work ticket review, plus the confirmation request (which needs a link,
+    // so it has its own test). Operator details is no longer sent.
+    expect(NOTIFICATION_EVENTS.filter((e) => NOTIFICATION_EVENT_INFO[e].automatic)).toHaveLength(4);
+    expect(NOTIFICATION_EVENT_INFO.operator_details.defaultEnabled).toBe(false);
   });
 });

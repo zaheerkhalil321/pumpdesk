@@ -6,6 +6,8 @@ import { format, parse } from "date-fns";
 import { ScheduleHeader } from "@/components/schedule/schedule-header";
 import { ScheduleToolbar } from "@/components/schedule/schedule-toolbar";
 import { TimelineGrid } from "@/components/schedule/timeline-grid";
+import { WeekBoard } from "@/components/schedule/week-board";
+import { filterBookings } from "@/features/orders/week";
 import { MobileRigCardView } from "@/components/schedule/mobile-rig-card-view";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { findOverlap } from "@/features/orders/conflicts";
@@ -49,6 +51,12 @@ interface ScheduleBoardProps {
   timezone: string;
   /** Pours on that day, each on a pump. */
   bookings: ScheduleBooking[];
+  /** The view in the URL (?view=), or null when the address has none. */
+  view: ScheduleViewMode | null;
+  /** The whole week's orders (Monday to Sunday), loaded only for the week view; null otherwise. */
+  weekBookings: ScheduleBooking[] | null;
+  /** Today in the company's timezone (yyyy-MM-dd). */
+  todayIso: string;
   /** Upcoming orders that still need a pump. */
   unassignedJobs: ScheduleBooking[];
   /** Orders per day around the shown day, for the calendar. */
@@ -64,6 +72,9 @@ export function ScheduleBoard({
   date,
   timezone,
   bookings: savedBookings,
+  view,
+  weekBookings,
+  todayIso,
   unassignedJobs,
   dayCounts,
   canDelete,
@@ -94,11 +105,18 @@ export function ScheduleBoard({
   // The day is in the URL, so the server loads that day's pours.
   // Noon, so formatting in another timezone never lands on the neighbouring day.
   const currentDate = parse(`${date} 12:00`, "yyyy-MM-dd HH:mm", new Date());
-  const setCurrentDate = (next: Date) => router.push(`/schedule?date=${format(next, "yyyy-MM-dd")}`);
   const [searchQuery, setSearchQuery] = useState("");
   const isMobile = useIsMobile();
-  const [userViewMode, setUserViewMode] = useState<ScheduleViewMode | null>(null);
+  // The chosen view stays in the address (?view=week), so a refresh or a shared link keeps it.
+  const [userViewMode, setUserViewMode] = useState<ScheduleViewMode | null>(view);
   const viewMode: ScheduleViewMode = userViewMode ?? (isMobile ? "list" : "day");
+  const scheduleUrl = (day: string, mode: ScheduleViewMode | null) =>
+    `/schedule?date=${day}${mode ? `&view=${mode}` : ""}`;
+  const setCurrentDate = (next: Date) => router.push(scheduleUrl(format(next, "yyyy-MM-dd"), userViewMode));
+  const changeViewMode = (mode: ScheduleViewMode) => {
+    setUserViewMode(mode);
+    router.replace(scheduleUrl(date, mode));
+  };
   const [selectedPumpId, setSelectedPumpId] = useState("all");
   const [selectedOperator, setSelectedOperator] = useState("all");
 
@@ -134,13 +152,21 @@ export function ScheduleBoard({
     );
   });
 
-  const dispatchedCount = filteredBookings.filter(
+  // The week view has its own list: every job of the week, filtered the same way.
+  const filteredWeekBookings = filterBookings(weekBookings ?? [], {
+    pumpId: selectedPumpId,
+    operator: selectedOperator,
+    search: searchQuery,
+  });
+  const shownBookings = viewMode === "week" ? filteredWeekBookings : filteredBookings;
+
+  const dispatchedCount = shownBookings.filter(
     (b) => b.dispatchStatus === "dispatched"
   ).length;
-  const draftCount = filteredBookings.filter(
+  const draftCount = shownBookings.filter(
     (b) => b.operator && b.dispatchStatus !== "dispatched"
   ).length;
-  const needsOperatorCount = filteredBookings.filter(
+  const needsOperatorCount = shownBookings.filter(
     (b) => !b.operator
   ).length;
 
@@ -395,7 +421,9 @@ export function ScheduleBoard({
   const [isDossierOpen, setIsDossierOpen] = useState(false);
 
   const selectedDossierBooking = selectedBookingId
-    ? bookings.find((b) => b.id === selectedBookingId) || null
+    ? bookings.find((b) => b.id === selectedBookingId) ||
+      weekBookings?.find((b) => b.id === selectedBookingId) ||
+      null
     : null;
 
   const handleBookingClick = (booking: ScheduleBooking) => {
@@ -423,12 +451,12 @@ export function ScheduleBoard({
         currentDate={currentDate}
         onDateChange={setCurrentDate}
         dayCounts={dayCounts}
-        bookingCount={filteredBookings.length}
+        bookingCount={shownBookings.length}
         dispatchedCount={dispatchedCount}
         draftCount={draftCount}
         needsOperatorCount={needsOperatorCount}
         viewMode={viewMode}
-        onViewModeChange={setUserViewMode}
+        onViewModeChange={changeViewMode}
         pumps={pumps}
         operatorNames={orderOptions.operators.map((o) => o.name)}
         selectedPumpId={selectedPumpId}
@@ -472,7 +500,16 @@ export function ScheduleBoard({
       )}
 
       {/* ── 3. Schedule Content: Mobile Card View (Cards Mode) OR Gantt Timeline Grid (Grid Mode) ── */}
-      {viewMode === "list" ? (
+      {viewMode === "week" ? (
+        <WeekBoard
+          date={date}
+          todayIso={todayIso}
+          bookings={filteredWeekBookings}
+          loaded={weekBookings !== null}
+          onBookingClick={handleBookingClick}
+          onDateChange={setCurrentDate}
+        />
+      ) : viewMode === "list" ? (
         <MobileRigCardView
           pumps={filteredPumps}
           bookings={filteredBookings}
@@ -492,7 +529,7 @@ export function ScheduleBoard({
       )}
 
       {/* ── 4. Empty State Card (Visible when schedule is clear for the day in Grid view) ── */}
-      {filteredBookings.length === 0 && (
+      {viewMode !== "week" && filteredBookings.length === 0 && (
         <ScheduleEmptyState onNewBookingClick={() => handleOpenNewBooking()} />
       )}
 
@@ -555,7 +592,7 @@ export function ScheduleBoard({
         canDelete={canDelete}
         onQuickEdit={handleQuickEditFromDossier}
         overlapWith={
-          selectedDossierBooking && selectedDossierBooking.pumpId
+          selectedDossierBooking && selectedDossierBooking.pumpId && selectedDossierBooking.serviceDate === date
             ? findOverlap(bookings, {
                 pumpId: selectedDossierBooking.pumpId,
                 startHour: selectedDossierBooking.startHour,

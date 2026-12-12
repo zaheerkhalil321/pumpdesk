@@ -20,7 +20,7 @@ export const createSupplier = authedAction({
   run: async ({ input, supabase }) => {
     const { data, error } = await supabase
       .from('concrete_suppliers')
-      .insert({ name: input.name, phone: input.phone })
+      .insert({ name: input.name, phone: input.phone, email: input.email })
       .select('id')
       .single();
     if (error) throw error;

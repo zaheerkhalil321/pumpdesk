@@ -15,12 +15,22 @@ import { NotificationsSettingsTab } from '@/components/settings/notifications-se
 import { ListsSettingsTab } from '@/components/settings/lists-settings-tab';
 import { IntegrationsSettingsTab } from '@/components/settings/integrations-settings-tab';
 import type { SupplierItem } from '@/features/suppliers/types';
+import type { InventoryItem } from '@/features/inventory/types';
+import type { PourType } from '@/features/pour-types/types';
+import type { Tag } from '@/features/tags/types';
+import type { ListKind, ListUseCounts } from '@/features/lists/types';
 import type { YardItem } from '@/features/yards/types';
 import type { CompanyProfile } from '@/features/company/types';
 import type { BranchItem } from '@/features/branches/types';
 
 interface SettingsPageProps {
   suppliers: SupplierItem[];
+  inventory: InventoryItem[];
+  pourTypes: PourType[];
+  tags: Tag[];
+  listUseCounts: Record<ListKind, ListUseCounts>;
+  /** Owners and admins only. */
+  canEditLists: boolean;
   logoUrl: string | null;
   yards: YardItem[];
   branches: BranchItem[];
@@ -35,6 +45,11 @@ interface SettingsPageProps {
 
 function SettingsContent({
   suppliers,
+  inventory,
+  pourTypes,
+  tags,
+  listUseCounts,
+  canEditLists,
   logoUrl,
   yards,
   branches,
@@ -103,7 +118,7 @@ function SettingsContent({
           />
         )}
 
-        {currentTab === 'lists' && <ListsSettingsTab suppliers={suppliers} />}
+        {currentTab === 'lists' && <ListsSettingsTab suppliers={suppliers} inventory={inventory} pourTypes={pourTypes} tags={tags} useCounts={listUseCounts} canEditLists={canEditLists} />}
 
         {currentTab === 'integrations' && <IntegrationsSettingsTab />}
       </div>
@@ -113,6 +128,11 @@ function SettingsContent({
 
 export function SettingsPage({
   suppliers,
+  inventory,
+  pourTypes,
+  tags,
+  listUseCounts,
+  canEditLists,
   logoUrl,
   yards,
   branches,
@@ -132,6 +152,11 @@ export function SettingsPage({
     >
       <SettingsContent
         suppliers={suppliers}
+        inventory={inventory}
+        pourTypes={pourTypes}
+        tags={tags}
+        listUseCounts={listUseCounts}
+        canEditLists={canEditLists}
         notificationRules={notificationRules}
         inspectionAlert={inspectionAlert}
         canEditNotifications={canEditNotifications}

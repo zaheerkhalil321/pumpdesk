@@ -45,7 +45,8 @@ import { PowerLinesToggle } from '@/components/orders/power-lines-toggle';
 import { UnfoldSideSelect } from '@/components/orders/unfold-side-select';
 import { useVolumeUnit } from '@/components/providers/volume-unit-provider';
 import type { UnfoldSide } from '@/features/orders/types';
-import { NO_MAX_PUMP_SIZE, POUR_TYPE_OPTIONS } from '@/features/orders/constants';
+import { NO_MAX_PUMP_SIZE } from '@/features/orders/constants';
+import { pourTypeSelectOptions } from '@/features/pour-types/options';
 import { useDriveTime } from '@/components/orders/use-drive-time';
 import { CLEANUP_MINUTES, PREP_MINUTES, pumpMinutesFor } from '@/features/orders/duration';
 import { reportAction } from '@/lib/action-feedback';
@@ -247,8 +248,8 @@ function NewOrderModalForm({
   );
 
   const pourTypeOptions = useMemo(
-    () => (pourType && !POUR_TYPE_OPTIONS.some((o) => o.value === pourType) ? [{ value: pourType, label: pourType }, ...POUR_TYPE_OPTIONS] : POUR_TYPE_OPTIONS),
-    [pourType],
+    () => pourTypeSelectOptions(options.pourTypes, pourType),
+    [options.pourTypes, pourType],
   );
 
   // The calendar hands us the day the user clicked, so format that day as is.

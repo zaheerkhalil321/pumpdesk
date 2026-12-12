@@ -136,10 +136,10 @@ select is(public.operator_jobs(null, null) -> 0 ->> 'jobNumber', 'ORD-1524', 'or
 select is(public.operator_jobs(null, null) -> 5 ->> 'jobNumber', 'ORD-1534', 'ordered by start time: last');
 select is(
   (select array_agg(k order by k) from jsonb_object_keys(public.operator_job(current_setting('app.j2')::uuid)) k),
-  array['acknowledgedAt', 'arriveShopBy', 'changedSinceSeen', 'customerName', 'estimatedYards', 'id', 'isCancelled',
-        'jobName', 'jobNumber', 'notesForOperator', 'pourStartsAt', 'pump', 'shop', 'site', 'siteContact', 'steps',
-        'ticketStatus', 'timezone'],
-  'an OperatorJob has exactly the app''s 18 fields');
+  array['acknowledgedAt', 'arriveShopBy', 'changedSinceSeen', 'customerName', 'equipment', 'estimatedYards', 'id',
+        'isCancelled', 'jobName', 'jobNumber', 'leaveBy', 'notesForOperator', 'onSiteBy', 'pourStartsAt', 'powerLines',
+        'pump', 'shop', 'site', 'siteContact', 'steps', 'ticketStatus', 'timezone', 'unfoldSide'],
+  'an OperatorJob has exactly the app''s 23 fields');
 select ok(public.operator_jobs(null, null)::text not like '%SECRET%', 'no internal notes, customer notes, PO or billing text reaches the phone');
 select is(public.operator_job(current_setting('app.j2')::uuid) ->> 'notesForOperator',
   'Call Dave 30 mins before arrival. Soft shoulder near the driveway entrance.', 'notes for the operator are the site instructions');

@@ -48,6 +48,7 @@ import { DeleteOrderConfirmDialog } from '@/components/orders/delete-order-confi
 import { useVolumeUnit } from '@/components/providers/volume-unit-provider';
 import type { OrderDelivery } from '@/features/notifications/events';
 import { ORDER_STATUS_STYLE } from '@/features/orders/statuses';
+import { formatExtraItem } from '@/features/orders/extra-items';
 
 interface OrderDetailViewProps {
   order: FullOrderData;
@@ -460,10 +461,7 @@ export function OrderDetailView({
                   <div className="text-[11px] font-bold text-slate-800">Extra equipment &amp; supplies</div>
                   <ul className="text-xs text-slate-600 font-medium space-y-0.5">
                     {order.extraItems.map((item, index) => (
-                      <li key={index} className="flex items-center justify-between gap-3">
-                        <span>{item.name}</span>
-                        <span className="tabular-nums text-slate-500">× {item.quantity}</span>
-                      </li>
+                      <li key={index}>{formatExtraItem(item)}</li>
                     ))}
                   </ul>
                 </div>

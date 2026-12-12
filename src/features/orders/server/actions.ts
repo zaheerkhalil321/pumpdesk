@@ -20,11 +20,15 @@ import {
   updateOrderSchema,
 } from '@/features/orders/schemas';
 import { listDayBlocks, listDayCounts, listOperatorJobs } from '@/features/orders/server/queries';
-import { getPumpBranchAddress, getShopAddress } from '@/features/company/server/queries';
-import { DEFAULT_TRAVEL_MINUTES } from '@/features/orders/travel';
+import { DEFAULT_TRAVEL_MINUTES, previousBlock, type PumpSlot } from '@/features/orders/travel';
 import { estimateDriveMinutes } from '@/features/orders/server/drive-time';
-import { previousBlock } from '@/features/orders/travel';
-import { getOperatorYard } from '@/features/yards/server/queries';
+import {
+  driveOrigin,
+  readOrderPlace,
+  recalculateNextJob,
+  travelInto,
+} from '@/features/orders/server/travel-chain';
+import { sendOperatorDispatchText } from '@/features/notifications/server/operator-dispatch';
 import { processNotificationDeliveries } from '@/features/notifications/server/process-deliveries';
 import type { Database, Json } from '@/types/database.types';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -42,6 +46,24 @@ function sendQueuedNotifications() {
       // The minute-by-minute run picks the rows up again.
       log('error', 'orders', 'send_queued_failed', errorFields(error));
     }
+  });
+}
+
+/**
+ * After the response: works out the drive time of the job that follows each of these places on a pump,
+ * because a job saved, moved or removed there changes where that next job drives from.
+ */
+function recalculateNeighbours(supabase: SupabaseClient<Database>, slots: PumpSlot[]) {
+  if (slots.length === 0) return;
+  after(async () => {
+    for (const slot of slots) await recalculateNextJob(supabase, slot);
+  });
+}
+
+/** Texts the operator a link to the job, after the response. */
+function textOperatorDispatch(supabase: SupabaseClient<Database>, jobId: string) {
+  after(async () => {
+    await sendOperatorDispatchText(supabase, jobId);
   });
 }
 
@@ -133,35 +155,6 @@ async function saveSiteWhenConfirmed(
   }
 }
 
-/**
- * Where the crew drives from into a job: the operator's home yard, else the branch the pump works out of,
- * else the main branch (the shop).
- */
-async function driveOrigin(operatorId: string | null | undefined, pumpId: string | null | undefined) {
-  const yard = operatorId ? await getOperatorYard(operatorId) : null;
-  if (yard) return { address: yard.address, from: 'yard' as const, yardName: yard.name };
-  const branch = pumpId ? await getPumpBranchAddress(pumpId) : null;
-  if (branch) return { address: branch, from: 'shop' as const, yardName: null };
-  const shop = await getShopAddress();
-  return shop ? { address: shop, from: 'shop' as const, yardName: null } : null;
-}
-
-/** Google's drive time into a job, or null when Google can't say. Worked out when the order is saved. */
-async function travelMinutesFor(
-  destination: string,
-  operatorId: string | null | undefined,
-  pumpId: string | null | undefined,
-): Promise<number | null> {
-  try {
-    const origin = await driveOrigin(operatorId, pumpId);
-    if (!origin) log('warn', 'drive_time', 'no_origin', { operatorId: operatorId ?? null, pumpId: pumpId ?? null });
-    return origin ? await estimateDriveMinutes(origin.address, destination) : null;
-  } catch (error) {
-    log('error', 'drive_time', 'origin_failed', errorFields(error));
-    return null;
-  }
-}
-
 /** Form field -> database field, for the fields that need no conversion. */
 const FIELD_COLUMNS = {
   customerId: 'customer_id',
@@ -220,6 +213,17 @@ async function updatedSiteCoords(
   return { site_latitude: null, site_longitude: null };
 }
 
+/** The place on the board a job takes: its pump, local day and start. Null when it has no pump. */
+function pumpSlot(pumpId: string | null | undefined, start: Date, timezone: string, ignoreId?: string): PumpSlot | null {
+  if (!pumpId) return null;
+  return {
+    pumpId,
+    serviceDate: formatInTimeZone(start, timezone, 'yyyy-MM-dd'),
+    scheduledStart: start.toISOString(),
+    ...(ignoreId ? { ignoreId } : {}),
+  };
+}
+
 export const createOrder = authedAction({
   schema: bookOrderSchema,
   roles: ORDER_EDITORS,
@@ -241,10 +245,19 @@ export const createOrder = authedAction({
       if (field in input) payload[column] = input[field as keyof typeof input];
     }
     Object.assign(payload, siteCoordColumns(input));
-    // The form has no travel field: the drive time comes from Google when the order is saved.
-    if (input.travelMinutes === undefined) {
-      payload.travel_minutes =
-        (await travelMinutesFor(input.siteLabel, input.employeeId, input.equipmentId)) ?? DEFAULT_TRAVEL_MINUTES;
+    // The form has no travel field: the drive time comes from Google when the order is saved. With a job
+    // before it on the same pump and day the crew drives from that job (and the order is linked to it);
+    // otherwise from the operator's yard, the pump's branch or the shop.
+    const slot = pumpSlot(input.equipmentId, start, timezone);
+    if (input.travelMinutes === undefined || input.linkedToPrevious === undefined) {
+      const travel = await travelInto(supabase, {
+        slot,
+        siteLabel: input.siteLabel,
+        operatorId: input.employeeId,
+        linkedToPrevious: input.linkedToPrevious,
+      });
+      if (input.travelMinutes === undefined) payload.travel_minutes = travel.minutes ?? DEFAULT_TRAVEL_MINUTES;
+      if (input.linkedToPrevious === undefined) payload.linked_to_previous = travel.linked;
     }
 
     const { data, error } = await supabase.rpc('book_job', { p: payload as Json });
@@ -253,6 +266,8 @@ export const createOrder = authedAction({
     result.version = await saveSiteWhenConfirmed(supabase, result, timezone);
     revalidateOrders(result.job_number);
     if (input.bookingStatus === 'confirmed') sendQueuedNotifications();
+    // A job booked between two others changes where the later one drives from.
+    if (slot) recalculateNeighbours(supabase, [{ ...slot, ignoreId: result.id }]);
     return result;
   },
 });
@@ -263,18 +278,14 @@ export const updateOrder = authedAction({
   run: async ({ input, supabase, session }) => {
     const { id, version, date, pourTime, arriveBy, estimatedFinish, durationMinutes, ...fields } = input;
     const payload: Record<string, unknown> = { id, version };
+    // Where the order stands now, to see what this save changes (drive time, who to tell).
+    const before = await readOrderPlace(supabase, id);
     for (const [field, column] of Object.entries(FIELD_COLUMNS)) {
       const value = fields[field as keyof typeof fields];
       if (value !== undefined) payload[column] = value;
     }
 
     Object.assign(payload, await updatedSiteCoords(supabase, id, fields));
-
-    // A new address, pump or operator can mean a new drive: ask Google again, unless a drive time was sent.
-    if (fields.travelMinutes === undefined && fields.siteLabel !== undefined) {
-      const minutes = await travelMinutesFor(fields.siteLabel, fields.employeeId, fields.equipmentId);
-      if (minutes !== null) payload.travel_minutes = minutes;
-    }
 
     // Moving the pour: work out the new start, end and arrival in the order's own timezone.
     if (date || pourTime || arriveBy || estimatedFinish || durationMinutes !== undefined) {
@@ -314,20 +325,67 @@ export const updateOrder = authedAction({
       }
     }
 
+    // The drive time depends on the pump, the day, the time, the address and the operator (their yard is
+    // the start when no job comes before): work it out again when any of them changes.
+    const tz = before?.timezone ?? session.timezone;
+    const newStart = new Date(typeof payload.scheduled_start === 'string' ? payload.scheduled_start : (before?.scheduledStart ?? Date.now()));
+    const newPumpId = fields.equipmentId !== undefined ? fields.equipmentId : (before?.pumpId ?? null);
+    const newOperatorId = fields.employeeId !== undefined ? fields.employeeId : (before?.operatorId ?? null);
+    const newSite = fields.siteLabel ?? before?.siteLabel ?? '';
+    const newSlot = pumpSlot(newPumpId, newStart, tz, id);
+    const oldSlot = before ? pumpSlot(before.pumpId, new Date(before.scheduledStart), before.timezone, id) : null;
+    const placeChanged =
+      !before ||
+      before.pumpId !== newPumpId ||
+      newSlot?.serviceDate !== oldSlot?.serviceDate ||
+      new Date(before.scheduledStart).getTime() !== newStart.getTime() ||
+      before.siteLabel !== newSite;
+    if (placeChanged || before?.operatorId !== newOperatorId) {
+      if ((fields.travelMinutes === undefined || fields.linkedToPrevious === undefined) && newSite) {
+        const travel = await travelInto(supabase, {
+          slot: newSlot,
+          siteLabel: newSite,
+          operatorId: newOperatorId,
+          linkedToPrevious: fields.linkedToPrevious,
+        });
+        // When Google can't say, the order keeps the drive time it has.
+        if (fields.travelMinutes === undefined && travel.minutes !== null) payload.travel_minutes = travel.minutes;
+        if (fields.linkedToPrevious === undefined) payload.linked_to_previous = travel.linked;
+      }
+    }
+
     const { data, error } = await supabase.rpc('update_job', { p: payload as Json });
     if (error) throw error;
     const result = data as OrderResult;
     result.version = await saveSiteWhenConfirmed(supabase, result, session.timezone);
     revalidateOrders(result.job_number);
     if (fields.bookingStatus === 'confirmed' || fields.dispatch) sendQueuedNotifications();
+    // Tell the operator, once, when the job goes from not sent to dispatched.
+    if (fields.dispatch && before?.dispatchStatus !== 'dispatched') textOperatorDispatch(supabase, id);
+    // The jobs after this one, and after where it used to be, may now drive from somewhere else.
+    if (placeChanged) {
+      const slots: PumpSlot[] = [];
+      if (newSlot) slots.push(newSlot);
+      if (oldSlot && (!newSlot || oldSlot.pumpId !== newSlot.pumpId || oldSlot.serviceDate !== newSlot.serviceDate || oldSlot.scheduledStart !== newSlot.scheduledStart)) {
+        slots.push(oldSlot);
+      }
+      recalculateNeighbours(supabase, slots);
+    }
     return result;
   },
 });
+
+/** The place a removed order held on its pump, as the slot whose next job needs a new drive time. */
+function nextSlots(place: { pumpId: string | null; scheduledStart: string; timezone: string }, id: string): PumpSlot[] {
+  const slot = pumpSlot(place.pumpId, new Date(place.scheduledStart), place.timezone, id);
+  return slot ? [slot] : [];
+}
 
 export const cancelOrder = authedAction({
   schema: cancelOrderSchema,
   roles: ORDER_EDITORS,
   run: async ({ input, supabase }) => {
+    const before = await readOrderPlace(supabase, input.id);
     const { data, error } = await supabase.rpc('cancel_job', {
       p_job: input.id,
       p_reason: input.reason ?? '',
@@ -336,6 +394,8 @@ export const cancelOrder = authedAction({
     if (error) throw error;
     const result = data as OrderResult;
     revalidateOrders(result.job_number);
+    // The job after the cancelled one now drives from the job before it (or the yard).
+    if (before) recalculateNeighbours(supabase, nextSlots(before, input.id));
     return result;
   },
 });
@@ -345,10 +405,12 @@ export const deleteOrder = authedAction({
   schema: deleteOrderSchema,
   roles: ['owner', 'admin'],
   run: async ({ input, supabase }) => {
+    const before = await readOrderPlace(supabase, input.id);
     const { data, error } = await supabase.rpc('delete_job', { p_job: input.id, p_version: input.version });
     if (error) throw error;
     const result = data as OrderResult;
     revalidateOrders(result.job_number);
+    if (before) recalculateNeighbours(supabase, nextSlots(before, input.id));
     return result;
   },
 });

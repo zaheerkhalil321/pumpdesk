@@ -1,3 +1,6 @@
+import type { ExtraItem } from '@/features/orders/extra-items';
+import type { OrderFormInventoryItem } from '@/features/inventory/types';
+import type { OrderFormPourType } from '@/features/pour-types/types';
 import type { OrderFormSupplier } from '@/features/suppliers/types';
 import type { OrderStatus } from '@/features/orders/statuses';
 import type { TicketItem } from '@/features/tickets/types';
@@ -59,6 +62,10 @@ export interface OrderFormOptions {
   pumps: OrderFormPump[];
   operators: OrderFormOperator[];
   suppliers: OrderFormSupplier[];
+  /** The company's active inventory items, for Equipment & supplies. */
+  inventory: OrderFormInventoryItem[];
+  /** Every pour type: the forms offer the active ones and show inactive ones greyed out at the end. */
+  pourTypes: OrderFormPourType[];
 }
 
 /** Orders on each day, keyed by yyyy-MM-dd. Days with no orders are left out. */
@@ -156,7 +163,7 @@ export interface FullOrderData {
   customerNotes: string;
   internalNote: string;
   billingService: string;
-  extraItems: { name: string; quantity: number }[];
+  extraItems: ExtraItem[];
   dispatchStatus: 'unassigned' | 'assigned' | 'dispatched' | 'acknowledged';
   customer: string;
   customerPhone: string;

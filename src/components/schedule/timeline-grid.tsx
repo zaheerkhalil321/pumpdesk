@@ -13,6 +13,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { DraggableCard, DroppableLane, useTimelineSensors } from './timeline-dnd';
+import { QUARTER_COL_SPANS, QUARTER_COL_STARTS, QUARTER_GRID, QUARTERS_PER_DAY, quarterIndex, quarterSpan } from './timeline-columns';
 import { cn } from '@/lib/utils';
 import { PumpLane, ScheduleBooking } from './schedule-types';
 import { clockFromHour } from '@/features/orders/mappers';
@@ -46,7 +47,7 @@ const TIMELINE_HOURS = Array.from({ length: 24 }, (_, hour) => ({
 /** The screen opens scrolled to this hour, since most days run 5 AM to 5 PM. */
 const FIRST_VISIBLE_HOUR = 5;
 
-// Tailwind needs the full class names in the source, so the grid positions are spelled out.
+// Tailwind needs the full class names in the source, so the hour columns are spelled out (the "now" line uses them).
 // Column 1 is 12 AM, column 24 is 11 PM.
 const COL_STARTS = [
   'col-start-1',
@@ -73,34 +74,6 @@ const COL_STARTS = [
   'col-start-22',
   'col-start-23',
   'col-start-24',
-];
-
-// Column spans, 1 to 24 hours.
-const COL_SPANS = [
-  'col-span-1',
-  'col-span-2',
-  'col-span-3',
-  'col-span-4',
-  'col-span-5',
-  'col-span-6',
-  'col-span-7',
-  'col-span-8',
-  'col-span-9',
-  'col-span-10',
-  'col-span-11',
-  'col-span-12',
-  'col-span-13',
-  'col-span-14',
-  'col-span-15',
-  'col-span-16',
-  'col-span-17',
-  'col-span-18',
-  'col-span-19',
-  'col-span-20',
-  'col-span-21',
-  'col-span-22',
-  'col-span-23',
-  'col-span-24',
 ];
 
 // Width of the prep and clean-up strips as a share of the card, 0 to 45%.
@@ -246,8 +219,6 @@ function assignTracks(bookings: ScheduleBooking[]): { ordered: ScheduleBooking[]
   return { ordered, trackOf, tracks: Math.max(1, Math.min(trackEnds.length, MAX_TRACKS)) };
 }
 
-const colIndex = (hour: number) => Math.max(0, Math.min(23, Math.floor(hour)));
-const colSpan = (durationHours: number) => Math.max(1, Math.min(24, Math.round(durationHours)));
 
 /**
  * The drive into each job, drawn in the free space just before it: "Travel 30 min" over a line.
@@ -258,33 +229,35 @@ function TravelConnectors({ ordered, trackOf }: { ordered: ScheduleBooking[]; tr
   if (ordered.length === 0) return null;
   const items: React.ReactNode[] = [];
 
+  // Positions are quarter-hour columns (4 to the hour).
   const endCol = (b: ScheduleBooking) => {
-    const start = colIndex(b.startHour);
-    return start + Math.min(colSpan(b.durationHours), 24 - start);
+    const start = quarterIndex(b.startHour);
+    return start + quarterSpan(start, b.durationHours);
   };
 
   // Where the last job on each track ends, so a drive line never runs under another card.
   const freeFrom = new Map<number, number>();
   ordered.forEach((booking, i) => {
     const track = trackOf.get(booking.id) ?? 0;
-    const start = colIndex(booking.startHour);
+    const start = quarterIndex(booking.startHour);
     const free = start - (freeFrom.get(track) ?? 0);
     freeFrom.set(track, Math.max(freeFrom.get(track) ?? 0, endCol(booking)));
-    if (free < 1 || booking.travelMinutes <= 0) return;
+    // The line needs at least an hour of free space, as before.
+    if (free < 4 || booking.travelMinutes <= 0) return;
 
     const previous = ordered.slice(0, i).reverse().find((b) => (trackOf.get(b.id) ?? 0) === track);
     const gapMinutes = previous
       ? Math.round((booking.startHour - (previous.startHour + previous.durationHours)) * 60)
       : Number.POSITIVE_INFINITY;
     const short = booking.linkedToPrevious && gapMinutes < booking.travelMinutes;
-    const span = Math.min(free, Math.max(1, Math.ceil(booking.travelMinutes / 60)));
+    const span = Math.min(free, 4 * Math.max(1, Math.ceil(booking.travelMinutes / 60)));
     const label = `Travel ${formatDuration(booking.travelMinutes)}`;
 
     items.push(
       <div
         key={`travel-${booking.id}`}
         title={`${label}${short ? ` - only ${formatDuration(Math.max(0, gapMinutes))} after the job before` : ''}`}
-        className={cn('relative flex items-center self-center', ROW_STARTS[track], COL_STARTS[start - span], COL_SPANS[span - 1])}
+        className={cn('relative flex items-center self-center', ROW_STARTS[track], QUARTER_COL_STARTS[start - span], QUARTER_COL_SPANS[span - 1])}
       >
         <span className={cn('h-2 w-2 shrink-0 rounded-full', short ? 'bg-rose-500' : 'bg-slate-400')} />
         <span className={cn('h-0.5 flex-1', short ? 'bg-rose-500' : 'bg-slate-400')} />
@@ -302,12 +275,12 @@ function TravelConnectors({ ordered, trackOf }: { ordered: ScheduleBooking[]; tr
 
   const last = ordered[ordered.length - 1];
   const lastEnd = endCol(last);
-  if (lastEnd <= 23) {
+  if (lastEnd <= QUARTERS_PER_DAY - 4) {
     items.push(
       <div
         key="shop-back"
         title="Back to the yard"
-        className={cn('flex items-center self-center', ROW_STARTS[trackOf.get(last.id) ?? 0], COL_STARTS[lastEnd], COL_SPANS[0])}
+        className={cn('flex items-center self-center', ROW_STARTS[trackOf.get(last.id) ?? 0], QUARTER_COL_STARTS[lastEnd], QUARTER_COL_SPANS[3])}
       >
         <span className="h-px flex-1 bg-slate-400" />
         <span className="h-2 w-2 shrink-0 rounded-full bg-slate-400" />
@@ -529,35 +502,30 @@ export function TimelineGrid({
                     {isToday && now && <NowLine hour={now.hour} variant="lane" />}
 
                     {/* Layer B: Bookings Overlay Grid (Spans across all booked hours) */}
-                    <div className={cn('grid grid-cols-[repeat(24,minmax(0,1fr))] h-full absolute inset-0 p-1.5 gap-y-1.5 pointer-events-none z-10', OVERLAY_ROWS[tracks - 1])}>
+                    <div className={cn('grid h-full absolute inset-0 p-1.5 gap-y-1.5 pointer-events-none z-10', QUARTER_GRID, OVERLAY_ROWS[tracks - 1])}>
                       {ordered.map((booking) => {
-                        const startHourClamped = Math.max(
-                          0,
-                          Math.min(23, Math.floor(booking.startHour)),
-                        );
-                        const colStartIdx = startHourClamped + 1; // 12 AM -> 1, 1 AM -> 2, etc.
-                        const startColClass = COL_STARTS[startHourClamped];
-
-                        // A card that runs past midnight stops at the end of the day.
-                        const maxAllowedSpan = 25 - colStartIdx;
-                        const durationInt = Math.max(
-                          1,
-                          Math.min(24, Math.round(booking.durationHours)),
-                        );
-                        const actualSpan = Math.min(
-                          durationInt,
-                          maxAllowedSpan,
-                        );
-                        const spanColClass = COL_SPANS[actualSpan - 1];
+                        // Quarter-hour columns, so a 6:30 start sits at 6:30. A card that runs past midnight stops at the end of the day.
+                        const startQuarter = quarterIndex(booking.startHour);
+                        const spanQuarters = quarterSpan(startQuarter, booking.durationHours);
+                        const startColClass = QUARTER_COL_STARTS[startQuarter];
+                        const spanColClass = QUARTER_COL_SPANS[spanQuarters - 1];
+                        // The card's length in hours on the board, for sizing the strips and the compact layout.
+                        const actualSpan = spanQuarters / 4;
 
                         const isBeingDragged = draggedBookingId === booking.id;
 
                         // Prep and clean-up sit beside the pour as hatched strips, sized to their share of the card.
                         const stripPercent = (hours: number) =>
                           Math.min(STRIP_BASIS.length - 1, Math.round((Math.max(0, hours) / actualSpan) * 100));
-                        const prepPercent = stripPercent(booking.pourHour - booking.startHour);
+                        // Past midnight the card is cut at the end of the day, so only the part still on the board is shown.
+                        const prepOnBoard = Math.min(booking.pourHour - booking.startHour, actualSpan);
+                        const pourOnBoard = Math.min(booking.pourHours, actualSpan - prepOnBoard);
+                        const prepPercent = stripPercent(prepOnBoard);
                         const cleanupPercent = stripPercent(
-                          booking.durationHours - (booking.pourHour - booking.startHour) - booking.pourHours,
+                          Math.min(
+                            booking.durationHours - (booking.pourHour - booking.startHour) - booking.pourHours,
+                            actualSpan - prepOnBoard - pourOnBoard,
+                          ),
                         );
                         // The pour card itself is what is left after the strips. Under a column and a half it gets the compact layout.
                         const isNarrow = (actualSpan * (100 - prepPercent - cleanupPercent)) / 100 < 1.5;
@@ -777,17 +745,12 @@ export function TimelineGrid({
 
                     {/* Layer C: where the dragged card would land, over everything on this row */}
                     {draggedBooking && dropTarget?.pumpId === pump.id && (
-                      <div className="grid grid-cols-[repeat(24,minmax(0,1fr))] absolute inset-0 p-1.5 pointer-events-none z-20">
+                      <div className={cn('grid absolute inset-0 p-1.5 pointer-events-none z-20', QUARTER_GRID)}>
                         <div
                           className={cn(
                             'flex items-end rounded-lg border-2 border-dashed border-brand bg-brand-light/60 p-1.5',
-                            COL_STARTS[Math.max(0, Math.min(23, Math.floor(dropTarget.startHour)))],
-                            COL_SPANS[
-                              Math.min(
-                                Math.max(1, Math.round(draggedBooking.durationHours)),
-                                24 - Math.max(0, Math.min(23, Math.floor(dropTarget.startHour))),
-                              ) - 1
-                            ],
+                            QUARTER_COL_STARTS[quarterIndex(dropTarget.startHour)],
+                            QUARTER_COL_SPANS[quarterSpan(quarterIndex(dropTarget.startHour), draggedBooking.durationHours) - 1],
                           )}
                         >
                           <span className="truncate rounded bg-white/90 px-1.5 py-0.5 text-[10px] font-bold text-brand shadow-2xs">

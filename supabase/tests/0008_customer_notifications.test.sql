@@ -70,11 +70,11 @@ select is((select status || '/' || skip_reason from public.notification_deliveri
 -- 6. Operator details on dispatch
 update public.jobs set dispatch_status = 'dispatched' where id = '10000000-0000-4000-8000-000000000001';
 set constraints all immediate; set constraints all deferred;
-select is(pg_temp.cnt('10000000-0000-4000-8000-000000000001', 'operator_details'), 1::bigint, 'dispatching queues operator details');
+select is(pg_temp.cnt('10000000-0000-4000-8000-000000000001', 'operator_details'), 0::bigint, 'dispatching no longer queues operator details (0036)');
 update public.jobs set dispatch_status = 'acknowledged' where id = '10000000-0000-4000-8000-000000000001';
 update public.jobs set dispatch_status = 'dispatched' where id = '10000000-0000-4000-8000-000000000001';
 set constraints all immediate; set constraints all deferred;
-select is(pg_temp.cnt('10000000-0000-4000-8000-000000000001', 'operator_details'), 1::bigint, 'dispatching again adds none');
+select is(pg_temp.cnt('10000000-0000-4000-8000-000000000001', 'operator_details'), 0::bigint, 'dispatching again adds none');
 
 -- 7. Pump en route from the phone app's step
 insert into public.job_step_events (company_id, job_id, employee_id, step, at)
@@ -103,13 +103,13 @@ delete from public.notification_rules;
 
 -- 10. Customer preference off (only that event, only that customer)
 insert into public.customer_notification_prefs (company_id, customer_id, event, enabled)
-values ('a0000000-0000-4000-8000-000000000001', 'e1000000-0000-4000-8000-000000000101', 'operator_details', false);
-update public.jobs set dispatch_status = 'dispatched' where id = '10000000-0000-4000-8000-000000000004';
-set constraints all immediate; set constraints all deferred;
-select is(pg_temp.cnt('10000000-0000-4000-8000-000000000004', 'operator_details'), 0::bigint, 'customer pref off: nothing is queued');
+values ('a0000000-0000-4000-8000-000000000001', 'e1000000-0000-4000-8000-000000000101', 'work_ticket_review', false);
 insert into public.job_step_events (company_id, job_id, employee_id, step, at)
 values ('a0000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000004', 'a1000000-0000-4000-8000-000000000001', 'departed_shop', now());
 select is(pg_temp.cnt('10000000-0000-4000-8000-000000000004', 'pump_en_route'), 1::bigint, 'other messages still go for that customer');
+insert into public.work_tickets (company_id, job_id, employee_id) values ('a0000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000004', 'a1000000-0000-4000-8000-000000000001');
+update public.work_tickets set status = 'submitted', submitted_at = now() where job_id = '10000000-0000-4000-8000-000000000004';
+select is(pg_temp.cnt('10000000-0000-4000-8000-000000000004', 'work_ticket_review'), 0::bigint, 'customer pref off: nothing is queued');
 delete from public.customer_notification_prefs;
 
 -- 11. Cancelled order

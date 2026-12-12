@@ -6,6 +6,7 @@ import { formatE164 } from '@/lib/phone';
 import type { CompanyProfile } from '@/features/company/types';
 import { routableAddress } from '@/features/company/shop-address';
 import { toVolumeUnit, type VolumeUnit } from '@/features/company/volume';
+import { toBrandTheme, type BrandTheme } from '@/features/company/brand-theme';
 
 /** The public link to the company logo, or null when none is uploaded. */
 export async function getCompanyLogoUrl(): Promise<string | null> {
@@ -110,4 +111,17 @@ export async function getVolumeUnit(): Promise<VolumeUnit> {
     .maybeSingle();
   if (error) throw error;
   return toVolumeUnit(data?.volume_unit);
+}
+
+/** The company's color theme. Every user of the company sees the same one. */
+export async function getBrandTheme(): Promise<BrandTheme> {
+  const session = await requireSession();
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from('company_settings')
+    .select('brand_theme')
+    .eq('company_id', session.companyId)
+    .maybeSingle();
+  if (error) throw error;
+  return toBrandTheme(data?.brand_theme);
 }

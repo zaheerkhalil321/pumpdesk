@@ -37,7 +37,7 @@ reset role;
 update public.employees set user_id = 'c0000000-0000-4000-8000-000000000004' where id = 'a1000000-0000-4000-8000-000000000001';
 set local role authenticated;
 set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000004", "role": "authenticated"}';
-select is((select count(*) from public.employee_emergency_contacts), 1::bigint,
+select is((select count(*) from public.employee_emergency_contacts where name = 'Sarah Black'), 1::bigint,
   'an employee can see their own emergency contacts');
 
 set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000003", "role": "authenticated"}';

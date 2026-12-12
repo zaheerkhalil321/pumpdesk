@@ -3,6 +3,7 @@ import { formatInTimeZone, fromZonedTime } from 'date-fns-tz';
 import type { ScheduleBooking } from '@/components/schedule/schedule-types';
 import type { Tables } from '@/types/database.types';
 import { toOrderStatus } from '@/features/orders/statuses';
+import type { ExtraItem } from '@/features/orders/extra-items';
 import type { FullOrderData, OrderItem, UnfoldSide } from '@/features/orders/types';
 
 export type JobRow = Tables<'jobs'>;
@@ -67,13 +68,26 @@ export function localHour(iso: string, timezone: string): number {
 export const JOB_COLUMNS =
   'id, company_id, job_number, customer_id, job_site_id, site_label, job_name, pour_type, supplier_name, scheduled_start, scheduled_end, arrive_by, timezone, service_date, travel_minutes, linked_to_previous, prep_minutes, pump_minutes, cleanup_minutes, estimated_yards, min_pump_size, lines_on_site, purchase_order_number, collect_on_delivery, customer_notes, site_instructions, internal_note, billing_service, max_pump_size, unfold_side, extra_items, priority, booking_status, dispatch_status, field_status, confirmed_at, dispatched_at, cancelled_at, cancellation_reason, completed_at, version, created_by, updated_by, created_at, updated_at';
 
-/** extra_items is a JSON list of {name, quantity}; anything else reads as no items. */
-function parseExtraItems(value: unknown): { name: string; quantity: number }[] {
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * extra_items is a JSON list of {itemId, name, quantity, unit}. Orders saved before the inventory list
+ * have only {name, quantity}: they read as free text (itemId null) counted in pieces. Anything else reads as no items.
+ */
+export function parseExtraItems(value: unknown): ExtraItem[] {
   if (!Array.isArray(value)) return [];
-  return value.flatMap((item) => {
+  return value.flatMap((item): ExtraItem[] => {
     if (typeof item !== 'object' || item === null) return [];
-    const { name, quantity } = item as { name?: unknown; quantity?: unknown };
-    return typeof name === 'string' && typeof quantity === 'number' ? [{ name, quantity }] : [];
+    const { itemId, name, quantity, unit } = item as Record<string, unknown>;
+    if (typeof name !== 'string' || typeof quantity !== 'number') return [];
+    return [
+      {
+        itemId: typeof itemId === 'string' && UUID.test(itemId) ? itemId : null,
+        name,
+        quantity,
+        unit: unit === 'ft' || unit === 'm' || unit === 'count' ? unit : 'count',
+      },
+    ];
   });
 }
 
@@ -203,6 +217,7 @@ export function toBooking(h: HydratedJob): ScheduleBooking {
     pumpModel: h.pump?.model,
     customerId: job.customer_id,
     customerName: h.customerName,
+    jobName: job.job_name ?? undefined,
     jobSiteName: job.site_label,
     address: h.siteAddress && h.siteAddress !== job.site_label ? h.siteAddress : undefined,
     serviceDate: formatInTimeZone(job.scheduled_start, tz, 'yyyy-MM-dd'),

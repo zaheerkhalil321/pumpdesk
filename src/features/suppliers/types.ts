@@ -12,4 +12,6 @@ export interface OrderFormSupplier {
   id: string;
   name: string;
   phone: string;
+  /** Inactive suppliers are listed last, faded, and can't be picked. */
+  isActive: boolean;
 }
