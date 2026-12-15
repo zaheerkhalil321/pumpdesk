@@ -5,6 +5,7 @@ import Svg, { Circle, Path, Line } from 'react-native-svg';
 import { ChevronLeft, Navigation, Square, ShieldCheck } from 'lucide-react-native';
 import { Screen, AppText, Button } from '@/components/ui';
 import { useAuth } from '@/hooks/useAuth';
+import { consumePendingJobId } from '@/lib/pending-job-link';
 import { useTheme } from '@/theme';
 import { fontFamilies } from '@/theme/typography';
 
@@ -41,14 +42,23 @@ export default function LocationPermissionScreen() {
   const { colors, iconSizes, isDark } = useTheme();
   const { requestLocationPermission, markLocationPrompted } = useAuth();
 
+  const goToApp = () => {
+    const pendingJobId = consumePendingJobId();
+    if (pendingJobId) {
+      router.replace({ pathname: '/(app)/(jobs)/[jobId]', params: { jobId: pendingJobId } });
+      return;
+    }
+    router.replace('/(app)/(jobs)');
+  };
+
   const handleContinue = async () => {
     await requestLocationPermission();
-    router.replace('/(app)/(jobs)');
+    goToApp();
   };
 
   const handleNotNow = async () => {
     await markLocationPrompted();
-    router.replace('/(app)/(jobs)');
+    goToApp();
   };
 
   const bulletBg = isDark ? colors.surfaceMuted : '#E2F2F9';

@@ -9,6 +9,9 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "bundleIdentifier": "com.pumpdesk.operator",
+      "associatedDomains": [
+        "applinks:pumpdesk-xi.vercel.app"
+      ],
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "PumpDesk shares your location with dispatch only while you are on the way to or at a job."
       }
