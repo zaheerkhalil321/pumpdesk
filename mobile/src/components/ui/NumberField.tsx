@@ -6,7 +6,8 @@ import {
   ViewStyle,
 } from 'react-native';
 import { useTheme } from '@/theme';
-import { AppText } from './AppText';
+import { useLargeText } from '@/hooks/useLargeText';
+import { AppText, MAX_FONT_SCALE } from './AppText';
 
 export interface NumberFieldProps {
   label?: string;
@@ -34,6 +35,7 @@ export const NumberField: React.FC<NumberFieldProps> = ({
   containerStyle,
 }) => {
   const { colors, heights, radius, spacing, typography } = useTheme();
+  const largeText = useLargeText();
   const [isFocused, setIsFocused] = useState(false);
 
   const handleChange = (text: string) => {
@@ -60,6 +62,7 @@ export const NumberField: React.FC<NumberFieldProps> = ({
       style={[
         styles.box,
         inline ? styles.boxInline : null,
+        inline && largeText ? styles.boxInlineLarge : null,
         {
           height: inline ? heights.smButton : heights.input,
           borderRadius: radius.md,
@@ -70,6 +73,7 @@ export const NumberField: React.FC<NumberFieldProps> = ({
       ]}
     >
       <TextInput
+        maxFontSizeMultiplier={MAX_FONT_SCALE}
         style={[
           styles.input,
           {
@@ -154,6 +158,9 @@ const styles = StyleSheet.create({
   },
   boxInline: {
     width: 128,
+  },
+  boxInlineLarge: {
+    width: 160,
   },
   box: {
     borderWidth: 1.5,

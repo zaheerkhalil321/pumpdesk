@@ -1,5 +1,5 @@
 import { useTheme } from '@/theme';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useNavigation } from 'expo-router';
 import { setStatusBarStyle } from 'expo-status-bar';
 import React, { useCallback, useEffect, useRef } from 'react';
 import {
@@ -15,6 +15,12 @@ import {
 } from 'react-native';
 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+/** The part of a navigator used here: it can be told the status bar colour, and knows the one around it. */
+interface StatusBarNavigator {
+  setOptions: (options: { statusBarStyle: 'light' | 'dark' }) => void;
+  getParent: () => StatusBarNavigator | undefined;
+}
 
 /** Room kept between the bottom of the field being typed in and the top of the keyboard. */
 const KEYBOARD_GAP = 24;
@@ -71,10 +77,16 @@ export const Screen: React.FC<ScreenProps> = ({
     headerBackground === 'navy' || isDark ? 'light' : 'dark';
 
   // Tabs keep other screens mounted, so only the focused screen sets the status bar colour.
+  // On iPhone the navigator around a screen decides the colour, so every one of them is told.
+  const navigation = useNavigation<StatusBarNavigator>();
   useFocusEffect(
     useCallback(() => {
       setStatusBarStyle(statusBarStyle);
-    }, [statusBarStyle]),
+      if (Platform.OS !== 'ios') return;
+      for (let nav: StatusBarNavigator | undefined = navigation; nav; nav = nav.getParent()) {
+        nav.setOptions({ statusBarStyle });
+      }
+    }, [navigation, statusBarStyle]),
   );
 
   const containerStyle: ViewStyle = {

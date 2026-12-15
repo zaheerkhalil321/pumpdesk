@@ -89,7 +89,7 @@ export default function LocationPermissionScreen() {
               Share your location{'\n'}on the job
             </AppText>
             <AppText variant="small" tone="muted" style={styles.subtitle}>
-              Help dispatch see your arrival time—even{'\n'}when your phone is locked.
+              Help dispatch see your arrival time, even when your phone is locked.
             </AppText>
           </View>
 
@@ -97,7 +97,7 @@ export default function LocationPermissionScreen() {
           <View style={styles.rowsContainer}>
             <View style={styles.infoRow}>
               <View style={[styles.bulletIcon, { backgroundColor: bulletBg }]}>
-                <Navigation size={18} color={colors.navy} strokeWidth={2.2} />
+                <Navigation size={18} color={colors.heading} strokeWidth={2.2} />
               </View>
               <AppText variant="body" tone="default" style={styles.rowText}>
                 Starts when you tap Head to job
@@ -106,7 +106,7 @@ export default function LocationPermissionScreen() {
 
             <View style={styles.infoRow}>
               <View style={[styles.bulletIcon, { backgroundColor: bulletBg }]}>
-                <Square size={17} color={colors.navy} strokeWidth={2.2} />
+                <Square size={17} color={colors.heading} strokeWidth={2.2} />
               </View>
               <AppText variant="body" tone="default" style={styles.rowText}>
                 Stops when you leave the job
@@ -115,7 +115,7 @@ export default function LocationPermissionScreen() {
 
             <View style={styles.infoRow}>
               <View style={[styles.bulletIcon, { backgroundColor: bulletBg }]}>
-                <ShieldCheck size={20} color={colors.navy} strokeWidth={2.2} />
+                <ShieldCheck size={20} color={colors.heading} strokeWidth={2.2} />
               </View>
               <AppText variant="body" tone="default" style={styles.rowText}>
                 No location sharing off the job
@@ -193,7 +193,6 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     fontSize: 28,
     lineHeight: 34,
-    color: '#0A2A5A',
   },
   subtitle: {
     textAlign: 'center',

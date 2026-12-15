@@ -74,6 +74,9 @@ const styles = StyleSheet.create({
   },
   head: {
     flexDirection: 'row',
+    flexWrap: 'wrap', // with large text the hours drop to the next line instead of leaving the card
+    columnGap: 8,
+    rowGap: 4,
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 6,
@@ -93,6 +96,9 @@ const styles = StyleSheet.create({
   },
   shift: {
     flexDirection: 'row',
+    flexWrap: 'wrap', // with large text the hours drop to the next line instead of leaving the card
+    columnGap: 8,
+    rowGap: 4,
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingVertical: 10,

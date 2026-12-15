@@ -2,6 +2,8 @@ import {
   ApiError,
   JobStep,
   ClockEntry,
+  EquipmentUnit,
+  JobEquipment,
   Operator,
   OperatorJob,
   Place,
@@ -57,6 +59,21 @@ export function mapOperator(raw: unknown): Operator {
   };
 }
 
+function mapEquipment(raw: unknown): JobEquipment[] {
+  if (!Array.isArray(raw)) return [];
+  const items: JobEquipment[] = [];
+  for (const x of raw) {
+    if (!x || typeof x !== 'object' || Array.isArray(x)) continue;
+    const e = x as Json;
+    const name = str(e.name).trim();
+    const quantity = numOrNull(e.quantity);
+    if (!name || quantity === null || quantity <= 0) continue;
+    const unit: EquipmentUnit = e.unit === 'ft' || e.unit === 'm' ? e.unit : 'count';
+    items.push({ name, quantity, unit });
+  }
+  return items;
+}
+
 function mapTicketStatus(v: unknown): TicketStatus {
   return v === 'draft' || v === 'submitted' ? v : 'not_started';
 }
@@ -76,11 +93,16 @@ export function mapJob(raw: unknown): OperatorJob {
     site: mapPlace(j.site),
     shop: { ...mapPlace(shop), name: str(shop.name) },
     timezone: str(j.timezone) || 'America/New_York',
-    arriveShopBy: strOrNull(j.arriveShopBy),
+    // Before 0043 the database sent the on-site time as arriveShopBy.
+    onSiteBy: strOrNull(j.onSiteBy) ?? strOrNull(j.arriveShopBy),
+    leaveBy: strOrNull(j.leaveBy),
     pourStartsAt: str(j.pourStartsAt),
     pump: pump ? { unit: str(pump.unit), label: str(pump.label) } : null,
     estimatedYards: numOrNull(j.estimatedYards) ?? 0,
     notesForOperator: strOrNull(j.notesForOperator),
+    powerLines: j.powerLines === true,
+    unfoldSide: strOrNull(j.unfoldSide),
+    equipment: mapEquipment(j.equipment),
     siteContact: contact
       ? { name: str(contact.name), role: strOrNull(contact.role), phone: strOrNull(contact.phone) }
       : null,

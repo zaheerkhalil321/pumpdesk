@@ -44,10 +44,10 @@ export const NextStopCard: React.FC<NextStopCardProps> = ({
         </View>
         <View style={styles.headText}>
           <AppText style={[styles.overline, { color: colors.info }]}>Next stop</AppText>
-          <AppText style={[styles.title, { color: colors.heading }]} numberOfLines={2}>
+          <AppText style={[styles.title, { color: colors.heading }]}>
             {title}
           </AppText>
-          <AppText style={[styles.meta, { color: colors.mutedForeground }]} numberOfLines={2}>
+          <AppText style={[styles.meta, { color: colors.mutedForeground }]}>
             {meta}
           </AppText>
         </View>

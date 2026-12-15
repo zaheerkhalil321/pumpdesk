@@ -37,12 +37,12 @@ export const JobCardDetails: React.FC<JobCardDetailsProps> = ({ job }) => {
 
   return (
     <View>
-      <AppText style={[styles.customer, { color: colors.heading }]} numberOfLines={1}>
+      <AppText style={[styles.customer, { color: colors.heading }]}>
         {job.customerName}
       </AppText>
       <View style={styles.addressRow}>
         <MapPin size={15} color={colors.mutedForeground} strokeWidth={2} />
-        <AppText style={[styles.address, { color: colors.mutedForeground }]} numberOfLines={1}>
+        <AppText style={[styles.address, { color: colors.mutedForeground }]}>
           {address}
         </AppText>
       </View>
@@ -70,7 +70,7 @@ const styles = StyleSheet.create({
   },
   addressRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     gap: 6,
     marginTop: 4,
   },

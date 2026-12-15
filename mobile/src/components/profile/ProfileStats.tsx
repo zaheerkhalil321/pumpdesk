@@ -30,8 +30,16 @@ export const ProfileStats: React.FC<{ stats: ProfileStat[] }> = ({ stats }) => {
           accessible
           accessibilityLabel={`${stat.value} ${stat.label}`}
         >
-          <AppText style={[styles.value, { color: colors.heading }]}>{stat.value}</AppText>
-          <AppText style={[styles.label, { color: colors.mutedForeground }]} numberOfLines={1}>
+          {/* One line always: a long total like "40h 00m" shrinks a little instead of breaking. */}
+          <AppText
+            style={[styles.value, { color: colors.heading }]}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.6}
+          >
+            {stat.value}
+          </AppText>
+          <AppText style={[styles.label, { color: colors.mutedForeground }]}>
             {stat.label}
           </AppText>
         </View>
@@ -50,7 +58,7 @@ const styles = StyleSheet.create({
   cell: {
     flex: 1,
     alignItems: 'center',
-    paddingHorizontal: 4,
+    paddingHorizontal: 8,
   },
   value: {
     fontFamily: fontFamilies.extrabold,
@@ -62,5 +70,6 @@ const styles = StyleSheet.create({
     fontFamily: fontFamilies.medium,
     fontSize: 12.5,
     marginTop: 2,
+    textAlign: 'center',
   },
 });

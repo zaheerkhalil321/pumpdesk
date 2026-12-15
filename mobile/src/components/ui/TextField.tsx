@@ -9,7 +9,7 @@ import {
 } from 'react-native';
 import { useTheme } from '@/theme';
 import { fontFamilies } from '@/theme/typography';
-import { AppText } from './AppText';
+import { AppText, MAX_FONT_SCALE } from './AppText';
 
 export interface TextFieldProps extends Omit<TextInputProps, 'style'> {
   label?: string;
@@ -62,6 +62,7 @@ export const TextField: React.FC<TextFieldProps> = ({
       >
         {leftIcon ? <View style={styles.leftIcon}>{leftIcon}</View> : null}
         <TextInput
+          maxFontSizeMultiplier={MAX_FONT_SCALE}
           style={[
             styles.input,
             {

@@ -77,7 +77,7 @@ export const NavyHeader: React.FC<NavyHeaderProps> = ({
 
         {title ? (
           <View style={styles.titleSlot} pointerEvents="none">
-            <AppText variant="header" tone="navyForeground" numberOfLines={1}>
+            <AppText variant="header" tone="navyForeground" numberOfLines={2}>
               {title}
             </AppText>
           </View>
@@ -91,13 +91,15 @@ export const NavyHeader: React.FC<NavyHeaderProps> = ({
           <AppText
             tone="navyForeground"
             style={styles.heading}
-            numberOfLines={2}
+            // Already the biggest text on the screen, and it stays put while scrolling: grow it only a
+            // little so the header leaves room for the job itself.
+            maxFontSizeMultiplier={1.1}
             accessibilityRole="header"
           >
             {heading}
           </AppText>
           {subheading ? (
-            <AppText tone="navyForeground" style={styles.subheading} numberOfLines={2}>
+            <AppText tone="navyForeground" style={styles.subheading} maxFontSizeMultiplier={1.2}>
               {subheading}
             </AppText>
           ) : null}

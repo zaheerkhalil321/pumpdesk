@@ -20,6 +20,8 @@ const rawJob = {
   shop: { name: 'Warren Yard', label: 'Warren Yard · 1 Main St', street: '1 Main St', town: null, lat: null, lng: null },
   timezone: 'America/New_York',
   arriveShopBy: '2026-11-19T14:00:00.000Z',
+  onSiteBy: '2026-11-19T14:00:00.000Z',
+  leaveBy: '2026-11-19T13:35:00.000Z',
   pourStartsAt: '2026-11-19T15:30:00.000Z',
   pump: { unit: '02', label: '28m boom' },
   estimatedYards: '18.50',
@@ -33,6 +35,13 @@ const rawJob = {
 };
 
 describe('mapJob', () => {
+  it('reads the on-site time from arriveShopBy on a database before 0043, with no leave time', () => {
+    const { onSiteBy: _o, leaveBy: _l, ...before } = rawJob;
+    const job = mapJob(before);
+    expect(job.onSiteBy).toBe('2026-11-19T14:00:00.000Z');
+    expect(job.leaveBy).toBeNull();
+  });
+
   it('maps the backend JSON to an OperatorJob', () => {
     const job = mapJob(rawJob);
     expect(job.jobNumber).toBe('ORD-1525');
@@ -44,6 +53,8 @@ describe('mapJob', () => {
     expect(job.steps.departed_site).toBeNull();
     expect(job.changedSinceSeen).toBe(true);
     expect(job.ticketStatus).toBe('draft');
+    expect(job.onSiteBy).toBe('2026-11-19T14:00:00.000Z');
+    expect(job.leaveBy).toBe('2026-11-19T13:35:00.000Z');
   });
 
   it('copes with missing optional parts', () => {
@@ -51,6 +62,31 @@ describe('mapJob', () => {
     expect(job.pump).toBeNull();
     expect(job.siteContact).toBeNull();
     expect(job.steps).toEqual({ arrived_shop: null, departed_shop: null, arrived_site: null, departed_site: null });
+  });
+
+  it('maps the special instruction fields and defaults them on an older database', () => {
+    const old = mapJob(rawJob);
+    expect(old.powerLines).toBe(false);
+    expect(old.unfoldSide).toBeNull();
+    expect(old.equipment).toEqual([]);
+
+    const job = mapJob({
+      ...rawJob,
+      powerLines: true,
+      unfoldSide: 'Driver side',
+      equipment: [
+        { name: '4" Hose', quantity: 150, unit: 'ft' },
+        { name: 'Hose Saucers', quantity: '3' },
+        { name: '', quantity: 2, unit: 'ft' },
+        'junk',
+      ],
+    });
+    expect(job.powerLines).toBe(true);
+    expect(job.unfoldSide).toBe('Driver side');
+    expect(job.equipment).toEqual([
+      { name: '4" Hose', quantity: 150, unit: 'ft' },
+      { name: 'Hose Saucers', quantity: 3, unit: 'count' },
+    ]);
   });
 
   it('treats an unknown ticket status as not started', () => {

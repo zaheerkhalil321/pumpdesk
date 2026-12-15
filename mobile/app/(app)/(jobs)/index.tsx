@@ -14,7 +14,6 @@ import {
   AppText,
   SegmentedControl,
   EmptyState,
-  Button,
   ContactDispatchButtons,
   useTopAlert,
 } from '@/components/ui';
@@ -181,13 +180,6 @@ export default function JobsScreen() {
               title="No jobs assigned today"
               image={require('@/../assets/images/pump-truck-empty.png')}
             >
-              <Button
-                label="View upcoming jobs"
-                variant="primary"
-                size="md"
-                onPress={() => setTabIndex(1)}
-                style={{ marginBottom: 12, width: '100%' }}
-              />
               <ContactDispatchButtons />
             </EmptyState>
           ) : (
@@ -272,14 +264,17 @@ const styles = StyleSheet.create({
   },
   dateRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
+    gap: 4,
     marginBottom: 8,
   },
   calendarIcon: {
     marginRight: 8,
   },
   dateText: {
-    flex: 1,
+    flexGrow: 1,
+    flexShrink: 1,
     fontFamily: fontFamilies.medium,
     fontSize: 15,
   },

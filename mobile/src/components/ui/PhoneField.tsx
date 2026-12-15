@@ -11,7 +11,7 @@ import { useTheme } from '@/theme';
 import { fontFamilies } from '@/theme/typography';
 import { COUNTRIES, COUNTRY_LIST, CountryCode, formatNational, nationalDigits } from '@/lib/phone';
 import { OptionSheet } from './OptionSheet';
-import { AppText } from './AppText';
+import { AppText, MAX_FONT_SCALE } from './AppText';
 
 export interface PhoneFieldProps {
   label?: string;
@@ -99,6 +99,7 @@ export const PhoneField: React.FC<PhoneFieldProps> = ({
         </Pressable>
 
         <TextInput
+          maxFontSizeMultiplier={MAX_FONT_SCALE}
           style={[
             styles.input,
             {

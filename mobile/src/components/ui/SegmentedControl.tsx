@@ -9,7 +9,9 @@ import Animated, {
 } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import { useTheme } from '@/theme';
+import { AppText } from './AppText';
 import { fontFamilies } from '@/theme/typography';
+import { useLargeText } from '@/hooks/useLargeText';
 
 export interface SegmentedControlProps {
   options: string[];
@@ -56,6 +58,7 @@ export const SegmentedControl: React.FC<SegmentedControlProps> = ({
   style,
 }) => {
   const { colors, radius } = useTheme();
+  const largeText = useLargeText();
   const [trackWidth, setTrackWidth] = useState(0);
   const position = useSharedValue(selectedIndex);
 
@@ -80,6 +83,42 @@ export const SegmentedControl: React.FC<SegmentedControlProps> = ({
   };
 
   const handleLayout = (e: LayoutChangeEvent) => setTrackWidth(e.nativeEvent.layout.width);
+
+  // Large system text: one full-width option per row instead of a sliding pill.
+  if (largeText) {
+    return (
+      <View style={[styles.stackedTrack, style]} accessibilityRole="tablist">
+        {options.map((option, index) => {
+          const selected = index === selectedIndex;
+          return (
+            <Pressable
+              key={option}
+              onPress={() => handleSelect(index)}
+              style={[
+                styles.stackedSegment,
+                {
+                  backgroundColor: selected ? colors.primary : colors.surfaceMuted,
+                  borderColor: selected ? colors.primary : colors.border,
+                  borderRadius: radius.lg,
+                },
+              ]}
+              accessibilityRole="tab"
+              accessibilityState={{ selected }}
+              accessibilityLabel={option}
+            >
+              <AppText
+                variant="bodyStrong"
+                style={styles.label}
+                tone={selected ? 'primaryForeground' : 'heading'}
+              >
+                {option}
+              </AppText>
+            </Pressable>
+          );
+        })}
+      </View>
+    );
+  }
 
   return (
     <View
@@ -132,9 +171,22 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     width: '100%',
-    height: 48,
+    minHeight: 48,
     padding: TRACK_PADDING,
     borderWidth: TRACK_BORDER,
+  },
+  stackedTrack: {
+    width: '100%',
+    gap: 8,
+  },
+  stackedSegment: {
+    width: '100%',
+    minHeight: 48,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1,
   },
   indicator: {
     position: 'absolute',
@@ -144,7 +196,7 @@ const styles = StyleSheet.create({
   },
   segment: {
     flex: 1,
-    height: '100%',
+    minHeight: 40,
     justifyContent: 'center',
     alignItems: 'center',
   },

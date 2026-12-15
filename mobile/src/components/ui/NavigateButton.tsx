@@ -52,7 +52,7 @@ export const NavigateButton: React.FC<NavigateButtonProps> = ({
           {label}
         </AppText>
         {subLabel ? (
-          <AppText variant="small" tone="muted" style={styles.subLabelText} numberOfLines={2}>
+          <AppText variant="small" tone="muted" style={styles.subLabelText}>
             {subLabel}
           </AppText>
         ) : null}

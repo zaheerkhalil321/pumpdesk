@@ -4,6 +4,7 @@ import type { LucideIcon } from 'lucide-react-native';
 import { ChevronRight } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { AppText } from '@/components/ui';
+import { useLargeText } from '@/hooks/useLargeText';
 import { useTheme } from '@/theme';
 import { fontFamilies } from '@/theme/typography';
 
@@ -33,6 +34,8 @@ export const SettingsRow: React.FC<SettingsRowProps> = ({
   showDivider = true,
 }) => {
   const { colors, radius, iconSizes } = useTheme();
+  // With large text the value goes under the label, so neither is squeezed into half the row.
+  const stackValue = useLargeText() && !!value && !right;
 
   const tints: Record<SettingsTint, { fg: string; bg: string }> = {
     teal: { fg: colors.primary, bg: colors.primarySoft },
@@ -68,19 +71,23 @@ export const SettingsRow: React.FC<SettingsRowProps> = ({
           showDivider ? { borderBottomColor: colors.border, borderBottomWidth: 1 } : null,
         ]}
       >
-        <AppText
-          style={[styles.label, { color: destructive ? colors.danger : colors.heading }]}
-          numberOfLines={1}
-        >
-          {label}
-        </AppText>
+        <View style={styles.labelBox}>
+          <AppText
+            style={[styles.label, { color: destructive ? colors.danger : colors.heading }]}
+          >
+            {label}
+          </AppText>
+          {stackValue ? (
+            <AppText style={[styles.value, { color: colors.mutedForeground }]}>{value}</AppText>
+          ) : null}
+        </View>
         {right ? (
           // Fixed slot on the right so a Switch lines up with chevrons and values above it.
           <View style={styles.rightSlot}>{right}</View>
         ) : (
           <View style={styles.right}>
-            {value ? (
-              <AppText style={[styles.value, { color: colors.mutedForeground }]} numberOfLines={1}>
+            {value && !stackValue ? (
+              <AppText style={[styles.value, { color: colors.mutedForeground }]}>
                 {value}
               </AppText>
             ) : null}
@@ -114,10 +121,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingRight: 16,
+    paddingVertical: 8,
     gap: 12,
   },
-  label: {
+  labelBox: {
     flexShrink: 1,
+  },
+  label: {
     fontFamily: fontFamilies.semibold,
     fontSize: 16,
   },

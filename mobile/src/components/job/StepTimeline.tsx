@@ -131,7 +131,6 @@ export const StepTimeline: React.FC<StepTimelineProps> = ({ job, onEditStep, onE
                     isCurrent ? styles.titleCurrent : styles.title,
                     { color: isDone || isCurrent ? colors.heading : colors.mutedForeground },
                   ]}
-                  numberOfLines={1}
                 >
                   {isDone ? STEP_LABELS[step].completed : TODO_LABEL[step]}
                 </AppText>
@@ -143,7 +142,7 @@ export const StepTimeline: React.FC<StepTimelineProps> = ({ job, onEditStep, onE
               </View>
 
               {isCurrent ? (
-                <AppText style={[styles.hint, { color: colors.mutedForeground }]} numberOfLines={1}>
+                <AppText style={[styles.hint, { color: colors.mutedForeground }]}>
                   {currentHint(job, step)}
                 </AppText>
               ) : null}

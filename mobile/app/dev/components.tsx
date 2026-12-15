@@ -363,15 +363,8 @@ export default function ComponentShowcaseScreen() {
           <Card tone="default">
             <EmptyState
               title="No jobs assigned today"
-              subtitle="Check upcoming jobs or contact dispatch if you expected a schedule."
+              subtitle="Contact dispatch if you expected a schedule."
             >
-              <Button
-                label="View upcoming jobs"
-                size="md"
-                variant="primary"
-                onPress={() => triggerToast('Switching to Upcoming')}
-                style={{ marginBottom: 12 }}
-              />
               <ContactDispatchButtons dispatchPhone="+12075550168" />
             </EmptyState>
           </Card>

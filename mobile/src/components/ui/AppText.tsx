@@ -16,6 +16,9 @@ export type TextTone =
   | 'primaryForeground'
   | 'disabled';
 
+/** Text grows with the phone's text size up to this, so large settings stay readable and still fit. */
+export const MAX_FONT_SCALE = 1.4;
+
 export interface AppTextProps extends TextProps {
   variant?: TypographyVariant;
   tone?: TextTone;
@@ -27,7 +30,7 @@ export const AppText: React.FC<AppTextProps> = ({
   tone = 'default',
   style,
   children,
-  maxFontSizeMultiplier = 1.4,
+  maxFontSizeMultiplier = MAX_FONT_SCALE,
   ...props
 }) => {
   const { colors, typography } = useTheme();

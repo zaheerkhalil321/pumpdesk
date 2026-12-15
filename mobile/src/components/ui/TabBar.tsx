@@ -4,6 +4,7 @@ import * as Haptics from 'expo-haptics';
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import { useTheme } from '@/theme';
 import { fontFamilies } from '@/theme/typography';
+import { MAX_FONT_SCALE } from './AppText';
 
 
 export const TabBar: React.FC<BottomTabBarProps> = ({
@@ -70,7 +71,12 @@ export const TabBar: React.FC<BottomTabBarProps> = ({
               ]}
             >
               {options.tabBarIcon?.({ focused, color, size: iconSizes.md })}
-              <Text numberOfLines={1} style={[styles.label, { color }]}>
+              <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                maxFontSizeMultiplier={MAX_FONT_SCALE}
+                style={[styles.label, { color }]}
+              >
                 {label}
               </Text>
             </View>

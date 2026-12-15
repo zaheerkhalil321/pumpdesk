@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { View, TextInput, TextInputProps, StyleSheet } from 'react-native';
 import { useTheme } from '@/theme';
-import { AppText } from './AppText';
+import { AppText, MAX_FONT_SCALE } from './AppText';
 
 export interface TextAreaProps
   extends Omit<TextInputProps, 'style' | 'multiline' | 'onContentSizeChange'> {
@@ -49,6 +49,7 @@ export const TextArea: React.FC<TextAreaProps> = ({
         ]}
       >
         <TextInput
+          maxFontSizeMultiplier={MAX_FONT_SCALE}
           {...inputProps}
           value={value}
           editable={editable}

@@ -5,6 +5,11 @@ import { Check, ArrowRight } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { Card, AppText, Button, CardTone } from '@/components/ui';
 import { JobCardDetails } from './JobCardDetails';
+import {
+  SpecialInstructionsCard,
+  SpecialInstructionsHint,
+} from '@/components/job/SpecialInstructionsCard';
+import { useSpecialInstructionsRead } from '@/hooks/useSpecialInstructionsRead';
 import { OperatorJob } from '@/api/types';
 import { formatTimeInZone } from '@/lib/dates';
 import { useTheme } from '@/theme';
@@ -42,6 +47,8 @@ export const JobCard: React.FC<JobCardProps> = ({
     transform: [{ scale: withSpring(pressed ? 0.98 : 1, { damping: 20, stiffness: 300 }) }],
   }));
 
+  const instructions = useSpecialInstructionsRead(job);
+  const canAcknowledge = instructions.canAcknowledge;
   const isCompleted = role === 'completed';
   const isNext = role === 'next';
   const isAcknowledged = !!job.acknowledgedAt;
@@ -49,6 +56,8 @@ export const JobCard: React.FC<JobCardProps> = ({
 
   // "10:30 AM" -> "10:30" + "AM"
   const [clock, meridiem] = formatTimeInZone(job.pourStartsAt, job.timezone).split(' ');
+  const onSiteBy = job.onSiteBy ? formatTimeInZone(job.onSiteBy, job.timezone) : null;
+  const leaveBy = job.onSiteBy && job.leaveBy ? formatTimeInZone(job.leaveBy, job.timezone) : null;
   // Status colours: done = green, next = solid teal, later = blue.
   const pill = isCompleted
     ? { text: colors.done, background: colors.doneSoft }
@@ -57,7 +66,7 @@ export const JobCard: React.FC<JobCardProps> = ({
       : { text: colors.info, background: colors.infoSoft };
 
   const handleAcknowledge = () => {
-    if (!onAcknowledge) return;
+    if (!onAcknowledge || !canAcknowledge) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     onAcknowledge(job.id);
   };
@@ -86,12 +95,17 @@ export const JobCard: React.FC<JobCardProps> = ({
           accessibilityRole="button"
           accessibilityLabel={`${ROLE_LABEL[role]} job at ${clock} ${meridiem}, ${job.site.street ?? job.site.label}`}
         >
-          <View style={styles.headRow}>
-            <View style={styles.timeBlock}>
-              <AppText style={[styles.clock, { color: colors.heading }]}>{clock}</AppText>
-              <AppText style={[styles.meridiem, { color: colors.mutedForeground }]}>
-                {meridiem}
+          <View style={styles.headRow} testID="job-card-head-row">
+            <View style={styles.timeColumn}>
+              <AppText variant="overline" tone="muted">
+                Pour starts
               </AppText>
+              <View style={styles.timeBlock}>
+                <AppText style={[styles.clock, { color: colors.heading }]}>{clock}</AppText>
+                <AppText style={[styles.meridiem, { color: colors.mutedForeground }]}>
+                  {meridiem}
+                </AppText>
+              </View>
             </View>
             <View
               style={[styles.pill, { backgroundColor: pill.background, borderRadius: radius.full }]}
@@ -105,8 +119,16 @@ export const JobCard: React.FC<JobCardProps> = ({
             </View>
           </View>
 
+          {onSiteBy ? (
+            <AppText variant="bodyStrong" tone="heading" style={styles.arriveBy}>
+              {leaveBy ? `Leave by ${leaveBy} · On site by ${onSiteBy}` : `On site by ${onSiteBy}`}
+            </AppText>
+          ) : null}
+
           <JobCardDetails job={job} />
         </Pressable>
+
+        <SpecialInstructionsCard job={job} compact />
 
         {isNext ? (
           <View style={styles.actions}>
@@ -122,11 +144,16 @@ export const JobCard: React.FC<JobCardProps> = ({
                   variant="primary"
                   size="md"
                   loading={isAcknowledging}
+                  disabled={!canAcknowledge}
                   onPress={handleAcknowledge}
                 />
-                <AppText style={[styles.caption, { color: colors.mutedForeground }]}>
-                  Dispatch will see you received it
-                </AppText>
+                {canAcknowledge ? (
+                  <AppText style={[styles.caption, { color: colors.mutedForeground }]}>
+                    Dispatch will see you received it
+                  </AppText>
+                ) : (
+                  <SpecialInstructionsHint />
+                )}
               </>
             )}
           </View>
@@ -138,13 +165,17 @@ export const JobCard: React.FC<JobCardProps> = ({
                 <ArrowRight size={18} color={colors.mutedForeground} strokeWidth={2} />
               </Pressable>
             ) : onAcknowledge ? (
-              <Button
-                label="Acknowledge"
-                variant="outline"
-                size="sm"
-                loading={isAcknowledging}
-                onPress={handleAcknowledge}
-              />
+              <>
+                <Button
+                  label="Acknowledge"
+                  variant="outline"
+                  size="sm"
+                  loading={isAcknowledging}
+                  disabled={!canAcknowledge}
+                  onPress={handleAcknowledge}
+                />
+                {canAcknowledge ? null : <SpecialInstructionsHint />}
+              </>
             ) : null}
           </View>
         ) : null}
@@ -167,8 +198,16 @@ const styles = StyleSheet.create({
   },
   headRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 8,
+    marginBottom: 8,
+  },
+  timeColumn: {
+    flexShrink: 1,
+  },
+  arriveBy: {
     marginBottom: 12,
   },
   timeBlock: {

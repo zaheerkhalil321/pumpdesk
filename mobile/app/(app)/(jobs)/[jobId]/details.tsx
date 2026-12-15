@@ -41,9 +41,8 @@ export default function CustomerDetailsScreen() {
   const jobName = job.jobName || job.customerName;
   const siteAddress = job.site.label;
   const pumpLabel = job.pump ? `${job.pump.unit} · ${job.pump.label}` : 'Standard';
-  const arriveShopTime = job.arriveShopBy
-    ? formatTimeInZone(job.arriveShopBy, job.timezone)
-    : '8:00 AM';
+  const onSiteTime = job.onSiteBy ? formatTimeInZone(job.onSiteBy, job.timezone) : null;
+  const leaveTime = job.onSiteBy && job.leaveBy ? formatTimeInZone(job.leaveBy, job.timezone) : null;
   const pourStartTime = formatTimeInZone(job.pourStartsAt, job.timezone);
 
   return (
@@ -136,15 +135,27 @@ export default function CustomerDetailsScreen() {
           <AppText variant="overline" tone="muted" style={styles.overline}>
             Schedule
           </AppText>
+          {leaveTime ? (
+            <View style={[styles.scheduleRow, styles.scheduleRowGap]}>
+              <AppText variant="body" tone="default">
+                Leave by
+              </AppText>
+              <AppText variant="bodyStrong" tone="heading">
+                {leaveTime}
+              </AppText>
+            </View>
+          ) : null}
+          {onSiteTime ? (
+            <View style={[styles.scheduleRow, styles.scheduleRowGap]}>
+              <AppText variant="body" tone="default">
+                On site by
+              </AppText>
+              <AppText variant="bodyStrong" tone="heading">
+                {onSiteTime}
+              </AppText>
+            </View>
+          ) : null}
           <View style={styles.scheduleRow}>
-            <AppText variant="body" tone="default">
-              Arrive at shop by
-            </AppText>
-            <AppText variant="bodyStrong" tone="heading">
-              {arriveShopTime}
-            </AppText>
-          </View>
-          <View style={[styles.scheduleRow, { marginTop: 6 }]}>
             <AppText variant="body" tone="default">
               Pour starts
             </AppText>
@@ -243,8 +254,13 @@ const styles = StyleSheet.create({
   },
   scheduleRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
     alignItems: 'center',
+    columnGap: 12,
+  },
+  scheduleRowGap: {
+    marginBottom: 6,
   },
   notesText: {
     lineHeight: 22,

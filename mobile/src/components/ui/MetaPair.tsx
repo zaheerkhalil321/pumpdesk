@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, StyleSheet, ViewStyle } from 'react-native';
 import { AppText } from './AppText';
+import { useLargeText } from '@/hooks/useLargeText';
 
 export interface MetaItem {
   label: string; // overline, e.g. "Pour starts"
@@ -15,9 +16,11 @@ export interface MetaPairProps {
 }
 
 export const MetaPair: React.FC<MetaPairProps> = ({ left, right, style }) => {
+  const largeText = useLargeText();
+  const columnStyle = largeText ? styles.columnStacked : styles.column;
   return (
-    <View style={[styles.container, style]}>
-      <View style={styles.column}>
+    <View style={[styles.container, largeText ? styles.containerStacked : null, style]}>
+      <View style={columnStyle}>
         <AppText variant="overline" tone="muted" style={styles.label}>
           {left.label}
         </AppText>
@@ -33,7 +36,7 @@ export const MetaPair: React.FC<MetaPairProps> = ({ left, right, style }) => {
 
       {right ? (
         <>
-          <View style={styles.column}>
+          <View style={columnStyle}>
             <AppText variant="overline" tone="muted" style={styles.label}>
               {right.label}
             </AppText>
@@ -59,8 +62,18 @@ const styles = StyleSheet.create({
     gap: 24,
     width: '100%',
   },
+  containerStacked: {
+    flexDirection: 'column',
+    gap: 12,
+  },
+  columnStacked: {
+    width: '100%',
+  },
   column: {
-    flex: 1,
+    flexShrink: 1,
+    flexGrow: 1,
+    flexBasis: 0,
+    minWidth: 0,
   },
   label: {
     marginBottom: 4,

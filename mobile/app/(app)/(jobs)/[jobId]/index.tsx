@@ -21,7 +21,8 @@ import { JobProgressHero } from '@/components/job/JobProgressHero';
 import { StepTimeline } from '@/components/job/StepTimeline';
 import { WorkTicketCard } from '@/components/job/WorkTicketCard';
 import { NextStopCard } from '@/components/job/NextStopCard';
-import { SiteInstructionsCard } from '@/components/job/SiteInstructionsCard';
+import { SpecialInstructionsCard } from '@/components/job/SpecialInstructionsCard';
+import { AcknowledgeJobButton } from '@/components/job/AcknowledgeJobButton';
 import {
   useJob,
   useTodayJobs,
@@ -127,42 +128,50 @@ export default function JobScreen() {
     setEditError(undefined);
   };
 
-  // MetaPair display logic:
-  // Before arriving at shop: Arrive by & Pump
-  // From arrive shop to arrive site: Pour starts & Pump
-  // On site: Only Pump
+  // Header details. Leave-by (when driving from the shop), on-site and pour time all show before and after the job is acknowledged
+  // (the on-site time is left out when dispatch set none). Once on site only the pump remains.
   const renderMetaPair = () => {
-    if (progressState === 'not_acknowledged' || progressState === 'acknowledged') {
-      const arriveByTime = job.arriveShopBy
-        ? formatTimeInZone(job.arriveShopBy, job.timezone)
-        : '8:00 AM';
+    if (progressState === 'departed_site') return null; // the check line below replaces the details
+
+    const pourTime = formatTimeInZone(job.pourStartsAt, job.timezone);
+    const onSiteTime = job.onSiteBy ? formatTimeInZone(job.onSiteBy, job.timezone) : null;
+    const leaveTime = job.onSiteBy && job.leaveBy ? formatTimeInZone(job.leaveBy, job.timezone) : null;
+    const pumpItem = { label: 'Pump', value: pumpLabel };
+
+    if (progressState === 'arrived_site') {
+      return <MetaPair left={pumpItem} style={styles.metaPair} />;
+    }
+
+    if (onSiteTime && leaveTime) {
       return (
-        <MetaPair
-          left={{ label: 'Arrive at shop by', value: arriveByTime }}
-          right={{ label: 'Pump', value: pumpLabel }}
-          style={styles.metaPair}
-        />
+        <View style={styles.metaStack}>
+          <MetaPair
+            left={{ label: 'Leave by', value: leaveTime }}
+            right={{ label: 'On site by', value: onSiteTime }}
+            style={styles.metaPair}
+          />
+          <MetaPair left={{ label: 'Pour starts', value: pourTime }} right={pumpItem} style={styles.metaPair} />
+        </View>
       );
     }
 
-    if (progressState === 'arrived_shop' || progressState === 'departed_shop') {
-      const pourTime = formatTimeInZone(job.pourStartsAt, job.timezone);
+    if (onSiteTime) {
       return (
-        <MetaPair
-          left={{ label: 'Pour starts', value: pourTime }}
-          right={{ label: 'Pump', value: pumpLabel }}
-          style={styles.metaPair}
-        />
+        <View style={styles.metaStack}>
+          <MetaPair
+            left={{ label: 'On site by', value: onSiteTime }}
+            right={{ label: 'Pour starts', value: pourTime }}
+            style={styles.metaPair}
+          />
+          <MetaPair left={pumpItem} style={styles.metaPair} />
+        </View>
       );
     }
 
-    // Left the site: the check line below replaces the details
-    if (progressState === 'departed_site') return null;
-
-    // On site: Only pump
     return (
       <MetaPair
-        left={{ label: 'Pump', value: pumpLabel }}
+        left={{ label: 'Pour starts', value: pourTime }}
+        right={pumpItem}
         style={styles.metaPair}
       />
     );
@@ -233,8 +242,8 @@ export default function JobScreen() {
           {renderMetaPair()}
         </View>
 
-        {/* Dispatch's instructions for the operator, right where they look first */}
-        <SiteInstructionsCard text={job.notesForOperator} />
+        {/* Power lines, unfold side, jobsite instructions, equipment: read before acknowledging */}
+        <SpecialInstructionsCard job={job} />
 
         {/* Done Step Rows */}
         <View style={styles.stepsCardWrapper}>
@@ -256,13 +265,10 @@ export default function JobScreen() {
         {!job.isCancelled ? (
           <View style={styles.actionsSection}>
             {progressState === 'not_acknowledged' ? (
-              <Button
-                label="Acknowledge job"
-                variant="primary"
-                size="lg"
+              <AcknowledgeJobButton
+                job={job}
                 loading={acknowledgeMutation.isPending}
-                onPress={handleAcknowledge}
-                caption="Dispatch will see you received it"
+                onAcknowledge={handleAcknowledge}
               />
             ) : progressState === 'acknowledged' ? (
               <View style={styles.buttonStack}>
@@ -451,6 +457,9 @@ const styles = StyleSheet.create({
   },
   metaPair: {
     marginTop: 4,
+  },
+  metaStack: {
+    gap: 12,
   },
   stepsCardWrapper: {
     marginTop: 8,

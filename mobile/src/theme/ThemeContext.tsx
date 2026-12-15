@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import { useColorScheme } from 'react-native';
+import { Appearance, useColorScheme } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SystemUI from 'expo-system-ui';
 import { lightColors, darkColors, ColorTheme } from './colors';
@@ -35,6 +35,12 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       }
     }).catch(() => {});
   }, []);
+
+  // Tell the phone about a theme picked in the app, so the clock, keyboard and system screens match it.
+  // Otherwise a light app on a phone in dark mode shows a white clock on white.
+  useEffect(() => {
+    Appearance.setColorScheme(mode === 'system' ? 'unspecified' : mode);
+  }, [mode]);
 
   const isDark = mode === 'system' ? systemScheme === 'dark' : mode === 'dark';
   const colors = isDark ? darkColors : lightColors;

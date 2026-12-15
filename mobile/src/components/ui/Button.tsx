@@ -79,13 +79,13 @@ export const Button: React.FC<ButtonProps> = ({
     }
 
     const base: ViewStyle = {
-      height: getHeight(),
+      minHeight: Math.max(getHeight() ?? 0, heights.minTouchTarget),
+      paddingVertical: spacing.sm,
       borderRadius: radius.md,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
       paddingHorizontal: spacing.base,
-      minHeight: heights.minTouchTarget,
       transform: [{ scale: pressed && !disabled ? 0.98 : 1 }],
     };
 
@@ -174,6 +174,7 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   contentRow: {
+    flexShrink: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',

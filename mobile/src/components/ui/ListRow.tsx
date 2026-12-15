@@ -57,7 +57,7 @@ export const ListRow: React.FC<ListRowProps> = ({
         <AppText
           variant="bodyStrong"
           tone={destructive ? 'danger' : 'default'}
-          numberOfLines={1}
+          style={styles.labelText}
         >
           {label}
         </AppText>
@@ -65,7 +65,7 @@ export const ListRow: React.FC<ListRowProps> = ({
 
       <View style={styles.right}>
         {value ? (
-          <AppText variant="body" tone="muted" style={styles.valueText} numberOfLines={1}>
+          <AppText variant="body" tone="muted" style={styles.valueText}>
             {value}
           </AppText>
         ) : null}
@@ -100,8 +100,13 @@ const styles = StyleSheet.create({
   right: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexShrink: 1,
+  },
+  labelText: {
+    flexShrink: 1,
   },
   valueText: {
+    flexShrink: 1,
     marginRight: 6,
   },
 });

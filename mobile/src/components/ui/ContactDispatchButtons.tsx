@@ -7,6 +7,7 @@ import { fontFamilies } from '@/theme/typography';
 import { openTextDispatch, openCallDispatch } from '@/features/contact-dispatch';
 import { AppText } from './AppText';
 import { useDispatchPhone } from '@/hooks/useDispatchPhone';
+import { useLargeText } from '@/hooks/useLargeText';
 
 export interface ContactDispatchButtonsProps {
   /** Leave out to use the company's dispatch number (see useDispatchPhone). */
@@ -20,6 +21,7 @@ export const ContactDispatchButtons: React.FC<ContactDispatchButtonsProps> = ({
 }) => {
   const { colors, radius, iconSizes } = useTheme();
   const companyPhone = useDispatchPhone();
+  const largeText = useLargeText();
   const dispatchPhone = given || companyPhone;
 
   if (!dispatchPhone) {
@@ -41,11 +43,15 @@ export const ContactDispatchButtons: React.FC<ContactDispatchButtonsProps> = ({
   };
 
   return (
-    <View style={[styles.container, style]}>
+    <View
+      style={[styles.container, largeText ? styles.containerStacked : null, style]}
+      testID="contact-dispatch-buttons"
+    >
       <Pressable
         onPress={handleText}
         style={({ pressed }) => [
           styles.button,
+          largeText ? styles.buttonStacked : null,
           {
             borderRadius: radius.md,
             borderColor: colors.primarySoftBorder,
@@ -70,6 +76,7 @@ export const ContactDispatchButtons: React.FC<ContactDispatchButtonsProps> = ({
         onPress={handleCall}
         style={({ pressed }) => [
           styles.button,
+          largeText ? styles.buttonStacked : null,
           {
             borderRadius: radius.md,
             borderColor: colors.primarySoftBorder,
@@ -100,18 +107,30 @@ const styles = StyleSheet.create({
     gap: 12,
     width: '100%',
   },
+  containerStacked: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
+  },
   button: {
     flex: 1,
-    height: 48,
+    minHeight: 48,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1.5,
   },
+  buttonStacked: {
+    flex: 0,
+    width: '100%',
+  },
   icon: {
     marginRight: 8,
   },
   label: {
+    flexShrink: 1,
+    textAlign: 'center',
     fontFamily: fontFamilies.semibold,
     fontSize: 17,
   },

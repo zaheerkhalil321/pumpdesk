@@ -24,6 +24,15 @@ export interface Place {
   lng: number | null;
 }
 
+export type EquipmentUnit = 'ft' | 'm' | 'count';
+
+/** One "Equipment & supplies" line dispatch put on the order, e.g. 150 ft of 4" hose. */
+export interface JobEquipment {
+  name: string;
+  quantity: number;
+  unit: EquipmentUnit;
+}
+
 export interface OperatorJob {
   id: string;
   jobNumber: string; // "ORD-1525"
@@ -32,11 +41,15 @@ export interface OperatorJob {
   site: Place;
   shop: Place & { name: string }; // the operator's home yard
   timezone: string; // IANA, e.g. "America/New_York". Show every time in this zone.
-  arriveShopBy: string | null; // ISO instant
+  onSiteBy: string | null; // ISO instant: when the pump must be on site (pour start less set-up)
+  leaveBy: string | null; // ISO instant: when to leave the shop or yard; null when coming straight from the job before
   pourStartsAt: string; // ISO instant
   pump: { unit: string; label: string } | null; // { unit: "02", label: "28m boom" }
   estimatedYards: number;
   notesForOperator: string | null; // dispatch notes shown to the operator
+  powerLines: boolean; // power lines on site (missing on an older database = false)
+  unfoldSide: string | null; // "Driver side"
+  equipment: JobEquipment[]; // equipment & supplies for the job (missing = [])
   siteContact: { name: string; role: string | null; phone: string | null } | null;
   isCancelled: boolean;
   changedSinceSeen: boolean; // dispatch changed time or address since the operator last opened it
