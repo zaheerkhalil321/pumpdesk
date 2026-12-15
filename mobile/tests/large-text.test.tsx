@@ -21,12 +21,14 @@ jest.mock('react-native-reanimated', () => {
     useAnimatedStyle: () => ({}),
     useSharedValue: (v: number) => ({ value: v }),
     withSpring: (v: number) => v,
+    withTiming: (v: number) => v,
+    Easing: { out: () => () => 0, cubic: () => 0 },
     interpolateColor: () => '',
   };
 });
 jest.mock('lucide-react-native', () => {
   const Icon = () => null;
-  const names = ['Check', 'ArrowRight', 'AlertTriangle', 'ClipboardList', 'Compass', 'Package', 'Zap', 'MapPin', 'Truck', 'Droplets', 'MessageSquare', 'Phone'];
+  const names = ['Check', 'ArrowRight', 'AlertTriangle', 'ClipboardList', 'Compass', 'Package', 'Zap', 'MapPin', 'Truck', 'Droplets', 'MessageSquare', 'Phone', 'ChevronDown'];
   return Object.fromEntries([['__esModule', true], ...names.map((n) => [n, Icon])]);
 });
 jest.mock('expo-router', () => ({

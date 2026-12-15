@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, StyleSheet, TouchableOpacity } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useCollapsingHeader } from '@/hooks/useCollapsingHeader';
 import { Phone, MessageCircle } from 'lucide-react-native';
 import {
   Screen,
@@ -20,6 +21,7 @@ import { useTheme } from '@/theme';
 export default function CustomerDetailsScreen() {
   const { jobId } = useLocalSearchParams<{ jobId: string }>();
   const router = useRouter();
+  const collapsingHeader = useCollapsingHeader();
   const { colors, iconSizes } = useTheme();
 
   const { data: job, isLoading } = useJob(jobId);
@@ -48,13 +50,20 @@ export default function CustomerDetailsScreen() {
   return (
     <View style={styles.root}>
       <NavyHeader
+        {...collapsingHeader.header}
         backLabel="Job"
         onBack={() => router.back()}
         heading="Customer & details"
         badge={<Badge label={jobName} tone="primary" />}
       />
 
-      <Screen scroll padded headerBackground="navy" contentContainerStyle={styles.content}>
+      <Screen
+        scroll
+        padded
+        headerBackground="navy"
+        contentContainerStyle={styles.content}
+        {...collapsingHeader.screen}
+      >
         {/* 1. CUSTOMER */}
         <View style={styles.section}>
           <AppText variant="overline" tone="muted" style={styles.overline}>

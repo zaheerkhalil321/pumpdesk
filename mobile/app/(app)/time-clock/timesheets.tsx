@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { View, StyleSheet, Pressable, Platform } from 'react-native';
 import { useRouter } from 'expo-router';
 import { ChevronLeft, ChevronRight, Clock, CalendarDays } from 'lucide-react-native';
-import { Screen, AppText, EmptyState } from '@/components/ui';
+import { Screen, AppText, EmptyState, BackButton } from '@/components/ui';
 import { DayCard } from '@/components/timeclock/DayCard';
 import { WeekChart } from '@/components/timeclock/WeekChart';
 import { DatePickerSheet } from '@/components/timeclock/DatePickerSheet';
@@ -44,17 +44,7 @@ export default function TimesheetsScreen() {
   return (
     <Screen scroll padded bottomInset={false}>
       <View style={styles.content}>
-        <Pressable
-          onPress={() => router.back()}
-          style={styles.back}
-          accessibilityRole="button"
-          accessibilityLabel="Back to Time clock"
-        >
-          <ChevronLeft size={iconSizes.sm} color={colors.heading} strokeWidth={2.2} />
-          <AppText variant="small" tone="heading">
-            Time clock
-          </AppText>
-        </Pressable>
+        <BackButton onPress={() => router.back()} label="Time clock" />
 
         <AppText variant="display" tone="heading" accessibilityRole="header" style={styles.title}>
           My timesheets
@@ -155,15 +145,8 @@ export default function TimesheetsScreen() {
 
 const styles = StyleSheet.create({
   content: {
-    paddingTop: 16,
+    paddingTop: 0, // back button right under the status bar, as on the job screens
     paddingBottom: 40,
-  },
-  back: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-    minHeight: 44,
-    alignSelf: 'flex-start',
   },
   title: {
     marginTop: 4,

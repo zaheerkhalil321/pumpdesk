@@ -20,7 +20,8 @@ export const COUNTRIES: Record<CountryCode, Country> = {
   PK: { code: 'PK', dial: '92', name: 'Pakistan', nationalLength: 10, placeholder: '300 1234567' },
 };
 
-export const COUNTRY_LIST: Country[] = [COUNTRIES.US, COUNTRIES.PK];
+/** Countries offered on the sign-in screen: the US only. Pakistan stays above only so numbers already saved still show correctly. */
+export const COUNTRY_LIST: Country[] = [COUNTRIES.US];
 
 /**
  * Clean digits from any input string.

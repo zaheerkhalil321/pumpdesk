@@ -4,6 +4,7 @@ import {
   StyleSheet,
   RefreshControl,
   ScrollView,
+  Pressable,
   // TouchableOpacity, // v2: notification bell is hidden for now
 } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -19,6 +20,7 @@ import {
 } from '@/components/ui';
 import { OfflineBar } from '@/components/ui/OfflineBar';
 import { JobCard } from '@/components/jobs/JobCard';
+import { AccordionChevron, Collapsible } from '@/components/ui/Collapsible';
 import { useAuth } from '@/hooks/useAuth';
 import { useTodayJobs, useUpcomingJobs, useAcknowledgeJob } from '@/hooks/useJobs';
 import { useOnline } from '@/hooks/useOnline';
@@ -36,6 +38,10 @@ export default function JobsScreen() {
 
   const [tabIndex, setTabIndex] = useState(0); // 0 = Today, 1 = Upcoming
   const [pulling, setPulling] = useState(false);
+  // Upcoming days the operator folded away; every day starts open.
+  const [closedDays, setClosedDays] = useState<string[]>([]);
+  const toggleDay = (day: string) =>
+    setClosedDays((days) => (days.includes(day) ? days.filter((d) => d !== day) : [...days, day]));
 
   const {
     data: todayJobs = [],
@@ -205,6 +211,7 @@ export default function JobsScreen() {
             <EmptyState
               title="No more jobs this week"
               subtitle="Dispatched jobs for the rest of the week show here."
+              image={require('@/../assets/images/pump-truck-empty.png')}
             >
               <ContactDispatchButtons />
             </EmptyState>
@@ -212,20 +219,36 @@ export default function JobsScreen() {
             <View style={styles.upcomingContainer}>
               {Object.entries(upcomingByDate).map(([dateHeading, jobs]) => (
                 <View key={dateHeading} style={styles.dateGroup}>
-                  <AppText variant="headline" tone="heading" style={styles.dateGroupHeading}>
-                    {dateHeading}
-                  </AppText>
-                  {jobs.map((job, idx) => (
-                    <JobCard
-                      key={job.id}
-                      job={job}
-                      role="later"
-                      index={idx}
-                      onPress={() => router.push(`/(app)/(jobs)/${job.id}` as any)}
-                      onAcknowledge={handleAcknowledge}
-                      isAcknowledging={acknowledgeMutation.isPending}
-                    />
-                  ))}
+                  <Pressable
+                    onPress={() => toggleDay(dateHeading)}
+                    style={styles.dateGroupHeading}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${dateHeading}, ${jobs.length} ${jobs.length === 1 ? 'job' : 'jobs'}`}
+                    accessibilityState={{ expanded: !closedDays.includes(dateHeading) }}
+                  >
+                    <View style={styles.dateGroupTitle}>
+                      <AppText variant="headline" tone="heading">
+                        {dateHeading}
+                      </AppText>
+                      <AppText variant="small" tone="muted">
+                        {jobs.length} {jobs.length === 1 ? 'job' : 'jobs'}
+                      </AppText>
+                    </View>
+                    <AccordionChevron open={!closedDays.includes(dateHeading)} tone="plain" />
+                  </Pressable>
+                  <Collapsible open={!closedDays.includes(dateHeading)}>
+                    {jobs.map((job, idx) => (
+                      <JobCard
+                        key={job.id}
+                        job={job}
+                        role="later"
+                        index={idx}
+                        onPress={() => router.push(`/(app)/(jobs)/${job.id}` as any)}
+                        onAcknowledge={handleAcknowledge}
+                        isAcknowledging={acknowledgeMutation.isPending}
+                      />
+                    ))}
+                  </Collapsible>
                 </View>
               ))}
             </View>
@@ -292,6 +315,14 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   dateGroupHeading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    minHeight: 48,
     marginBottom: 12,
+  },
+  dateGroupTitle: {
+    flex: 1,
   },
 });

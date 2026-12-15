@@ -92,7 +92,7 @@ const styles = StyleSheet.create({
   bar: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingTop: 10,
+    paddingTop: 13,
     paddingHorizontal: 12,
     borderWidth: 1,
     borderBottomWidth: 0,

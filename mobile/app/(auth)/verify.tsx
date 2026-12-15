@@ -1,24 +1,22 @@
 import React, { useState, useEffect } from 'react';
 import { View, StyleSheet, TouchableOpacity } from 'react-native';
 import { useRouter } from 'expo-router';
-import { ChevronLeft } from 'lucide-react-native';
 import {
   Screen,
   AppText,
   Button,
   OtpInput,
   ContactDispatchSheet,
+  BackButton,
 } from '@/components/ui';
 import { AuthHeader } from '@/components/auth/AuthHeader';
 import { useAuth } from '@/hooks/useAuth';
 import { ApiError } from '@/api';
 import { maskPhoneNumber } from '@/lib/phone';
 import { formatCountdown, secondsUntilResend } from '@/features/otp';
-import { useTheme } from '@/theme';
 
 export default function VerifyScreen() {
   const router = useRouter();
-  const { colors, iconSizes } = useTheme();
   const { pendingPhone, codeSentAt, verifyCode, sendCode } = useAuth();
 
   const [code, setCode] = useState('');
@@ -83,19 +81,9 @@ export default function VerifyScreen() {
       <View style={styles.content}>
         <View>
           {/* Top Left Back Arrow Icon Only */}
-          <TouchableOpacity
-            onPress={() => router.back()}
-            style={styles.backButton}
-            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-            accessibilityRole="button"
-            accessibilityLabel="Back"
-          >
-            <ChevronLeft
-              size={iconSizes.md + 2}
-              color={colors.foreground}
-              strokeWidth={iconSizes.strokeWidth}
-            />
-          </TouchableOpacity>
+          <View style={styles.backButton}>
+            <BackButton onPress={() => router.back()} />
+          </View>
 
           {/* Centered Logo */}
           <AuthHeader showForOperators={false} style={styles.header} />
@@ -206,14 +194,11 @@ export default function VerifyScreen() {
 const styles = StyleSheet.create({
   content: {
     flex: 1,
-    paddingTop: 8,
+    paddingTop: 0, // back button right under the status bar, as on the job screens
     justifyContent: 'space-between',
     minHeight: 620,
   },
   backButton: {
-    width: 44,
-    height: 44,
-    justifyContent: 'center',
     marginBottom: 8,
   },
   header: {

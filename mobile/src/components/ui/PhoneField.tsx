@@ -42,6 +42,8 @@ export const PhoneField: React.FC<PhoneFieldProps> = ({
   const { colors, heights, radius, spacing, typography, iconSizes } = useTheme();
   const [isFocused, setIsFocused] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  // With one country there is nothing to pick.
+  const canChangeCountry = !!onCountryChange && COUNTRY_LIST.length > 1;
   const current = COUNTRIES[country];
 
   const handleChange = (text: string) => {
@@ -74,10 +76,10 @@ export const PhoneField: React.FC<PhoneFieldProps> = ({
         ]}
       >
         <Pressable
-          onPress={onCountryChange ? () => setPickerOpen(true) : undefined}
-          disabled={!onCountryChange || !editable}
+          onPress={canChangeCountry ? () => setPickerOpen(true) : undefined}
+          disabled={!canChangeCountry || !editable}
           accessibilityRole="button"
-          accessibilityLabel={`Country: ${current.name} +${current.dial}. Change country`}
+          accessibilityLabel={`Country: ${current.name} +${current.dial}${canChangeCountry ? '. Change country' : ''}`}
           style={[
             styles.countryPill,
             {
@@ -89,7 +91,7 @@ export const PhoneField: React.FC<PhoneFieldProps> = ({
           <AppText variant="body" tone="default" style={styles.countryCode}>
             {current.code} +{current.dial}
           </AppText>
-          {onCountryChange ? (
+          {canChangeCountry ? (
             <ChevronDown
               size={iconSizes.sm}
               color={colors.mutedForeground}
@@ -126,11 +128,11 @@ export const PhoneField: React.FC<PhoneFieldProps> = ({
           {error}
         </AppText>
       ) : helperText ? (
-        <AppText variant="small" tone="muted" style={styles.bottomText}>
+        <AppText variant="body" tone="muted" style={styles.bottomText}>
           {helperText}
         </AppText>
       ) : null}
-      {onCountryChange ? (
+      {canChangeCountry ? (
         <OptionSheet
           visible={pickerOpen}
           title="Country"

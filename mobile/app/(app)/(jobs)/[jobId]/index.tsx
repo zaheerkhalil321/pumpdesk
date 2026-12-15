@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { View, StyleSheet, TouchableOpacity } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useCollapsingHeader } from '@/hooks/useCollapsingHeader';
 import { Truck } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import {
@@ -47,6 +48,9 @@ import { useTheme } from '@/theme';
 export default function JobScreen() {
   const { jobId } = useLocalSearchParams<{ jobId: string }>();
   const router = useRouter();
+  const collapsingHeader = useCollapsingHeader();
+  // A job opened from a text link has no Jobs list under it, so Back goes to the list instead.
+  const goBack = () => (router.canGoBack() ? router.back() : router.replace('/(app)/(jobs)'));
   const { colors, iconSizes } = useTheme();
 
   const { data: job, isLoading } = useJob(jobId);
@@ -68,7 +72,7 @@ export default function JobScreen() {
   if (isLoading || !job) {
     return (
       <View style={styles.loadingContainer}>
-        <NavyHeader backLabel="Jobs" onBack={() => router.back()} />
+        <NavyHeader backLabel="Jobs" onBack={goBack} />
         <Screen padded>
           <AppText variant="body" tone="muted" style={{ marginTop: 24, textAlign: 'center' }}>
             Loading job details...
@@ -206,8 +210,9 @@ export default function JobScreen() {
   return (
     <View style={styles.root}>
       <NavyHeader
+        {...collapsingHeader.header}
         backLabel="Jobs"
-        onBack={() => router.back()}
+        onBack={goBack}
         heading={jobTitle}
         subheading={siteAddress}
         badge={
@@ -218,7 +223,13 @@ export default function JobScreen() {
         }
       />
 
-      <Screen scroll padded headerBackground="navy" contentContainerStyle={styles.content}>
+      <Screen
+        scroll
+        padded
+        headerBackground="navy"
+        contentContainerStyle={styles.content}
+        {...collapsingHeader.screen}
+      >
         {/* Cancelled Banner */}
         {job.isCancelled ? (
           <View style={[styles.banner, { backgroundColor: colors.dangerSoft, borderColor: colors.danger }]}>

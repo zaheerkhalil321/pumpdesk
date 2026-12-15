@@ -51,6 +51,8 @@ export const ProfileHeader: React.FC<ProfileHeaderProps> = ({
           },
         ]}
       >
+        {/* Pulling the page down shows this instead of the white page background above the header. */}
+        <View style={[styles.overscroll, { backgroundColor: colors.navy }]} pointerEvents="none" />
         <AppText style={[styles.coverTitle, { color: colors.navyForeground }]} accessibilityRole="header">
           Profile
         </AppText>
@@ -115,6 +117,13 @@ export const ProfileHeader: React.FC<ProfileHeaderProps> = ({
 
 const styles = StyleSheet.create({
   cover: {},
+  overscroll: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: '100%',
+    height: 1000,
+  },
   coverTitle: {
     fontFamily: fontFamilies.extrabold,
     fontSize: 30,

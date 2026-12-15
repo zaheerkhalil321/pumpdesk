@@ -1,6 +1,7 @@
 export * from './AppText';
 export * from './Screen';
 export * from './NavyHeader';
+export * from './BackButton';
 export * from './Button';
 export * from './NavigateButton';
 export * from './Badge';

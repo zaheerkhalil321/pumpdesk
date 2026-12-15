@@ -8,6 +8,8 @@ import { fontFamilies } from '@/theme/typography';
 
 export interface JobCardDetailsProps {
   job: OperatorJob;
+  /** 'summary': customer and address. 'chips': yards and pump. Default both. */
+  part?: 'all' | 'summary' | 'chips';
 }
 
 interface ChipProps {
@@ -30,13 +32,13 @@ const Chip: React.FC<ChipProps> = ({ icon, label }) => {
   );
 };
 
-export const JobCardDetails: React.FC<JobCardDetailsProps> = ({ job }) => {
+export const JobCardDetails: React.FC<JobCardDetailsProps> = ({ job, part = 'all' }) => {
   const { colors } = useTheme();
   const street = job.site.street || job.site.label;
   const address = job.site.town ? `${street}, ${job.site.town}` : street;
 
-  return (
-    <View>
+  const summary = (
+    <>
       <AppText style={[styles.customer, { color: colors.heading }]}>
         {job.customerName}
       </AppText>
@@ -46,18 +48,27 @@ export const JobCardDetails: React.FC<JobCardDetailsProps> = ({ job }) => {
           {address}
         </AppText>
       </View>
-      <View style={styles.chips}>
+    </>
+  );
+  const chips = (
+    <View style={[styles.chips, part === 'chips' && styles.chipsAlone]}>
+      <Chip
+        icon={<Droplets size={13} color={colors.primary} strokeWidth={2.2} />}
+        label={`${job.estimatedYards} ${job.estimatedYards === 1 ? 'yard' : 'yards'}`}
+      />
+      {job.pump ? (
         <Chip
-          icon={<Droplets size={13} color={colors.primary} strokeWidth={2.2} />}
-          label={`${job.estimatedYards} ${job.estimatedYards === 1 ? 'yard' : 'yards'}`}
+          icon={<Truck size={13} color={colors.primary} strokeWidth={2.2} />}
+          label={job.pump.label}
         />
-        {job.pump ? (
-          <Chip
-            icon={<Truck size={13} color={colors.primary} strokeWidth={2.2} />}
-            label={job.pump.label}
-          />
-        ) : null}
-      </View>
+      ) : null}
+    </View>
+  );
+
+  return (
+    <View>
+      {part !== 'chips' ? summary : null}
+      {part !== 'summary' ? chips : null}
     </View>
   );
 };
@@ -84,6 +95,9 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: 8,
     marginTop: 12,
+  },
+  chipsAlone: {
+    marginTop: 14,
   },
   chip: {
     flexDirection: 'row',

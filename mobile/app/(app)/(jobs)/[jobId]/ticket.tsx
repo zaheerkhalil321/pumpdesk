@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { View, StyleSheet, Image } from 'react-native';
+import { View, StyleSheet, Image, ScrollView, LayoutChangeEvent } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useCollapsingHeader } from '@/hooks/useCollapsingHeader';
 import {
   Screen,
   NavyHeader,
@@ -24,6 +25,19 @@ import { SectionTitle } from '@/components/ticket/SectionTitle';
 import { Clock, Droplets, Cable, ListChecks, MessageSquare, PenLine } from 'lucide-react-native';
 import { WorkTicketDraft, OperatorJob, TicketExtra } from '@/api/types';
 
+type TicketSection = 'times' | 'yards' | 'hose';
+const SECTION_ORDER: TicketSection[] = ['times', 'yards', 'hose'];
+/** The section each checked field is in. */
+const FIELD_SECTION: Record<string, TicketSection> = {
+  arrivedOnSiteAt: 'times',
+  startedPourAt: 'times',
+  finishedPourAt: 'times',
+  departedSiteAt: 'times',
+  yardsPumped: 'yards',
+  hose3inFt: 'hose',
+  hose4inFt: 'hose',
+};
+
 /** Minutes on site after the pour ends: washout and pack-up. */
 const MINUTES_AFTER_POUR = 30;
 
@@ -40,6 +54,7 @@ interface WorkTicketFormProps {
 
 function WorkTicketForm({ job, serverTicket, extrasList }: WorkTicketFormProps) {
   const router = useRouter();
+  const collapsingHeader = useCollapsingHeader();
   const { showAlert } = useTopAlert();
   const { colors } = useTheme();
   const saveMutation = useSaveTicket();
@@ -86,6 +101,9 @@ function WorkTicketForm({ job, serverTicket, extrasList }: WorkTicketFormProps) 
   >(null);
   const [timePickerError, setTimePickerError] = useState<string | undefined>();
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
+  // Where each section starts, so Submit can scroll to the first one with an error.
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const sectionY = useRef<Partial<Record<TicketSection, number>>>({});
 
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isReadOnly = job.ticketStatus === 'submitted';
@@ -205,6 +223,12 @@ function WorkTicketForm({ job, serverTicket, extrasList }: WorkTicketFormProps) 
         errMap[fieldName] = issue.message;
       });
       setValidationErrors(errMap);
+      const first = SECTION_ORDER.find((section) =>
+        Object.keys(errMap).some((field) => FIELD_SECTION[field] === section),
+      );
+      const y = first ? sectionY.current[first] : undefined;
+      if (y !== undefined) // The folded header covers the top of the page, so stop just below it.
+        scrollRef.current?.scrollTo({ y: Math.max(0, y - collapsingHeader.foldedHeight - 16), animated: true });
       return;
     }
 
@@ -220,6 +244,15 @@ function WorkTicketForm({ job, serverTicket, extrasList }: WorkTicketFormProps) 
     }
   };
 
+  // An error goes away as soon as the operator changes that field.
+  const clearError = (...fields: string[]) =>
+    setValidationErrors((prev) => {
+      if (!fields.some((field) => field in prev)) return prev;
+      const next = { ...prev };
+      fields.forEach((field) => delete next[field]);
+      return next;
+    });
+
   const handleSaveTimeField = (iso: string) => {
     setTimePickerError(undefined);
     if (activeTimeField === 'startedPour') {
@@ -228,6 +261,7 @@ function WorkTicketForm({ job, serverTicket, extrasList }: WorkTicketFormProps) 
         return;
       }
       setStartedPour(iso);
+      clearError('startedPourAt', 'finishedPourAt');
     } else if (activeTimeField === 'finishedPour') {
       if (startedPour && new Date(iso) <= new Date(startedPour)) {
         setTimePickerError('Finished pour must be after Started pour.');
@@ -235,6 +269,7 @@ function WorkTicketForm({ job, serverTicket, extrasList }: WorkTicketFormProps) 
       }
       setFinishedPour(iso);
       setDepartedSite(departAfterPour(iso));
+      clearError('finishedPourAt');
     } else if (activeTimeField === 'arrivedOnSite') {
       setArrivedOnSite(iso);
     } else if (activeTimeField === 'departedSite') {
@@ -260,6 +295,7 @@ function WorkTicketForm({ job, serverTicket, extrasList }: WorkTicketFormProps) 
   return (
     <View style={styles.root}>
       <NavyHeader
+        {...collapsingHeader.header}
         backLabel="Job"
         onBack={() => router.back()}
         heading="Work ticket"
@@ -273,9 +309,16 @@ function WorkTicketForm({ job, serverTicket, extrasList }: WorkTicketFormProps) 
         headerBackground="navy"
         keyboardAvoiding
         contentContainerStyle={styles.content}
+        scrollRef={scrollRef}
+        {...collapsingHeader.screen}
       >
         {/* 1. Times Section */}
-        <View style={styles.section}>
+        <View
+          style={styles.section}
+          onLayout={(e: LayoutChangeEvent) => {
+            sectionY.current.times = e.nativeEvent.layout.y;
+          }}
+        >
           <SectionTitle title="Times" icon={Clock} />
           <Card tone="default" style={{ padding: 0, overflow: 'hidden' }}>
             <ListRow
@@ -313,11 +356,19 @@ function WorkTicketForm({ job, serverTicket, extrasList }: WorkTicketFormProps) 
         </View>
 
         {/* 2. Yards Pumped Section */}
-        <View style={styles.section}>
+        <View
+          style={styles.section}
+          onLayout={(e: LayoutChangeEvent) => {
+            sectionY.current.yards = e.nativeEvent.layout.y;
+          }}
+        >
           <SectionTitle title="Yards pumped" icon={Droplets} />
           <NumberField
             value={yardsPumped}
-            onChangeText={setYardsPumped}
+            onChangeText={(text) => {
+              setYardsPumped(text);
+              clearError('yardsPumped');
+            }}
             suffix="yards"
             allowDecimals
             error={validationErrors.yardsPumped}
@@ -325,14 +376,22 @@ function WorkTicketForm({ job, serverTicket, extrasList }: WorkTicketFormProps) 
         </View>
 
         {/* 3. Hose Section */}
-        <View style={styles.section}>
+        <View
+          style={styles.section}
+          onLayout={(e: LayoutChangeEvent) => {
+            sectionY.current.hose = e.nativeEvent.layout.y;
+          }}
+        >
           <SectionTitle title="Hose" icon={Cable} />
           <Card tone="default" style={styles.hoseCard}>
             <NumberField
               inline
               label="3-inch hose"
               value={hose3in}
-              onChangeText={setHose3in}
+              onChangeText={(text) => {
+                setHose3in(text);
+                clearError('hose3inFt');
+              }}
               suffix="ft"
               error={validationErrors.hose3inFt}
             />
@@ -340,7 +399,10 @@ function WorkTicketForm({ job, serverTicket, extrasList }: WorkTicketFormProps) 
               inline
               label="4-inch hose"
               value={hose4in}
-              onChangeText={setHose4in}
+              onChangeText={(text) => {
+                setHose4in(text);
+                clearError('hose4inFt');
+              }}
               suffix="ft"
               error={validationErrors.hose4inFt}
             />

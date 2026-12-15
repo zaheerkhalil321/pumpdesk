@@ -13,6 +13,7 @@ import {
   View,
   ViewStyle,
 } from 'react-native';
+import type { SharedValue } from 'react-native-reanimated';
 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -39,6 +40,12 @@ export interface ScreenProps {
   refreshControl?: React.ReactElement<RefreshControlProps>;
   /** Turn scrolling off for a moment, e.g. while a finger is drawing a signature. */
   scrollEnabled?: boolean;
+  /** Lets the screen scroll itself, e.g. to the first field with an error. */
+  scrollRef?: React.RefObject<React.ComponentRef<typeof ScrollView> | null>;
+  /** Kept up to date with how far the page has scrolled (for a header that folds, see useCollapsingHeader). */
+  scrollY?: SharedValue<number>;
+  /** Extra room at the top of the page, for a header that sits over it. */
+  contentInsetTop?: number;
 }
 
 export const Screen: React.FC<ScreenProps> = ({
@@ -52,10 +59,14 @@ export const Screen: React.FC<ScreenProps> = ({
   bottomInset = true,
   refreshControl,
   scrollEnabled = true,
+  scrollRef: outerScrollRef,
+  scrollY: sharedScrollY,
+  contentInsetTop = 0,
 }) => {
   const { colors, spacing, isDark } = useTheme();
   const insets = useSafeAreaInsets();
-  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const ownScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const scrollRef = outerScrollRef ?? ownScrollRef;
   const scrollY = useRef(0);
 
   // When the keyboard opens, scroll so the whole field being typed in (not just its first line)
@@ -71,7 +82,7 @@ export const Screen: React.FC<ScreenProps> = ({
       });
     });
     return () => sub.remove();
-  }, [scroll]);
+  }, [scroll, scrollRef]);
 
   const statusBarStyle =
     headerBackground === 'navy' || isDark ? 'light' : 'dark';
@@ -102,15 +113,24 @@ export const Screen: React.FC<ScreenProps> = ({
     paddingBottom: (bottomInset ? insets.bottom : 0) + spacing.md,
   };
 
+  // The page's own top padding, kept under a header that sits over it.
+  const contentTopPadding =
+    (StyleSheet.flatten(contentContainerStyle)?.paddingTop as number | undefined) ?? topPadding;
+
   const content = scroll ? (
     <ScrollView
       ref={scrollRef}
       onScroll={(e) => {
         scrollY.current = e.nativeEvent.contentOffset.y;
+        sharedScrollY?.set(e.nativeEvent.contentOffset.y);
       }}
-      scrollEventThrottle={32}
+      scrollEventThrottle={sharedScrollY ? 16 : 32}
       style={style}
-      contentContainerStyle={[innerStyle, contentContainerStyle]}
+      contentContainerStyle={[
+        innerStyle,
+        contentContainerStyle,
+        contentInsetTop ? { paddingTop: contentTopPadding + contentInsetTop } : null,
+      ]}
       keyboardShouldPersistTaps="handled"
       // iOS scrolls the field being typed in above the keyboard; a swipe down puts the keyboard away.
       automaticallyAdjustKeyboardInsets
@@ -122,7 +142,8 @@ export const Screen: React.FC<ScreenProps> = ({
       {children}
     </ScrollView>
   ) : (
-    <View style={[{ flex: 1 }, innerStyle, style]}>{children}</View>
+    // Above the tab bar the screen's own list scrolls right up to the bar, with no strip of page colour between.
+    <View style={[{ flex: 1 }, innerStyle, !bottomInset && { paddingBottom: 0 }, style]}>{children}</View>
   );
 
   return (

@@ -2,8 +2,8 @@ import React from 'react';
 import { View, StyleSheet, TouchableOpacity } from 'react-native';
 import { useRouter } from 'expo-router';
 import Svg, { Circle, Path, Line } from 'react-native-svg';
-import { ChevronLeft, Navigation, Square, ShieldCheck } from 'lucide-react-native';
-import { Screen, AppText, Button } from '@/components/ui';
+import { Navigation, Square, ShieldCheck } from 'lucide-react-native';
+import { Screen, AppText, Button, BackButton } from '@/components/ui';
 import { useAuth } from '@/hooks/useAuth';
 import { consumePendingJobId } from '@/lib/pending-job-link';
 import { useTheme } from '@/theme';
@@ -39,7 +39,7 @@ const LocationBroadcastIllustration = ({ size = 120 }: { size?: number }) => {
 
 export default function LocationPermissionScreen() {
   const router = useRouter();
-  const { colors, iconSizes, isDark } = useTheme();
+  const { colors, isDark } = useTheme();
   const { requestLocationPermission, markLocationPrompted } = useAuth();
 
   const goToApp = () => {
@@ -69,19 +69,7 @@ export default function LocationPermissionScreen() {
         <View>
           {/* Top Bar with back arrow & Step 3 of 3 */}
           <View style={styles.topBar}>
-            <TouchableOpacity
-              onPress={() => router.back()}
-              style={styles.backButton}
-              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-              accessibilityRole="button"
-              accessibilityLabel="Back"
-            >
-              <ChevronLeft
-                size={iconSizes.md + 2}
-                color={colors.foreground}
-                strokeWidth={iconSizes.strokeWidth}
-              />
-            </TouchableOpacity>
+            <BackButton onPress={() => router.back()} />
 
             <AppText variant="caption" tone="muted">
               Step 3 of 3
@@ -172,7 +160,7 @@ export default function LocationPermissionScreen() {
 const styles = StyleSheet.create({
   content: {
     flex: 1,
-    paddingTop: 8,
+    paddingTop: 0, // back button right under the status bar, as on the job screens
     justifyContent: 'space-between',
     minHeight: 620,
   },
@@ -182,11 +170,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginBottom: 16,
     minHeight: 44,
-  },
-  backButton: {
-    width: 44,
-    height: 44,
-    justifyContent: 'center',
   },
   iconCenterWrapper: {
     alignItems: 'center',

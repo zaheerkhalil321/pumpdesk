@@ -56,7 +56,7 @@ export default function SignInScreen() {
             <AppText variant="display" tone="heading" style={styles.title}>
               Welcome back
             </AppText>
-            <AppText variant="small" tone="muted" style={styles.subtitle}>
+            <AppText variant="body" tone="muted" style={styles.subtitle}>
               Sign in to see your jobs and work tickets.
             </AppText>
           </View>
@@ -90,10 +90,10 @@ export default function SignInScreen() {
             />
 
             <View style={styles.captionGroup}>
-              <AppText variant="caption" tone="muted" style={styles.captionText}>
+              <AppText variant="small" tone="muted" style={styles.captionText}>
                 We&apos;ll text you a sign-in code.
               </AppText>
-              <AppText variant="caption" tone="muted" style={styles.captionText}>
+              <AppText variant="small" tone="muted" style={styles.captionText}>
                 Message and data rates may apply.
               </AppText>
             </View>
@@ -108,12 +108,12 @@ export default function SignInScreen() {
             accessibilityRole="button"
             accessibilityLabel="Need help signing in?"
           >
-            <AppText variant="small" tone="link">
+            <AppText variant="body" tone="link">
               Need help signing in?
             </AppText>
           </TouchableOpacity>
 
-          <AppText variant="caption" tone="muted" style={styles.termsText}>
+          <AppText variant="small" tone="muted" style={styles.termsText}>
             Terms of use · Privacy
           </AppText>
         </View>
@@ -144,9 +144,7 @@ const styles = StyleSheet.create({
   title: {
     marginBottom: 6,
   },
-  subtitle: {
-    lineHeight: 22,
-  },
+  subtitle: {},
   formSection: {
     width: '100%',
   },
@@ -159,7 +157,6 @@ const styles = StyleSheet.create({
   },
   captionText: {
     textAlign: 'center',
-    lineHeight: 18,
   },
   bottomSection: {
     alignItems: 'center',

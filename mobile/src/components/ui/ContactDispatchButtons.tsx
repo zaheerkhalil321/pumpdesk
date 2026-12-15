@@ -67,7 +67,12 @@ export const ContactDispatchButtons: React.FC<ContactDispatchButtonsProps> = ({
           strokeWidth={iconSizes.strokeWidth}
           style={styles.icon}
         />
-        <AppText style={[styles.label, { color: colors.heading }]}>
+        <AppText
+          style={[styles.label, { color: colors.heading }]}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.8}
+        >
           Text Dispatch
         </AppText>
       </Pressable>
@@ -92,7 +97,12 @@ export const ContactDispatchButtons: React.FC<ContactDispatchButtonsProps> = ({
           strokeWidth={iconSizes.strokeWidth}
           style={styles.icon}
         />
-        <AppText style={[styles.label, { color: colors.heading }]}>
+        <AppText
+          style={[styles.label, { color: colors.heading }]}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.8}
+        >
           Call Dispatch
         </AppText>
       </Pressable>

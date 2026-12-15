@@ -60,10 +60,10 @@ export const PumpDeskBrandLogo: React.FC<PumpDeskBrandLogoProps> = ({
         </AppText>
       ) : null}
 
-      {/* Sub-badge: FOR OPERATORS */}
+      {/* Sub-badge: For Operators */}
       {showBadge && !compact ? (
         <AppText variant="overline" tone="muted" style={styles.badge}>
-          FOR OPERATORS
+          For Operators
         </AppText>
       ) : null}
     </View>
@@ -88,7 +88,9 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   badge: {
-    letterSpacing: 2.2,
+    fontSize: 17,
+    lineHeight: 22,
+    letterSpacing: 0.3,
     marginTop: 4,
     textAlign: 'center',
   },
