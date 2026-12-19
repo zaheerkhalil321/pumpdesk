@@ -28,6 +28,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { toast } from 'sonner';
+import { useEditInUrl } from '@/hooks/use-edit-in-url';
 import { readScheduleReturn, scheduleHref } from '@/lib/schedule-return';
 import { cn } from '@/lib/utils';
 import * as m from 'motion/react-m';
@@ -81,7 +82,7 @@ export function OrderDetailView({
   // An order in another branch's zone: its times are that zone's local time, so say which.
   const zoneLabel = order.timezone && order.timezone !== timezone ? timezoneShort(order.timezone) : null;
   const [isSaving, startSaving] = useTransition();
-  const [isEditingOrder, setIsEditingOrder] = useState(false);
+  const { isEditing, openEdit, closeEdit } = useEditInUrl();
   const [isCancelOpen, setIsCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
 
@@ -136,14 +137,14 @@ export function OrderDetailView({
       siteAddress: order.jobSiteAddress,
     });
 
-  // Edit order: the same form as New order.
-  if (isEditingOrder) {
+  // Edit order: the same form as New order. A cancelled order has no Edit button, so no form either.
+  if (isEditing && !isCancelled) {
     return (
       <OrderForm
         options={options}
         todayIso={order.serviceDateIso}
         order={order}
-        onClose={() => setIsEditingOrder(false)}
+        onClose={closeEdit}
       />
     );
   }
@@ -257,7 +258,7 @@ export function OrderDetailView({
                 type="button"
                 variant="outline"
                 aria-label="Edit order"
-                onClick={() => setIsEditingOrder(true)}
+                onClick={openEdit}
                 className="h-10 px-1.5 sm:h-9 sm:px-3.5 rounded-lg border-slate-200 text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-50 gap-1.5 shadow-2xs cursor-pointer transition-all active:scale-98"
               >
                 <Pencil className="size-3.5 sm:size-4 text-slate-500" />
@@ -354,7 +355,7 @@ export function OrderDetailView({
                 {/* Job site */}
                 <div className="py-2.5 flex items-start justify-between gap-4">
                   <span className="text-slate-500 font-medium w-36 shrink-0 pt-0.5">Job site</span>
-                  <div className="text-right">
+                  <div className="flex min-w-0 flex-col items-end text-right">
                     <div className="font-semibold text-slate-900">{order.jobSiteAddress}</div>
                     <div className="text-slate-500 text-[11px]">{order.jobSiteCityZip}</div>
                     {order.linesOnSite && (
@@ -367,7 +368,7 @@ export function OrderDetailView({
                       href={order.directionsUrl}
                       target="_blank"
                       rel="noreferrer"
-                      className="text-brand hover:underline font-semibold text-[11px] inline-flex items-center gap-0.5 mt-0.5"
+                      className="text-brand hover:underline font-semibold text-[11px] inline-flex items-center gap-0.5 mt-1"
                     >
                       <span>Directions</span>
                       <ArrowUpRight className="h-3 w-3" />
