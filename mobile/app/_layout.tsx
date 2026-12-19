@@ -14,7 +14,13 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ThemeProvider } from '@/theme';
 import { AuthProvider } from '@/hooks/useAuth';
 import { TopAlertProvider } from '@/components/ui/TopAlert';
-import { queryClient, asyncStoragePersister } from '@/lib/query-client';
+import {
+  queryClient,
+  asyncStoragePersister,
+  QUERY_CACHE_BUSTER,
+  QUERY_CACHE_MAX_AGE_MS,
+} from '@/lib/query-client';
+import { setupQueryLifecycle } from '@/lib/query-lifecycle';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -26,6 +32,10 @@ export default function RootLayout() {
     Figtree_700Bold,
     Figtree_800ExtraBold,
   });
+
+  useEffect(() => {
+    return setupQueryLifecycle();
+  }, []);
 
   useEffect(() => {
     if (fontsLoaded || fontError) {
@@ -41,7 +51,11 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <PersistQueryClientProvider
         client={queryClient}
-        persistOptions={{ persister: asyncStoragePersister }}
+        persistOptions={{
+          persister: asyncStoragePersister,
+          buster: QUERY_CACHE_BUSTER,
+          maxAge: QUERY_CACHE_MAX_AGE_MS,
+        }}
       >
         <ThemeProvider>
           <TopAlertProvider>

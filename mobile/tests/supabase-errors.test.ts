@@ -49,6 +49,13 @@ describe('mapSupabaseError', () => {
     expect(mapSupabaseError({ message: 'x', code: 'PGRST116' }).code).toBe('not_found');
   });
 
+  it('maps a refused storage upload to forbidden, so the outbox stops retrying it', () => {
+    // Storage answers HTTP 400 and puts the real status in statusCode.
+    const refused = { name: 'StorageApiError', message: 'new row violates row-level security policy', status: 400, statusCode: '403' };
+    expect(mapSupabaseError(refused).code).toBe('forbidden');
+    expect(PERMANENT_ERROR_CODES.has(mapSupabaseError(refused).code)).toBe(true);
+  });
+
   it('falls back to unknown and passes ApiError through', () => {
     expect(mapSupabaseError({ message: 'boom' }).code).toBe('unknown');
     const original = new ApiError('conflict', 'c');
@@ -59,5 +66,18 @@ describe('mapSupabaseError', () => {
     expect(PERMANENT_ERROR_CODES.has('offline')).toBe(false);
     expect(PERMANENT_ERROR_CODES.has('unknown')).toBe(false);
     expect(PERMANENT_ERROR_CODES.has('ticket_locked')).toBe(true);
+  });
+});
+
+describe('an expired sign-in', () => {
+  it.each([
+    { message: 'JWT expired', code: 'PGRST303', status: 401 },
+    { message: 'JWT expired', code: 'PGRST301' },
+    { message: 'jwt expired', name: 'StorageApiError', status: 400, statusCode: '403' },
+    { message: 'Unauthorized', status: 401 },
+  ])('is not a refusal: queued work waits ($message, $code)', (error) => {
+    const { code } = mapSupabaseError(error);
+    expect(code).toBe('signed_out');
+    expect(PERMANENT_ERROR_CODES.has(code)).toBe(false);
   });
 });

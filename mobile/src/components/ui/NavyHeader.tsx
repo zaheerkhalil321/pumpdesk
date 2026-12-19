@@ -19,14 +19,16 @@ export interface NavyHeaderProps {
   /** Small centred title in the top bar (used by the work ticket). */
   title?: string;
   rightAction?: React.ReactNode;
+  /** Compact status pill shown on the right of the top bar once the hero folds away. */
+  compactRight?: React.ReactNode;
   /** Large title shown inside the header ("hero" style). */
   heading?: string;
   subheading?: string;
   /** Badge or chip shown under the heading. */
   badge?: React.ReactNode;
   /**
-   * How far the page below has scrolled. With it the header sits over the page and folds down to one
-   * line as the page scrolls (see useCollapsingHeader).
+   * How far the page below has scrolled. With it the header sits over the page and folds down to a
+   * compact bar (title + 1-line address + status badge) as the page scrolls.
    */
   scrollY?: SharedValue<number>;
   /** Reports the header's open and folded heights, so the page can start below it. */
@@ -38,6 +40,7 @@ export const NavyHeader: React.FC<NavyHeaderProps> = ({
   onBack,
   title,
   rightAction,
+  compactRight,
   heading,
   subheading,
   badge,
@@ -47,93 +50,139 @@ export const NavyHeader: React.FC<NavyHeaderProps> = ({
   const { colors, spacing, radius } = useTheme();
   const insets = useSafeAreaInsets();
   const collapsing = !!scrollY && !!heading;
-  // Natural height of the big heading block; 0 until measured.
+  // Natural height of the big heading block; measured once (never animated via layout).
   const heroHeight = useSharedValue(0);
   const fallbackScroll = useSharedValue(0);
   const scroll = scrollY ?? fallbackScroll;
 
-  const containerStyle: ViewStyle = {
-    backgroundColor: colors.navy,
-    // The back button's row is already 48 tall, so it sits right under the status bar without extra space.
-    paddingTop: insets.top + (onBack ? 0 : spacing.sm),
-    paddingHorizontal: spacing.screenPadding,
-    borderBottomLeftRadius: radius.xl + 8,
-    borderBottomRightRadius: radius.xl + 8,
-    shadowColor: colors.navy,
-  };
+  const topPad = insets.top + (onBack ? 0 : spacing.sm);
+  const cornerRadius = radius.xl + 8;
+  // Total vertical travel when folding: the hero block + difference in bottom padding.
+  const padDelta = spacing.lg - spacing.sm;
 
-  // How far the heading has folded away, from 0 (open) to its full height (folded).
   const folded = (y: number, h: number) => {
     'worklet';
-    return Math.min(Math.max(y, 0), h);
+    const maxTravel = h + padDelta;
+    if (maxTravel <= 0) return 0;
+    return Math.min(Math.max(y, 0), maxTravel);
   };
 
-  const containerAnimated = useAnimatedStyle(() => {
+  // Pure GPU transform for the rounded navy backdrop — zero Yoga layout recalculation on scroll.
+  const backdropAnimated = useAnimatedStyle(() => {
     const h = heroHeight.value;
-    if (!collapsing || !h) return { paddingBottom: spacing.lg };
+    if (!collapsing || !h) return { transform: [{ translateY: 0 }] };
+    const d = folded(scroll.value, h);
     return {
-      paddingBottom: interpolate(folded(scroll.value, h), [0, h], [spacing.lg, spacing.sm]),
+      transform: [{ translateY: -d }],
     };
   });
 
+  // Hero glides up in lockstep with the backdrop and fades late so there is never a blank navy gap.
   const heroAnimated = useAnimatedStyle(() => {
     const h = heroHeight.value;
-    if (!collapsing || !h) return {};
+    if (!collapsing || !h) return { opacity: 1, transform: [{ translateY: 0 }] };
+    const maxTravel = h + padDelta;
     const d = folded(scroll.value, h);
     return {
-      height: h - d,
-      opacity: interpolate(d, [0, h * 0.6], [1, 0], Extrapolation.CLAMP),
+      opacity: interpolate(d, [maxTravel * 0.25, maxTravel * 0.9], [1, 0], Extrapolation.CLAMP),
+      transform: [{ translateY: -d * 0.9 }],
     };
   });
 
-  const heroInnerAnimated = useAnimatedStyle(() => {
+  // The back label makes way for the compact title + address as the heading folds.
+  const backLabelAnimated = useAnimatedStyle(() => {
     const h = heroHeight.value;
-    if (!collapsing || !h) return {};
+    if (!collapsing || !h) return { opacity: 1, transform: [{ translateY: 0 }] };
+    const maxTravel = h + padDelta;
     const d = folded(scroll.value, h);
     return {
+      opacity: interpolate(d, [maxTravel * 0.15, maxTravel * 0.55], [1, 0], Extrapolation.CLAMP),
       transform: [
-        { translateY: -d * 0.3 },
-        { scale: interpolate(d, [0, h], [1, 0.94], Extrapolation.CLAMP) },
+        { translateY: interpolate(d, [maxTravel * 0.15, maxTravel * 0.55], [0, -6], Extrapolation.CLAMP) },
       ],
     };
   });
 
-  // The back label makes way for the job's name as the heading folds.
-  const backLabelAnimated = useAnimatedStyle(() => {
-    const h = heroHeight.value || 1;
-    const d = folded(scroll.value, h);
-    return {
-      opacity: interpolate(d, [0, h * 0.45], [1, 0], Extrapolation.CLAMP),
-      transform: [{ translateY: interpolate(d, [0, h * 0.45], [0, -8], Extrapolation.CLAMP) }],
-    };
-  });
-
   const compactTitleAnimated = useAnimatedStyle(() => {
-    const h = heroHeight.value || 1;
+    const h = heroHeight.value;
+    if (!collapsing || !h) return { opacity: 0, transform: [{ translateY: 6 }] };
+    const maxTravel = h + padDelta;
     const d = folded(scroll.value, h);
     return {
-      opacity: interpolate(d, [h * 0.55, h], [0, 1], Extrapolation.CLAMP),
-      transform: [{ translateY: interpolate(d, [h * 0.55, h], [10, 0], Extrapolation.CLAMP) }],
+      opacity: interpolate(d, [maxTravel * 0.45, maxTravel * 0.85], [0, 1], Extrapolation.CLAMP),
+      transform: [
+        { translateY: interpolate(d, [maxTravel * 0.45, maxTravel * 0.85], [6, 0], Extrapolation.CLAMP) },
+      ],
     };
   });
 
   const onHeroLayout = (e: LayoutChangeEvent) => {
-    heroHeight.set(e.nativeEvent.layout.height);
+    const h = e.nativeEvent.layout.height;
+    if (h > 0 && heroHeight.get() !== h) {
+      heroHeight.set(h);
+    }
   };
 
   const onHeaderLayout = (e: LayoutChangeEvent) => {
     if (!onFullHeight) return;
-    // Add back what is folded away right now, so the page always gets the open height.
+    const open = e.nativeEvent.layout.height;
     const h = heroHeight.get();
-    const open = e.nativeEvent.layout.height + (h ? folded(scroll.get(), h) : 0);
-    onFullHeight(open, open - h - spacing.lg + spacing.sm);
+    onFullHeight(open, Math.max(0, open - h - padDelta));
+  };
+
+  const staticContainerStyle: ViewStyle = {
+    paddingTop: topPad,
+    paddingBottom: spacing.lg,
+    paddingHorizontal: spacing.screenPadding,
+  };
+
+  const nonCollapsingBgStyle: ViewStyle = {
+    backgroundColor: colors.navy,
+    borderBottomLeftRadius: cornerRadius,
+    borderBottomRightRadius: cornerRadius,
+    shadowColor: colors.navy,
   };
 
   return (
-    <Animated.View
-      style={[styles.header, containerStyle, containerAnimated, collapsing && styles.overlay]}
+    <View
+      pointerEvents={collapsing ? 'box-none' : 'auto'}
+      style={[
+        styles.header,
+        staticContainerStyle,
+        collapsing ? styles.overlay : nonCollapsingBgStyle,
+      ]}
       onLayout={onHeaderLayout}
     >
+      {/* GPU-animated rounded navy backdrop (only in collapsing mode) */}
+      {collapsing ? (
+        <>
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.backdrop,
+              {
+                backgroundColor: colors.navy,
+                borderBottomLeftRadius: cornerRadius,
+                borderBottomRightRadius: cornerRadius,
+                shadowColor: colors.navy,
+              },
+              backdropAnimated,
+            ]}
+          />
+          {/* Solid navy cover behind the pinned top bar so scrolled hero clips cleanly behind it */}
+          <View
+            pointerEvents="none"
+            style={[
+              styles.topCover,
+              {
+                backgroundColor: colors.navy,
+                height: topPad + 52,
+              },
+            ]}
+          />
+        </>
+      ) : null}
+
       <View style={styles.topRow}>
         <View style={[styles.leftSlot, collapsing && styles.leftSlotFill]}>
           {onBack ? (
@@ -153,14 +202,23 @@ export const NavyHeader: React.FC<NavyHeaderProps> = ({
               </Animated.View>
               <Animated.View style={[styles.compactTitle, compactTitleAnimated]}>
                 <AppText
-                  variant="header"
                   tone="navyForeground"
                   numberOfLines={1}
-                  maxFontSizeMultiplier={1.2}
+                  maxFontSizeMultiplier={1.15}
                   style={styles.compactTitleText}
                 >
                   {heading}
                 </AppText>
+                {subheading ? (
+                  <AppText
+                    tone="navyForeground"
+                    numberOfLines={1}
+                    maxFontSizeMultiplier={1.1}
+                    style={styles.compactSubText}
+                  >
+                    {subheading}
+                  </AppText>
+                ) : null}
               </Animated.View>
             </Pressable>
           ) : null}
@@ -174,12 +232,20 @@ export const NavyHeader: React.FC<NavyHeaderProps> = ({
           </View>
         ) : null}
 
-        <View style={styles.rightSlot}>{rightAction || null}</View>
+        <View style={styles.rightSlot}>
+          {collapsing && compactRight ? (
+            <Animated.View style={compactTitleAnimated}>{compactRight}</Animated.View>
+          ) : null}
+          {rightAction || null}
+        </View>
       </View>
 
       {heading ? (
-        <Animated.View style={[styles.heroClip, heroAnimated]}>
-          <Animated.View style={[styles.hero, heroInnerAnimated]} onLayout={onHeroLayout}>
+        <View
+          style={styles.heroClip}
+          pointerEvents={collapsing ? 'none' : 'auto'}
+        >
+          <Animated.View style={[styles.hero, heroAnimated]} onLayout={onHeroLayout}>
             <AppText
               tone="navyForeground"
               style={styles.heading}
@@ -196,9 +262,9 @@ export const NavyHeader: React.FC<NavyHeaderProps> = ({
             ) : null}
             {badge ? <View style={styles.badgeRow}>{badge}</View> : null}
           </Animated.View>
-        </Animated.View>
+        </View>
       ) : null}
-    </Animated.View>
+    </View>
   );
 };
 
@@ -210,11 +276,27 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 6 },
     elevation: 6,
   },
+  backdrop: {
+    ...StyleSheet.absoluteFill,
+    shadowOpacity: 0.18,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 6,
+  },
+  topCover: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 1,
+  },
   topRow: {
     minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 8,
+    zIndex: 2,
   },
   leftSlot: {
     flexDirection: 'row',
@@ -223,15 +305,19 @@ const styles = StyleSheet.create({
   },
   leftSlotFill: {
     flex: 1,
+    minWidth: 0,
   },
   overlay: {
     position: 'absolute',
     top: 0,
     left: 0,
     right: 0,
+    shadowOpacity: 0,
+    elevation: 0,
   },
   compactSlot: {
     flex: 1,
+    minWidth: 0,
     minHeight: 48,
     justifyContent: 'center',
     marginLeft: 8,
@@ -242,9 +328,19 @@ const styles = StyleSheet.create({
   },
   compactTitleText: {
     fontFamily: fontFamilies.bold,
+    fontSize: 16.5,
+    lineHeight: 20,
+  },
+  compactSubText: {
+    fontFamily: fontFamilies.medium,
+    fontSize: 12.5,
+    lineHeight: 16,
+    opacity: 0.78,
+    marginTop: 1,
   },
   heroClip: {
     overflow: 'hidden',
+    zIndex: 1,
   },
   titleSlot: {
     ...StyleSheet.absoluteFill,
@@ -255,6 +351,7 @@ const styles = StyleSheet.create({
   rightSlot: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 8,
     zIndex: 2,
   },
   hero: {

@@ -8,6 +8,7 @@ import {
   isSameDayInZone,
   toPickerDate,
   fromPickerDate,
+  unsetTicketTime,
   DEFAULT_TIMEZONE,
 } from '../src/lib/dates';
 
@@ -69,5 +70,18 @@ describe('Date & Timezone Utilities', () => {
     expect(monday.getDate()).toBe(21);
     expect(formatWeekRange(monday)).toBe('Sep 21–27, 2026');
     expect(formatWeekRange(new Date(2026, 10, 30))).toBe('Nov 30 – Dec 6, 2026');
+  });
+});
+
+describe('unsetTicketTime', () => {
+  const pour = '2026-09-25T14:00:00.000Z'; // 10:00 AM in New York
+  const at = (iso: string) => unsetTicketTime(pour, new Date(iso), 'America/New_York');
+  it('is now on the day of the pour, and through the night after it', () => {
+    expect(at('2026-09-25T12:00:00.000Z')).toBe('2026-09-25T12:00:00.000Z');
+    expect(at('2026-09-26T05:00:00.000Z')).toBe('2026-09-26T05:00:00.000Z');
+  });
+  it('is the pour time when the ticket is filled in on another day', () => {
+    expect(at('2026-09-27T15:00:00.000Z')).toBe(pour);
+    expect(at('2026-09-24T15:00:00.000Z')).toBe(pour);
   });
 });

@@ -2,8 +2,11 @@ import { SupabaseClient } from '@supabase/supabase-js';
 import { getSupabase } from '@/lib/supabase';
 import { OperatorApi } from './operator-api';
 import { restOfWeekWindow, todayWindow } from './day-window';
+import { DEFAULT_TIMEZONE } from '@/lib/dates';
 import { mapSupabaseError } from './supabase-errors';
 import {
+  checkPhotoPathFor,
+  jpegDataUrlToBytes,
   mapClockEntries,
   mapClockEntry,
   mapClockEntryOrNull,
@@ -27,6 +30,7 @@ import {
 } from './types';
 
 const SIGNATURE_BUCKET = 'signatures';
+const CHECK_PHOTO_BUCKET = 'check-photos';
 
 function blobToDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -38,6 +42,11 @@ function blobToDataUrl(blob: Blob): Promise<string> {
 }
 
 export class SupabaseApi implements OperatorApi {
+  private operatorTimezone: string | null = null;
+
+  /** Images known to be in storage, by path: an unchanged one is not uploaded again on every save. */
+  private storedImages = new Map<string, string>();
+
   // The client is created on first use (tests pass their own factory).
   constructor(private readonly clientFactory: () => SupabaseClient = getSupabase) {}
 
@@ -64,14 +73,22 @@ export class SupabaseApi implements OperatorApi {
       await this.rpc('link_operator_login');
     } catch (e) {
       // A login that is not an operator must not stay signed in.
-      await this.db.auth.signOut().catch(() => undefined);
+      await this.db.auth.signOut({ scope: 'local' }).catch(() => undefined);
       throw e;
     }
   }
 
   async signOut(): Promise<void> {
-    const { error } = await this.db.auth.signOut();
-    if (error) throw mapSupabaseError(error);
+    this.operatorTimezone = null;
+    this.storedImages.clear();
+    // "local" removes the login from this phone first, so signing out works with no signal too. An error
+    // only means the server was not told; the login is gone from here either way.
+    await this.db.auth.signOut({ scope: 'local' });
+  }
+
+  async hasSession(): Promise<boolean> {
+    const { data, error } = await this.db.auth.getSession();
+    return !error && !!data.session;
   }
 
   async getMe(): Promise<Operator> {
@@ -79,23 +96,45 @@ export class SupabaseApi implements OperatorApi {
     // No signal while the saved login is being refreshed: "offline", not "signed out".
     if (error) throw mapSupabaseError(error);
     if (!data.session) throw new ApiError('forbidden', 'Not signed in.');
-    return mapOperator(await this.rpc('operator_me'));
+    const op = mapOperator(await this.rpc('operator_me'));
+    this.operatorTimezone = op.timezone;
+    return op;
   }
 
   onSignedOut(listener: () => void): () => void {
     const { data } = this.db.auth.onAuthStateChange((event) => {
-      if (event === 'SIGNED_OUT') listener();
+      if (event === 'SIGNED_OUT') {
+        this.operatorTimezone = null;
+        listener();
+      }
     });
     return () => data.subscription.unsubscribe();
   }
 
+  private timezoneLookup: Promise<string> | null = null;
+
+  /**
+   * The operator's branch timezone, which decides where "today" starts. Right after the app opens the
+   * job lists can load before operator_me has answered: ask for it first instead of guessing Eastern.
+   */
+  private async listTimezone(): Promise<string> {
+    if (this.operatorTimezone) return this.operatorTimezone;
+    this.timezoneLookup ??= this.getMe()
+      .then((op) => op.timezone)
+      .catch(() => DEFAULT_TIMEZONE)
+      .finally(() => {
+        this.timezoneLookup = null;
+      });
+    return this.timezoneLookup;
+  }
+
   async listToday(): Promise<OperatorJob[]> {
-    const w = todayWindow();
+    const w = todayWindow(new Date(), await this.listTimezone());
     return mapJobs(await this.rpc('operator_jobs', { p_from: w.from, p_to: w.to }));
   }
 
   async listUpcoming(): Promise<OperatorJob[]> {
-    const w = restOfWeekWindow();
+    const w = restOfWeekWindow(new Date(), await this.listTimezone());
     if (w.from >= w.to) return []; // Saturday: nothing left this week
     return mapJobs(await this.rpc('operator_jobs', { p_from: w.from, p_to: w.to }));
   }
@@ -145,25 +184,74 @@ export class SupabaseApi implements OperatorApi {
     if (!ticket) return null;
     if (ticket.signaturePath) {
       const { data, error } = await this.db.storage.from(SIGNATURE_BUCKET).download(ticket.signaturePath);
-      if (!error && data) ticket.draft.signaturePng = await blobToDataUrl(data);
+      if (!error && data) {
+        ticket.draft.signaturePng = await blobToDataUrl(data);
+        this.storedImages.set(ticket.signaturePath, ticket.draft.signaturePng);
+      }
+    }
+    if (ticket.checkPhotoPath) {
+      const { data, error } = await this.db.storage.from(CHECK_PHOTO_BUCKET).download(ticket.checkPhotoPath);
+      if (!error && data) {
+        ticket.draft.checkPhotoUri = await blobToDataUrl(data);
+        this.storedImages.set(ticket.checkPhotoPath, ticket.draft.checkPhotoUri);
+      }
     }
     return ticket.draft;
   }
 
-  async saveTicket(draft: WorkTicketDraft): Promise<void> {
-    let signaturePath: string | null = null;
-    if (draft.signaturePng) {
-      const operator = await this.getMe();
-      signaturePath = signaturePathFor(operator.company.id, draft.jobId);
-      const { error } = await this.db.storage
-        .from(SIGNATURE_BUCKET)
-        .upload(signaturePath, pngDataUrlToBytes(draft.signaturePng), {
-          contentType: 'image/png',
-          upsert: true,
-        });
-      if (error) throw mapSupabaseError(error);
+  /**
+   * Why a ticket's signature or check photo upload failed. Storage refuses the same way when the ticket
+   * was already turned in and when the job is not the operator's, so a refusal asks for the job: a sent
+   * ticket reads "already turned in", anything else stays "no access".
+   */
+  private async uploadError(jobId: string, error: unknown): Promise<ApiError> {
+    const mapped = mapSupabaseError(error);
+    if (mapped.code !== 'forbidden') return mapped;
+    try {
+      const job = await this.getJob(jobId);
+      if (job.ticketStatus === 'submitted') return mapSupabaseError({ message: 'ticket_locked' });
+    } catch {
+      // The job cannot be read either: no access is the right answer.
     }
-    await this.rpc('save_work_ticket', { p_draft: ticketToPayload(draft, signaturePath) });
+    return mapped;
+  }
+
+  /** Uploads a ticket's image unless that same image is already saved. */
+  private async uploadImage(
+    bucket: string,
+    path: string,
+    jobId: string,
+    dataUrl: string,
+    toBytes: (dataUrl: string) => Uint8Array,
+    contentType: string,
+  ): Promise<void> {
+    if (this.storedImages.get(path) === dataUrl) return;
+    const { error } = await this.db.storage.from(bucket).upload(path, toBytes(dataUrl), { contentType, upsert: true });
+    if (error) throw await this.uploadError(jobId, error);
+    this.storedImages.set(path, dataUrl);
+  }
+
+  async saveTicket(draft: WorkTicketDraft): Promise<void> {
+    const signature = draft.signaturePng;
+    const checkPhoto = draft.paymentMethod === 'check' ? draft.checkPhotoUri : null;
+    const companyId = signature || checkPhoto ? (await this.getMe()).company.id : null;
+
+    // With no picture here (its download failed), the one already saved stays on the ticket.
+    let signaturePath = draft.signaturePath ?? null;
+    if (companyId && signature) {
+      signaturePath = signaturePathFor(companyId, draft.jobId);
+      await this.uploadImage(SIGNATURE_BUCKET, signaturePath, draft.jobId, signature, pngDataUrlToBytes, 'image/png');
+    }
+
+    let checkPhotoPath = draft.paymentMethod === 'check' ? (draft.checkPhotoPath ?? null) : null;
+    if (companyId && checkPhoto) {
+      checkPhotoPath = checkPhotoPathFor(companyId, draft.jobId);
+      await this.uploadImage(CHECK_PHOTO_BUCKET, checkPhotoPath, draft.jobId, checkPhoto, jpegDataUrlToBytes, 'image/jpeg');
+    }
+
+    await this.rpc('save_work_ticket', {
+      p_draft: ticketToPayload(draft, signaturePath, checkPhotoPath),
+    });
   }
 
   async submitTicket(jobId: string): Promise<void> {

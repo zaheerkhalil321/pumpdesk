@@ -13,7 +13,10 @@ import {
   View,
   ViewStyle,
 } from 'react-native';
-import type { SharedValue } from 'react-native-reanimated';
+import Animated, {
+  type SharedValue,
+  useAnimatedScrollHandler,
+} from 'react-native-reanimated';
 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -42,7 +45,7 @@ export interface ScreenProps {
   scrollEnabled?: boolean;
   /** Lets the screen scroll itself, e.g. to the first field with an error. */
   scrollRef?: React.RefObject<React.ComponentRef<typeof ScrollView> | null>;
-  /** Kept up to date with how far the page has scrolled (for a header that folds, see useCollapsingHeader). */
+  /** Kept up to date on the UI thread with how far the page has scrolled (for a header that folds, see useCollapsingHeader). */
   scrollY?: SharedValue<number>;
   /** Extra room at the top of the page, for a header that sits over it. */
   contentInsetTop?: number;
@@ -69,6 +72,15 @@ export const Screen: React.FC<ScreenProps> = ({
   const scrollRef = outerScrollRef ?? ownScrollRef;
   const scrollY = useRef(0);
 
+  // Native UI-thread scroll handler so collapsing headers run at 120fps with zero JS-bridge lag.
+  const animatedScrollHandler = useAnimatedScrollHandler({
+    onScroll: (event) => {
+      if (sharedScrollY) {
+        sharedScrollY.set(event.contentOffset.y);
+      }
+    },
+  });
+
   // When the keyboard opens, scroll so the whole field being typed in (not just its first line)
   // sits above the keyboard with a little room under it.
   useEffect(() => {
@@ -78,11 +90,12 @@ export const Screen: React.FC<ScreenProps> = ({
       if (!input) return;
       input.measureInWindow((_x, y, _w, height) => {
         const overlap = y + height + KEYBOARD_GAP - e.endCoordinates.screenY;
-        if (overlap > 0) scrollRef.current?.scrollTo({ y: scrollY.current + overlap, animated: true });
+        const currentY = sharedScrollY ? sharedScrollY.get() : scrollY.current;
+        if (overlap > 0) scrollRef.current?.scrollTo({ y: currentY + overlap, animated: true });
       });
     });
     return () => sub.remove();
-  }, [scroll, scrollRef]);
+  }, [scroll, scrollRef, sharedScrollY]);
 
   const statusBarStyle =
     headerBackground === 'navy' || isDark ? 'light' : 'dark';
@@ -117,30 +130,48 @@ export const Screen: React.FC<ScreenProps> = ({
   const contentTopPadding =
     (StyleSheet.flatten(contentContainerStyle)?.paddingTop as number | undefined) ?? topPadding;
 
+  const mergedContentStyle = [
+    innerStyle,
+    contentContainerStyle,
+    contentInsetTop ? { paddingTop: contentTopPadding + contentInsetTop } : null,
+  ];
+
   const content = scroll ? (
-    <ScrollView
-      ref={scrollRef}
-      onScroll={(e) => {
-        scrollY.current = e.nativeEvent.contentOffset.y;
-        sharedScrollY?.set(e.nativeEvent.contentOffset.y);
-      }}
-      scrollEventThrottle={sharedScrollY ? 16 : 32}
-      style={style}
-      contentContainerStyle={[
-        innerStyle,
-        contentContainerStyle,
-        contentInsetTop ? { paddingTop: contentTopPadding + contentInsetTop } : null,
-      ]}
-      keyboardShouldPersistTaps="handled"
-      // iOS scrolls the field being typed in above the keyboard; a swipe down puts the keyboard away.
-      automaticallyAdjustKeyboardInsets
-      keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
-      showsVerticalScrollIndicator={false}
-      refreshControl={refreshControl}
-      scrollEnabled={scrollEnabled}
-    >
-      {children}
-    </ScrollView>
+    sharedScrollY ? (
+      <Animated.ScrollView
+        ref={scrollRef as React.RefObject<Animated.ScrollView | null>}
+        onScroll={animatedScrollHandler}
+        scrollEventThrottle={16}
+        style={style}
+        contentContainerStyle={mergedContentStyle}
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
+        keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+        showsVerticalScrollIndicator={false}
+        refreshControl={refreshControl}
+        scrollEnabled={scrollEnabled}
+      >
+        {children}
+      </Animated.ScrollView>
+    ) : (
+      <ScrollView
+        ref={scrollRef}
+        onScroll={(e) => {
+          scrollY.current = e.nativeEvent.contentOffset.y;
+        }}
+        scrollEventThrottle={32}
+        style={style}
+        contentContainerStyle={mergedContentStyle}
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
+        keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+        showsVerticalScrollIndicator={false}
+        refreshControl={refreshControl}
+        scrollEnabled={scrollEnabled}
+      >
+        {children}
+      </ScrollView>
+    )
   ) : (
     // Above the tab bar the screen's own list scrolls right up to the bar, with no strip of page colour between.
     <View style={[{ flex: 1 }, innerStyle, !bottomInset && { paddingBottom: 0 }, style]}>{children}</View>

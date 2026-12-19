@@ -11,8 +11,8 @@ export interface PhotoViewerProps {
   uri: string | null;
   visible: boolean;
   onClose: () => void;
-  onChange: () => void;
-  onRemove: () => void;
+  onChange?: () => void;
+  onRemove?: () => void;
 }
 
 /** The whole profile photo on a dark screen, at its own size and shape. */
@@ -48,10 +48,12 @@ export const PhotoViewer: React.FC<PhotoViewerProps> = ({ uri, visible, onClose,
 
         <Image source={{ uri }} style={styles.photo} contentFit="contain" />
 
-        <View style={styles.actions}>
-          {action('Change', Camera, onChange, colors.navyForeground)}
-          {action('Remove', Trash2, onRemove, colors.danger)}
-        </View>
+        {onChange || onRemove ? (
+          <View style={styles.actions}>
+            {onChange ? action('Change', Camera, onChange, colors.navyForeground) : null}
+            {onRemove ? action('Remove', Trash2, onRemove, colors.danger) : null}
+          </View>
+        ) : null}
       </View>
     </Modal>
   );

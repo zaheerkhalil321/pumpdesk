@@ -36,7 +36,7 @@ export const AppearanceRow: React.FC<{ showDivider?: boolean }> = ({ showDivider
 
 const styles = StyleSheet.create({
   wrap: {
-    paddingHorizontal: 16,
+    paddingHorizontal: 14,
     paddingTop: 12,
     paddingBottom: 14,
   },

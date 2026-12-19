@@ -3,10 +3,14 @@ import { Redirect, Tabs, useSegments } from 'expo-router';
 import { List, Clock, User } from 'lucide-react-native';
 import { TabBar } from '@/components/ui/TabBar';
 import { OutboxRejectionAlerts } from '@/components/job/OutboxRejectionAlerts';
+import { useOutboxRetry } from '@/hooks/useOnline';
 import { useAuth } from '@/hooks/useAuth';
 import { useTheme } from '@/theme';
 
+export { ScreenCrashed as ErrorBoundary } from '@/components/ui/ScreenCrashed';
+
 export default function AppLayout() {
+  useOutboxRetry();
   const { iconSizes } = useTheme();
   // Job screens (job, ticket, signature, details) are full screens in Figma: no tab bar.
   const hideTabBar = (useSegments() as string[]).includes('[jobId]');

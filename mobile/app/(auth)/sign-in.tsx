@@ -112,10 +112,6 @@ export default function SignInScreen() {
               Need help signing in?
             </AppText>
           </TouchableOpacity>
-
-          <AppText variant="small" tone="muted" style={styles.termsText}>
-            Terms of use · Privacy
-          </AppText>
         </View>
       </View>
 
@@ -167,8 +163,5 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 12,
     marginBottom: 10,
-  },
-  termsText: {
-    textAlign: 'center',
   },
 });

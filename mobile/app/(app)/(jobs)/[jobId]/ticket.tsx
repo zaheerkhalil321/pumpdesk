@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { View, StyleSheet, Image, ScrollView, LayoutChangeEvent } from 'react-native';
+import { View, StyleSheet, Image, ScrollView, LayoutChangeEvent, RefreshControl } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCollapsingHeader } from '@/hooks/useCollapsingHeader';
+import { hasHoseOrPipe } from '@/features/special-instructions';
 import {
   Screen,
   NavyHeader,
@@ -10,23 +11,27 @@ import {
   Card,
   ListRow,
   NumberField,
-  Checkbox,
   TextArea,
   useTopAlert,
   Button,
 } from '@/components/ui';
 import { TimePickerSheet } from '@/components/job/TimePickerSheet';
+import { PaymentSection } from '@/components/job/PaymentSection';
+import { outbox } from '@/api';
 import { useJob } from '@/hooks/useJobs';
-import { useTicket, useTicketExtras, useSaveTicket, useSubmitTicket } from '@/hooks/useTicket';
-import { workTicketSubmitSchema } from '@/features/ticket-schema';
-import { formatTimeInZone } from '@/lib/dates';
+import { useTicket, useSaveTicket, useSubmitTicket } from '@/hooks/useTicket';
+import { useOnline } from '@/hooks/useOnline';
+import { useRefetchOnFocus } from '@/hooks/useRefetchOnFocus';
+import { OfflineBar } from '@/components/ui/OfflineBar';
+import { MAX_COMMENTS, submitSchemaFor } from '@/features/ticket-schema';
+import { formatTimeInZone, unsetTicketTime } from '@/lib/dates';
 import { useTheme } from '@/theme';
 import { SectionTitle } from '@/components/ticket/SectionTitle';
-import { Clock, Droplets, Cable, ListChecks, MessageSquare, PenLine } from 'lucide-react-native';
-import { WorkTicketDraft, OperatorJob, TicketExtra } from '@/api/types';
+import { CircleCheck, Clock, Droplets, Cable, MessageSquare, PenLine } from 'lucide-react-native';
+import { WorkTicketDraft, OperatorJob, TicketPaymentMethod } from '@/api/types';
 
-type TicketSection = 'times' | 'yards' | 'hose';
-const SECTION_ORDER: TicketSection[] = ['times', 'yards', 'hose'];
+type TicketSection = 'times' | 'yards' | 'hose' | 'payment' | 'signature';
+const SECTION_ORDER: TicketSection[] = ['times', 'yards', 'hose', 'payment', 'signature'];
 /** The section each checked field is in. */
 const FIELD_SECTION: Record<string, TicketSection> = {
   arrivedOnSiteAt: 'times',
@@ -36,6 +41,11 @@ const FIELD_SECTION: Record<string, TicketSection> = {
   yardsPumped: 'yards',
   hose3inFt: 'hose',
   hose4inFt: 'hose',
+  paymentAmount: 'payment',
+  checkNumber: 'payment',
+  checkPhotoUri: 'payment',
+  checkPhotoPath: 'payment',
+  signaturePng: 'signature',
 };
 
 /** Minutes on site after the pour ends: washout and pack-up. */
@@ -49,14 +59,25 @@ function departAfterPour(finishedPourIso: string): string {
 interface WorkTicketFormProps {
   job: OperatorJob;
   serverTicket: WorkTicketDraft | null | undefined;
-  extrasList: TicketExtra[];
+  onRefresh: () => Promise<void>;
+  isOnline: boolean;
+  fetchFailed: boolean;
+  dataUpdatedAt: number;
 }
 
-function WorkTicketForm({ job, serverTicket, extrasList }: WorkTicketFormProps) {
+function WorkTicketForm({
+  job,
+  serverTicket,
+  onRefresh,
+  isOnline,
+  fetchFailed,
+  dataUpdatedAt,
+}: WorkTicketFormProps) {
   const router = useRouter();
   const collapsingHeader = useCollapsingHeader();
   const { showAlert } = useTopAlert();
   const { colors } = useTheme();
+  const [pulling, setPulling] = useState(false);
   const saveMutation = useSaveTicket();
   // `mutate` keeps the same identity between renders; the mutation object does not.
   const saveDraft = saveMutation.mutate;
@@ -66,12 +87,13 @@ function WorkTicketForm({ job, serverTicket, extrasList }: WorkTicketFormProps) 
   const [arrivedOnSite, setArrivedOnSite] = useState<string | null>(
     serverTicket?.arrivedOnSiteAt || job.steps.arrived_site || null
   );
-  // Started pour starts as the scheduled pour time; the operator can still change it.
+  // Started and finished pour come from the Start / Finish pumping taps, else the scheduled pour
+  // time; the operator can still change them.
   const [startedPour, setStartedPour] = useState<string | null>(
-    serverTicket?.startedPourAt || job.pourStartsAt || null
+    serverTicket?.startedPourAt || job.steps.started_pumping || job.pourStartsAt || null
   );
   const [finishedPour, setFinishedPour] = useState<string | null>(
-    serverTicket?.finishedPourAt || null
+    serverTicket?.finishedPourAt || job.steps.finished_pumping || null
   );
   // Departed site is 30 minutes after the finished pour time, until the operator changes it.
   const [departedSite, setDepartedSite] = useState<string | null>(
@@ -89,11 +111,31 @@ function WorkTicketForm({ job, serverTicket, extrasList }: WorkTicketFormProps) 
   const [hose4in, setHose4in] = useState(
     serverTicket?.hose4inFt != null ? String(serverTicket.hose4inFt) : ''
   );
-  const [extras, setExtras] = useState<string[]>(serverTicket?.extras || []);
+  // Extras are no longer asked for on the phone (Jessie); a ticket keeps whatever it already had.
+  const [extras] = useState<string[]>(serverTicket?.extras || []);
   const [comments, setComments] = useState(serverTicket?.comments || '');
-  const [signerName] = useState<string | null>(serverTicket?.signerName || null);
-  const [signaturePng] = useState<string | null>(serverTicket?.signaturePng || null);
-  const [signedAt] = useState<string | null>(serverTicket?.signedAt || null);
+  const [paymentMethod, setPaymentMethod] = useState<TicketPaymentMethod>(
+    serverTicket?.paymentMethod || 'none'
+  );
+  const [paymentAmount, setPaymentAmount] = useState(
+    serverTicket?.paymentAmount != null ? String(serverTicket.paymentAmount) : ''
+  );
+  const [checkNumber, setCheckNumber] = useState(serverTicket?.checkNumber || '');
+  const [checkPhotoUri, setCheckPhotoUri] = useState<string | null>(
+    serverTicket?.checkPhotoUri || null
+  );
+  const [checkPhotoPath, setCheckPhotoPath] = useState<string | null>(
+    serverTicket?.checkPhotoPath || null
+  );
+  // The signature is taken on its own screen, which saves it into the ticket. Read it from the latest
+  // ticket every render (not a copy from when this screen opened), so coming back shows it signed and a
+  // save or Submit from here never sends the old, empty signature.
+  const signerName = serverTicket?.signerName || null;
+  const signaturePng = serverTicket?.signaturePng || null;
+  // Signed on the server even when the picture itself could not be downloaded.
+  const signaturePath = serverTicket?.signaturePath || null;
+  const signedAt = serverTicket?.signedAt || null;
+  const isSigned = !!((signaturePng || signaturePath) && signerName);
 
   // Time picker modal state
   const [activeTimeField, setActiveTimeField] = useState<
@@ -106,36 +148,40 @@ function WorkTicketForm({ job, serverTicket, extrasList }: WorkTicketFormProps) 
   const sectionY = useRef<Partial<Record<TicketSection, number>>>({});
 
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const isReadOnly = job.ticketStatus === 'submitted';
+  /** Once submitted, a late auto-save would only be refused: the ticket is locked. */
+  const isSubmittedRef = useRef(false);
+  // Submitted without signal: dispatch does not have it yet, but it is turned in and on its way.
+  const [isSubmitWaiting] = useState(() =>
+    outbox.getQueue().some((item) => item.action === 'submit_ticket' && item.jobId === job.id)
+  );
+  const isReadOnly = job.ticketStatus === 'submitted' || isSubmitWaiting;
 
-  // Debounced auto-save (800ms)
-  const triggerAutoSave = useCallback(() => {
-    if (isReadOnly || !job.id) return;
-    if (debounceTimerRef.current) {
-      clearTimeout(debounceTimerRef.current);
-    }
-
-    debounceTimerRef.current = setTimeout(() => {
-      const draft: WorkTicketDraft = {
-        jobId: job.id,
-        arrivedOnSiteAt: arrivedOnSite,
-        startedPourAt: startedPour,
-        finishedPourAt: finishedPour,
-        departedSiteAt: departedSite,
-        yardsPumped: yardsPumped ? parseFloat(yardsPumped) : null,
-        hose3inFt: hose3in ? parseInt(hose3in, 10) : null,
-        hose4inFt: hose4in ? parseInt(hose4in, 10) : null,
-        extras,
-        comments,
-        signerName,
-        signaturePng,
-        signedAt,
-        updatedAt: new Date().toISOString(),
-      };
-      saveDraft(draft);
-    }, 800);
+  const buildDraft = useCallback((): WorkTicketDraft => {
+    const parsedAmount = paymentAmount ? parseFloat(paymentAmount) : null;
+    const validAmount = parsedAmount !== null && Number.isFinite(parsedAmount) ? parsedAmount : null;
+    return {
+      jobId: job.id,
+      arrivedOnSiteAt: arrivedOnSite,
+      startedPourAt: startedPour,
+      finishedPourAt: finishedPour,
+      departedSiteAt: departedSite,
+      yardsPumped: yardsPumped ? parseFloat(yardsPumped) : null,
+      hose3inFt: hose3in ? parseInt(hose3in, 10) : null,
+      hose4inFt: hose4in ? parseInt(hose4in, 10) : null,
+      extras,
+      comments,
+      paymentMethod,
+      paymentAmount: paymentMethod === 'none' ? null : validAmount,
+      checkNumber: paymentMethod === 'check' ? checkNumber.trim() || null : null,
+      checkPhotoUri: paymentMethod === 'check' ? checkPhotoUri : null,
+      checkPhotoPath: paymentMethod === 'check' ? checkPhotoPath : null,
+      signerName,
+      signaturePng,
+      signaturePath,
+      signedAt,
+      updatedAt: new Date().toISOString(),
+    };
   }, [
-    isReadOnly,
     job.id,
     arrivedOnSite,
     startedPour,
@@ -146,11 +192,30 @@ function WorkTicketForm({ job, serverTicket, extrasList }: WorkTicketFormProps) 
     hose4in,
     extras,
     comments,
+    paymentMethod,
+    paymentAmount,
+    checkNumber,
+    checkPhotoUri,
+    checkPhotoPath,
     signerName,
     signaturePng,
+    signaturePath,
     signedAt,
-    saveDraft,
   ]);
+
+  // Debounced auto-save (800ms)
+  const triggerAutoSave = useCallback(() => {
+    if (isReadOnly || !job.id) return;
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+    }
+
+    debounceTimerRef.current = setTimeout(() => {
+      debounceTimerRef.current = null;
+      if (isSubmittedRef.current) return;
+      saveDraft(buildDraft());
+    }, 800);
+  }, [isReadOnly, job.id, buildDraft, saveDraft]);
 
   // Skip the first run so opening the form does not save an empty draft.
   const isFirstRunRef = useRef(true);
@@ -170,27 +235,29 @@ function WorkTicketForm({ job, serverTicket, extrasList }: WorkTicketFormProps) 
     hose4in,
     extras,
     comments,
+    paymentMethod,
+    paymentAmount,
+    checkNumber,
+    checkPhotoUri,
     triggerAutoSave,
   ]);
 
+  /** Drops the waiting auto-save: what follows saves the same (or newer) draft itself. */
+  const cancelAutoSave = () => {
+    if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+    debounceTimerRef.current = null;
+  };
+
+  const handleOpenSignature = () => {
+    // The signature screen adds the signature to the saved ticket, so save what is on this form first.
+    cancelAutoSave();
+    saveDraft(buildDraft());
+    router.push(`/(app)/(jobs)/${job.id}/signature` as any);
+  };
+
   const handleSaveForLater = () => {
-    const draft: WorkTicketDraft = {
-      jobId: job.id,
-      arrivedOnSiteAt: arrivedOnSite,
-      startedPourAt: startedPour,
-      finishedPourAt: finishedPour,
-      departedSiteAt: departedSite,
-      yardsPumped: yardsPumped ? parseFloat(yardsPumped) : null,
-      hose3inFt: hose3in ? parseInt(hose3in, 10) : null,
-      hose4inFt: hose4in ? parseInt(hose4in, 10) : null,
-      extras,
-      comments,
-      signerName,
-      signaturePng,
-      signedAt,
-      updatedAt: new Date().toISOString(),
-    };
-    saveMutation.mutate(draft);
+    cancelAutoSave();
+    saveMutation.mutate(buildDraft());
     showAlert('Draft saved', { message: 'Finish and submit the ticket any time.' });
     router.back();
   };
@@ -198,24 +265,9 @@ function WorkTicketForm({ job, serverTicket, extrasList }: WorkTicketFormProps) 
   const handleSubmit = async () => {
     setValidationErrors({});
 
-    const draft = {
-      jobId: job.id,
-      arrivedOnSiteAt: arrivedOnSite,
-      startedPourAt: startedPour,
-      finishedPourAt: finishedPour,
-      departedSiteAt: departedSite,
-      yardsPumped: yardsPumped ? parseFloat(yardsPumped) : null,
-      hose3inFt: hose3in ? parseInt(hose3in, 10) : null,
-      hose4inFt: hose4in ? parseInt(hose4in, 10) : null,
-      extras,
-      comments,
-      signerName,
-      signaturePng,
-      signedAt,
-      updatedAt: new Date().toISOString(),
-    };
+    const draft = buildDraft();
 
-    const result = workTicketSubmitSchema.safeParse(draft);
+    const result = submitSchemaFor(job.askForSignature).safeParse(draft);
     if (!result.success) {
       const errMap: Record<string, string> = {};
       result.error.issues.forEach((issue) => {
@@ -232,15 +284,23 @@ function WorkTicketForm({ job, serverTicket, extrasList }: WorkTicketFormProps) 
       return;
     }
 
+    cancelAutoSave();
+    isSubmittedRef.current = true;
     try {
-      await saveMutation.mutateAsync(draft);
-      await submitMutation.mutateAsync(job.id);
-      showAlert('Work ticket submitted');
+      const outcome = await submitMutation.mutateAsync(draft);
+      if (outcome === 'refused') {
+        // The reason is already on screen (OutboxRejectionAlerts). Stay here so it can be put right.
+        isSubmittedRef.current = false;
+        return;
+      }
+      if (outcome === 'sent') showAlert('Work ticket submitted');
+      else showAlert('Work ticket saved', { message: 'It goes to dispatch as soon as you have signal.' });
       setTimeout(() => {
         router.back();
       }, 1200);
     } catch {
-      // ignore
+      isSubmittedRef.current = false;
+      showAlert('Ticket not submitted', { message: 'Something went wrong. Try again.', tone: 'warning' });
     }
   };
 
@@ -278,19 +338,13 @@ function WorkTicketForm({ job, serverTicket, extrasList }: WorkTicketFormProps) 
     setActiveTimeField(null);
   };
 
-  const toggleExtra = (code: string) => {
-    if (isReadOnly) return;
-    setExtras((prev) =>
-      prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code]
-    );
-  };
-
   const badgeText = isReadOnly
     ? 'Submitted'
     : job.steps.departed_site
     ? 'Needs submission'
     : 'Draft saved';
   const badgeTone = isReadOnly ? 'primary' : job.steps.departed_site ? 'warning' : 'neutral';
+  const showHose = hasHoseOrPipe(job.equipment) || !!hose3in || !!hose4in;
 
   return (
     <View style={styles.root}>
@@ -310,8 +364,30 @@ function WorkTicketForm({ job, serverTicket, extrasList }: WorkTicketFormProps) 
         keyboardAvoiding
         contentContainerStyle={styles.content}
         scrollRef={scrollRef}
+        refreshControl={
+          <RefreshControl
+            refreshing={pulling}
+            onRefresh={async () => {
+              setPulling(true);
+              try {
+                await onRefresh();
+              } finally {
+                setPulling(false);
+              }
+            }}
+            tintColor={colors.primary}
+            // The navy header sits over the top of the page; show the spinner just below it.
+            progressViewOffset={collapsingHeader.screen.contentInsetTop}
+          />
+        }
         {...collapsingHeader.screen}
       >
+        <OfflineBar
+          isOnline={isOnline}
+          fetchFailed={fetchFailed}
+          dataUpdatedAt={dataUpdatedAt}
+          timezone={job.timezone}
+        />
         {/* 1. Times Section */}
         <View
           style={styles.section}
@@ -375,83 +451,123 @@ function WorkTicketForm({ job, serverTicket, extrasList }: WorkTicketFormProps) 
           />
         </View>
 
-        {/* 3. Hose Section */}
-        <View
-          style={styles.section}
-          onLayout={(e: LayoutChangeEvent) => {
-            sectionY.current.hose = e.nativeEvent.layout.y;
-          }}
-        >
-          <SectionTitle title="Hose" icon={Cable} />
-          <Card tone="default" style={styles.hoseCard}>
-            <NumberField
-              inline
-              label="3-inch hose"
-              value={hose3in}
-              onChangeText={(text) => {
-                setHose3in(text);
-                clearError('hose3inFt');
-              }}
-              suffix="ft"
-              error={validationErrors.hose3inFt}
-            />
-            <NumberField
-              inline
-              label="4-inch hose"
-              value={hose4in}
-              onChangeText={(text) => {
-                setHose4in(text);
-                clearError('hose4inFt');
-              }}
-              suffix="ft"
-              error={validationErrors.hose4inFt}
-            />
-          </Card>
-        </View>
-
-        {/* 4. Extras Section */}
-        <View style={styles.section}>
-          <SectionTitle title="Extras" icon={ListChecks} />
-          <Card tone="default" style={styles.extrasCard}>
-            {extrasList.map((extra) => (
-              <Checkbox
-                key={extra.code}
-                label={extra.label}
-                checked={extras.includes(extra.code)}
-                onToggle={() => toggleExtra(extra.code)}
-                disabled={isReadOnly}
+        {/* 3. Hose Section: only when dispatch put hose or pipe on the order (or hose is already filled in). */}
+        {showHose ? (
+          <View
+            style={styles.section}
+            onLayout={(e: LayoutChangeEvent) => {
+              sectionY.current.hose = e.nativeEvent.layout.y;
+            }}
+          >
+            <SectionTitle title="Hose" icon={Cable} />
+            <Card tone="default" style={styles.hoseCard}>
+              <NumberField
+                inline
+                label="3-inch hose"
+                value={hose3in}
+                onChangeText={(text) => {
+                  setHose3in(text);
+                  clearError('hose3inFt');
+                }}
+                suffix="ft"
+                error={validationErrors.hose3inFt}
               />
-            ))}
-          </Card>
-        </View>
+              <NumberField
+                inline
+                label="4-inch hose"
+                value={hose4in}
+                onChangeText={(text) => {
+                  setHose4in(text);
+                  clearError('hose4inFt');
+                }}
+                suffix="ft"
+                error={validationErrors.hose4inFt}
+              />
+            </Card>
+          </View>
+        ) : null}
 
         {/* 5. Comments Section */}
         <View style={styles.section}>
           <SectionTitle title="Comments" icon={MessageSquare} hint="Only visible to dispatch" />
           <TextArea
             value={comments}
-            onChangeText={setComments}
+            onChangeText={(text) => setComments(text.slice(0, MAX_COMMENTS))}
             placeholder="Notes for dispatch"
             editable={!isReadOnly}
             accessibilityLabel="Comments"
           />
         </View>
 
-        {/* 6. Customer Signature Section */}
-        <View style={styles.section}>
-          <SectionTitle title="Customer signature" icon={PenLine} />
+        {/* 6. Payment Collected Section */}
+        <View
+          style={styles.section}
+          onLayout={(e: LayoutChangeEvent) => {
+            sectionY.current.payment = e.nativeEvent.layout.y;
+          }}
+        >
+          <PaymentSection
+            method={paymentMethod}
+            amount={paymentAmount}
+            checkNumber={checkNumber}
+            checkPhotoUri={checkPhotoUri}
+            readOnly={isReadOnly}
+            amountError={validationErrors.paymentAmount}
+            checkNumberError={validationErrors.checkNumber}
+            photoError={validationErrors.checkPhotoUri || validationErrors.checkPhotoPath}
+            onChangeMethod={(next) => {
+              setPaymentMethod(next);
+              if (next !== 'check') {
+                setCheckNumber('');
+                setCheckPhotoUri(null);
+                setCheckPhotoPath(null);
+              }
+              if (next === 'none') {
+                setPaymentAmount('');
+              }
+              clearError('paymentAmount', 'checkNumber', 'checkPhotoUri', 'checkPhotoPath');
+            }}
+            onChangeAmount={(text) => {
+              setPaymentAmount(text);
+              clearError('paymentAmount');
+            }}
+            onChangeCheckNumber={(text) => {
+              setCheckNumber(text);
+              clearError('checkNumber');
+            }}
+            onChangeCheckPhoto={(uri) => {
+              setCheckPhotoUri(uri);
+              if (!uri) setCheckPhotoPath(null);
+              clearError('checkPhotoUri', 'checkPhotoPath');
+            }}
+          />
+        </View>
+
+        {/* 7. Customer Signature Section: only for customers who sign tickets, or a ticket already signed. */}
+        {job.askForSignature || signaturePng || signaturePath ? (
+        <View
+          style={styles.section}
+          onLayout={(e) => {
+            sectionY.current.signature = e.nativeEvent.layout.y;
+          }}
+        >
+          <SectionTitle
+            title="Customer signature"
+            icon={PenLine}
+            hint={job.askForSignature && !isSigned ? 'Required' : undefined}
+          />
           <Card tone="default" style={{ padding: 0, overflow: 'hidden' }}>
             <ListRow
-              label={
-                signaturePng && signerName
-                  ? `Signed by ${signerName}`
-                  : 'Get customer signature'
+              // A tick once it is signed, so the operator can see at a glance it is done; it can still be redone.
+              leftIcon={
+                isSigned ? (
+                  <CircleCheck size={22} color={colors.success} strokeWidth={2.25} accessibilityLabel="Signed" />
+                ) : undefined
               }
+              label={isSigned ? `Signed by ${signerName}` : 'Get customer signature'}
               value={signedAt ? formatTimeInZone(signedAt, job.timezone) : undefined}
               onPress={
-                !isReadOnly
-                  ? () => router.push(`/(app)/(jobs)/${job.id}/signature` as any)
-                  : undefined
+                !isReadOnly ? handleOpenSignature : undefined
               }
               showDivider={false}
             />
@@ -465,7 +581,13 @@ function WorkTicketForm({ job, serverTicket, extrasList }: WorkTicketFormProps) 
               </View>
             ) : null}
           </Card>
+          {validationErrors.signaturePng && !isSigned ? (
+            <AppText variant="small" tone="danger" style={styles.fieldError}>
+              {validationErrors.signaturePng}
+            </AppText>
+          ) : null}
         </View>
+        ) : null}
 
         {/* Actions at bottom */}
         {!isReadOnly ? (
@@ -507,13 +629,13 @@ function WorkTicketForm({ job, serverTicket, extrasList }: WorkTicketFormProps) 
               : 'Departed site'
           }
           initialTime={
-            activeTimeField === 'arrivedOnSite'
+            (activeTimeField === 'arrivedOnSite'
               ? arrivedOnSite
               : activeTimeField === 'startedPour'
               ? startedPour
               : activeTimeField === 'finishedPour'
               ? finishedPour
-              : departedSite
+              : departedSite) ?? unsetTicketTime(job.pourStartsAt, new Date(), job.timezone)
           }
           timeZone={job.timezone}
           error={timePickerError}
@@ -531,9 +653,27 @@ function WorkTicketForm({ job, serverTicket, extrasList }: WorkTicketFormProps) 
 export default function WorkTicketScreen() {
   const { jobId } = useLocalSearchParams<{ jobId: string }>();
   const router = useRouter();
-  const { data: job, isLoading: loadingJob } = useJob(jobId);
-  const { data: serverTicket, isLoading: loadingTicket } = useTicket(jobId);
-  const { data: extrasList = [] } = useTicketExtras();
+  const isOnline = useOnline();
+  const {
+    data: job,
+    isLoading: loadingJob,
+    isError: jobError,
+    dataUpdatedAt: jobUpdatedAt,
+    refetch: refetchJob,
+  } = useJob(jobId);
+  const {
+    data: serverTicket,
+    isLoading: loadingTicket,
+    isError: ticketError,
+    dataUpdatedAt: ticketUpdatedAt,
+    refetch: refetchTicket,
+  } = useTicket(jobId);
+
+  const refreshAll = useCallback(async () => {
+    await Promise.all([refetchJob(), refetchTicket()]);
+  }, [refetchJob, refetchTicket]);
+
+  useRefetchOnFocus(refreshAll);
 
   if (loadingJob || loadingTicket || !job) {
     return (
@@ -550,10 +690,15 @@ export default function WorkTicketScreen() {
 
   return (
     <WorkTicketForm
-      key={job.id}
+      // The form copies the server ticket once. A submitted ticket can't be typed in, so rebuild it whenever
+      // dispatch changes it; a draft keeps its key so a refresh never wipes what the operator is typing.
+      key={job.ticketStatus === 'submitted' ? `${job.id}:${serverTicket?.updatedAt ?? ''}` : job.id}
       job={job}
       serverTicket={serverTicket}
-      extrasList={extrasList}
+      onRefresh={refreshAll}
+      isOnline={isOnline}
+      fetchFailed={jobError || ticketError}
+      dataUpdatedAt={Math.max(jobUpdatedAt, ticketUpdatedAt)}
     />
   );
 }
@@ -588,10 +733,6 @@ const styles = StyleSheet.create({
   fieldError: {
     marginTop: 6,
     marginLeft: 4,
-  },
-  extrasCard: {
-    paddingVertical: 6,
-    paddingHorizontal: 16,
   },
   signaturePreview: {
     padding: 12,

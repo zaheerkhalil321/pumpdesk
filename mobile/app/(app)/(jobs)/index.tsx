@@ -4,10 +4,10 @@ import {
   StyleSheet,
   RefreshControl,
   ScrollView,
-  Pressable,
   // TouchableOpacity, // v2: notification bell is hidden for now
 } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useQueryClient } from '@tanstack/react-query';
 import { Calendar } from 'lucide-react-native'; // v2: Bell (notifications) hidden for now
 // import * as Haptics from 'expo-haptics';
 import {
@@ -20,45 +20,58 @@ import {
 } from '@/components/ui';
 import { OfflineBar } from '@/components/ui/OfflineBar';
 import { JobCard } from '@/components/jobs/JobCard';
-import { AccordionChevron, Collapsible } from '@/components/ui/Collapsible';
 import { useAuth } from '@/hooks/useAuth';
-import { useTodayJobs, useUpcomingJobs, useAcknowledgeJob } from '@/hooks/useJobs';
+import {
+  useTodayJobs,
+  useUpcomingJobs,
+  useAcknowledgeJob,
+} from '@/hooks/useJobs';
 import { useOnline } from '@/hooks/useOnline';
+import { useRefetchOnFocus } from '@/hooks/useRefetchOnFocus';
 import { formatDateInZone, DEFAULT_TIMEZONE } from '@/lib/dates';
 import { useTheme } from '@/theme';
+import { useTabBarSpace } from '@/components/ui/TabBar';
 import { fontFamilies } from '@/theme/typography';
 import { OperatorJob } from '@/api/types';
 
 export default function JobsScreen() {
   const router = useRouter();
-  const { colors, spacing } = useTheme();
+  const queryClient = useQueryClient();
+  const { colors, spacing, radius } = useTheme();
+  const tabBarSpace = useTabBarSpace();
   const { operator } = useAuth();
   const isOnline = useOnline();
   const { showAlert } = useTopAlert();
 
   const [tabIndex, setTabIndex] = useState(0); // 0 = Today, 1 = Upcoming
   const [pulling, setPulling] = useState(false);
-  // Upcoming days the operator folded away; every day starts open.
-  const [closedDays, setClosedDays] = useState<string[]>([]);
-  const toggleDay = (day: string) =>
-    setClosedDays((days) => (days.includes(day) ? days.filter((d) => d !== day) : [...days, day]));
 
   const {
     data: todayJobs = [],
     isLoading: loadingToday,
+    isError: todayError,
+    dataUpdatedAt: todayUpdatedAt,
     refetch: refetchToday,
   } = useTodayJobs();
 
   const {
     data: upcomingJobs = [],
     isLoading: loadingUpcoming,
+    isError: upcomingError,
+    dataUpdatedAt: upcomingUpdatedAt,
     refetch: refetchUpcoming,
   } = useUpcomingJobs();
+
+  useRefetchOnFocus(() => {
+    void refetchToday();
+    void refetchUpcoming();
+  });
 
   const acknowledgeMutation = useAcknowledgeJob();
 
   const firstName = operator?.firstName ?? '';
-  const todayDateString = formatDateInZone(new Date(), DEFAULT_TIMEZONE);
+  const operatorTimezone = operator?.timezone ?? DEFAULT_TIMEZONE;
+  const todayDateString = formatDateInZone(new Date(), operatorTimezone);
 
   // v2: notification bell is hidden for now
   // const handleNotifications = () => {
@@ -81,16 +94,17 @@ export default function JobsScreen() {
   const handleRefresh = async () => {
     setPulling(true);
     try {
-      await (tabIndex === 0 ? refetchToday() : refetchUpcoming());
+      // Refetches Today and Upcoming (both on screen) once each, and marks every single-job page stale.
+      await queryClient.invalidateQueries({ queryKey: ['jobs'] });
     } finally {
       setPulling(false);
     }
   };
 
-
   // Categorize today's jobs into completed, next, later cleanly without mutation
   const sortedToday = [...todayJobs].sort(
-    (a, b) => new Date(a.pourStartsAt).getTime() - new Date(b.pourStartsAt).getTime()
+    (a, b) =>
+      new Date(a.pourStartsAt).getTime() - new Date(b.pourStartsAt).getTime(),
   );
   const nextJobIndex = sortedToday.findIndex((j) => !j.steps.departed_site);
   const categorizedTodayJobs = sortedToday.map((job, idx) => {
@@ -103,12 +117,17 @@ export default function JobsScreen() {
     return { job, role: 'later' as const };
   });
 
-  const completedCount = categorizedTodayJobs.filter((c) => c.role === 'completed').length;
+  const completedCount = categorizedTodayJobs.filter(
+    (c) => c.role === 'completed',
+  ).length;
 
   // Group upcoming jobs by date heading
   const upcomingByDate: Record<string, OperatorJob[]> = {};
   [...upcomingJobs]
-    .sort((a, b) => new Date(a.pourStartsAt).getTime() - new Date(b.pourStartsAt).getTime())
+    .sort(
+      (a, b) =>
+        new Date(a.pourStartsAt).getTime() - new Date(b.pourStartsAt).getTime(),
+    )
     .forEach((job) => {
       const dateHeader = formatDateInZone(job.pourStartsAt, job.timezone);
       if (!upcomingByDate[dateHeader]) {
@@ -119,10 +138,18 @@ export default function JobsScreen() {
 
   return (
     <Screen padded={false} bottomInset={false}>
-      <OfflineBar isOnline={isOnline} />
+      <OfflineBar
+        isOnline={isOnline}
+        fetchFailed={tabIndex === 0 ? todayError : upcomingError}
+        dataUpdatedAt={tabIndex === 0 ? todayUpdatedAt : upcomingUpdatedAt}
+        timezone={operatorTimezone}
+      />
 
       <ScrollView
-        contentContainerStyle={[styles.scrollContent, { paddingHorizontal: spacing.screenPadding }]}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingHorizontal: spacing.screenPadding, paddingBottom: tabBarSpace },
+        ]}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
@@ -135,7 +162,7 @@ export default function JobsScreen() {
         }
       >
         {/* Top Header */}
-        <View style={styles.headerSection}>
+        <View style={[styles.headerSection, tabIndex === 1 && styles.headerSectionUpcoming]}>
           <View style={styles.topTitleRow}>
             <AppText style={[styles.title, { color: colors.heading }]}>
               {firstName ? `Hi, ${firstName}` : 'Hi'}
@@ -162,16 +189,21 @@ export default function JobsScreen() {
           {tabIndex === 0 ? (
             <View style={styles.dateRow}>
               <Calendar
-                size={18}
-                color={colors.heading}
-                strokeWidth={1.8}
+                size={17}
+                color={colors.primary}
+                strokeWidth={2.2}
                 style={styles.calendarIcon}
               />
               <AppText style={[styles.dateText, { color: colors.heading }]}>
                 {todayDateString}
               </AppText>
               {categorizedTodayJobs.length > 0 ? (
-                <AppText style={[styles.summaryText, { color: colors.mutedForeground }]}>
+                <AppText
+                  style={[
+                    styles.summaryText,
+                    { color: colors.mutedForeground },
+                  ]}
+                >
                   {completedCount} of {categorizedTodayJobs.length} done
                 </AppText>
               ) : null}
@@ -219,36 +251,57 @@ export default function JobsScreen() {
             <View style={styles.upcomingContainer}>
               {Object.entries(upcomingByDate).map(([dateHeading, jobs]) => (
                 <View key={dateHeading} style={styles.dateGroup}>
-                  <Pressable
-                    onPress={() => toggleDay(dateHeading)}
-                    style={styles.dateGroupHeading}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${dateHeading}, ${jobs.length} ${jobs.length === 1 ? 'job' : 'jobs'}`}
-                    accessibilityState={{ expanded: !closedDays.includes(dateHeading) }}
-                  >
-                    <View style={styles.dateGroupTitle}>
-                      <AppText variant="headline" tone="heading">
+                  <View style={styles.dateGroupHeading}>
+                    <View style={styles.dateGroupLeft}>
+                      <Calendar
+                        size={17}
+                        color={colors.primary}
+                        strokeWidth={2.2}
+                      />
+                      <AppText
+                        numberOfLines={1}
+                        style={[
+                          styles.dateGroupLabel,
+                          { color: colors.heading },
+                        ]}
+                      >
                         {dateHeading}
                       </AppText>
-                      <AppText variant="small" tone="muted">
+                    </View>
+                    <View
+                      style={[
+                        styles.jobCountPill,
+                        {
+                          backgroundColor: colors.primarySoft,
+                          borderColor: colors.primarySoftBorder,
+                          borderRadius: radius.full,
+                        },
+                      ]}
+                    >
+                      <AppText
+                        variant="small"
+                        style={[
+                          styles.jobCountText,
+                          { color: colors.primaryText },
+                        ]}
+                      >
                         {jobs.length} {jobs.length === 1 ? 'job' : 'jobs'}
                       </AppText>
                     </View>
-                    <AccordionChevron open={!closedDays.includes(dateHeading)} tone="plain" />
-                  </Pressable>
-                  <Collapsible open={!closedDays.includes(dateHeading)}>
-                    {jobs.map((job, idx) => (
-                      <JobCard
-                        key={job.id}
-                        job={job}
-                        role="later"
-                        index={idx}
-                        onPress={() => router.push(`/(app)/(jobs)/${job.id}` as any)}
-                        onAcknowledge={handleAcknowledge}
-                        isAcknowledging={acknowledgeMutation.isPending}
-                      />
-                    ))}
-                  </Collapsible>
+                  </View>
+                  {jobs.map((job, idx) => (
+                    <JobCard
+                      key={job.id}
+                      job={job}
+                      role="later"
+                      index={idx}
+                      onPress={() =>
+                        router.push(`/(app)/(jobs)/${job.id}` as any)
+                      }
+                      onAcknowledge={handleAcknowledge}
+                      isAcknowledging={acknowledgeMutation.isPending}
+                    />
+                  ))}
                 </View>
               ))}
             </View>
@@ -266,6 +319,10 @@ const styles = StyleSheet.create({
   },
   headerSection: {
     marginBottom: 16,
+  },
+  // Upcoming has no date row in the header: each day's heading sits 20 below the tabs, as Today's does.
+  headerSectionUpcoming: {
+    marginBottom: 4,
   },
   topTitleRow: {
     flexDirection: 'row',
@@ -285,21 +342,24 @@ const styles = StyleSheet.create({
   segmented: {
     marginBottom: 16,
   },
+  // The day heading, on Today and on Upcoming: 20 above (tabs' 16 + 4) and 20 below (4 + the header's 16).
   dateRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
     gap: 4,
-    marginBottom: 8,
+    marginTop: 4,
+    marginBottom: 4,
   },
   calendarIcon: {
-    marginRight: 8,
+    marginRight: 4,
   },
   dateText: {
     flexGrow: 1,
     flexShrink: 1,
-    fontFamily: fontFamilies.medium,
-    fontSize: 15,
+    fontFamily: fontFamilies.bold,
+    fontSize: 17.5,
+    lineHeight: 22,
   },
   summaryText: {
     fontFamily: fontFamilies.semibold,
@@ -318,11 +378,32 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 12,
-    minHeight: 48,
-    marginBottom: 12,
+    gap: 10,
+    // Same as Today: 20 under the heading.
+    marginBottom: 20,
   },
-  dateGroupTitle: {
+  dateGroupLeft: {
     flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  dateGroupLabel: {
+    flexShrink: 1,
+    fontFamily: fontFamilies.bold,
+    fontSize: 17.5,
+    lineHeight: 22,
+  },
+  // The pill is taller than the 22pt heading line; pulled in so the row (and its spacing) matches Today's.
+  jobCountPill: {
+    borderWidth: 1,
+    paddingVertical: 4,
+    paddingHorizontal: 10,
+    marginVertical: -3,
+  },
+  jobCountText: {
+    fontFamily: fontFamilies.semibold,
+    fontSize: 12.5,
   },
 });

@@ -14,7 +14,10 @@ import {
 } from '@/components/ui';
 import { useJob } from '@/hooks/useJobs';
 import { useOpenMaps } from '@/hooks/useOpenMaps';
-import { openCallDispatch, openTextDispatch } from '@/features/contact-dispatch';
+import {
+  openCallDispatch,
+  openTextDispatch,
+} from '@/features/contact-dispatch';
 import { formatTimeInZone } from '@/lib/dates';
 import { useTheme } from '@/theme';
 
@@ -32,7 +35,11 @@ export default function CustomerDetailsScreen() {
       <View style={styles.root}>
         <NavyHeader backLabel="Job" onBack={() => router.back()} />
         <Screen padded>
-          <AppText variant="body" tone="muted" style={{ marginTop: 24, textAlign: 'center' }}>
+          <AppText
+            variant="body"
+            tone="muted"
+            style={{ marginTop: 24, textAlign: 'center' }}
+          >
             Loading details...
           </AppText>
         </Screen>
@@ -42,9 +49,16 @@ export default function CustomerDetailsScreen() {
 
   const jobName = job.jobName || job.customerName;
   const siteAddress = job.site.label;
-  const pumpLabel = job.pump ? `${job.pump.unit} · ${job.pump.label}` : 'Standard';
-  const onSiteTime = job.onSiteBy ? formatTimeInZone(job.onSiteBy, job.timezone) : null;
-  const leaveTime = job.onSiteBy && job.leaveBy ? formatTimeInZone(job.leaveBy, job.timezone) : null;
+  const pumpLabel = job.pump
+    ? `${job.pump.unit} · ${job.pump.label}`
+    : 'Standard';
+  const onSiteTime = job.onSiteBy
+    ? formatTimeInZone(job.onSiteBy, job.timezone)
+    : null;
+  const leaveTime =
+    job.onSiteBy && job.leaveBy
+      ? formatTimeInZone(job.leaveBy, job.timezone)
+      : null;
   const pourStartTime = formatTimeInZone(job.pourStartsAt, job.timezone);
 
   return (
@@ -116,15 +130,24 @@ export default function CustomerDetailsScreen() {
                   <View style={styles.contactActions}>
                     <TouchableOpacity
                       onPress={() => openTextDispatch(job.siteContact!.phone!)}
-                      style={[styles.smallActionBtn, { borderColor: colors.border }]}
+                      style={[
+                        styles.smallActionBtn,
+                        { borderColor: colors.border },
+                      ]}
                       accessibilityRole="button"
                       accessibilityLabel="Text site contact"
                     >
-                      <MessageCircle size={iconSizes.sm} color={colors.primary} />
+                      <MessageCircle
+                        size={iconSizes.sm}
+                        color={colors.primary}
+                      />
                     </TouchableOpacity>
                     <TouchableOpacity
                       onPress={() => openCallDispatch(job.siteContact!.phone!)}
-                      style={[styles.smallActionBtn, { borderColor: colors.border }]}
+                      style={[
+                        styles.smallActionBtn,
+                        { borderColor: colors.border },
+                      ]}
                       accessibilityRole="button"
                       accessibilityLabel="Call site contact"
                     >
@@ -135,7 +158,9 @@ export default function CustomerDetailsScreen() {
               </View>
             </View>
 
-            <View style={[styles.divider, { backgroundColor: colors.border }]} />
+            <View
+              style={[styles.divider, { backgroundColor: colors.border }]}
+            />
           </>
         ) : null}
 

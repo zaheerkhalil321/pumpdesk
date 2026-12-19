@@ -3,6 +3,7 @@ import { View, StyleSheet, Pressable, Platform } from 'react-native';
 import { useRouter } from 'expo-router';
 import { ChevronLeft, ChevronRight, Clock, CalendarDays } from 'lucide-react-native';
 import { Screen, AppText, EmptyState, BackButton } from '@/components/ui';
+import { useTabBarSpace } from '@/components/ui/TabBar';
 import { DayCard } from '@/components/timeclock/DayCard';
 import { WeekChart } from '@/components/timeclock/WeekChart';
 import { DatePickerSheet } from '@/components/timeclock/DatePickerSheet';
@@ -17,6 +18,7 @@ const CAN_PICK_DATE = Platform.OS !== 'web';
 export default function TimesheetsScreen() {
   const router = useRouter();
   const { colors, radius, iconSizes } = useTheme();
+  const tabBarSpace = useTabBarSpace();
   const [weekStart, setWeekStart] = useState(() => startOfWeekMonday(new Date()));
   const [pickerOpen, setPickerOpen] = useState(false);
 
@@ -43,7 +45,7 @@ export default function TimesheetsScreen() {
 
   return (
     <Screen scroll padded bottomInset={false}>
-      <View style={styles.content}>
+      <View style={[styles.content, { paddingBottom: tabBarSpace }]}>
         <BackButton onPress={() => router.back()} label="Time clock" />
 
         <AppText variant="display" tone="heading" accessibilityRole="header" style={styles.title}>

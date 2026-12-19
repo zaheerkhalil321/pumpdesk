@@ -2,6 +2,7 @@ import {
   appleMapsLink,
   availableNavigationApps,
   buildMapsLink,
+  canNavigate,
   defaultMapsLink,
   getDestination,
   googleMapsLink,
@@ -36,11 +37,11 @@ describe('getDestination', () => {
       lat: null,
       lng: null,
     };
-    expect(getDestination(shop)).toEqual({ kind: 'address', text: '142 Main St, Augusta' });
+    expect(getDestination(shop)).toEqual({ kind: 'address', text: '142 Main St, Augusta, USA' });
   });
-  it('falls back to the label when street or town is missing', () => {
-    expect(getDestination({ ...noCoords, town: null })).toEqual({ kind: 'address', text: site.label });
-    expect(getDestination({ ...noCoords, street: '  ' }).kind).toBe('address');
+  it('uses the street alone when the town is missing, else the label', () => {
+    expect(getDestination({ ...noCoords, town: null })).toEqual({ kind: 'address', text: `${site.street}, USA` });
+    expect(getDestination({ ...noCoords, street: '  ' })).toEqual({ kind: 'address', text: `${site.label}, USA` });
   });
 });
 
@@ -64,7 +65,7 @@ describe('URLs with coordinates', () => {
 });
 
 describe('URLs with an address', () => {
-  const enc = encodeURIComponent('24 Oak Hill Road, Litchfield');
+  const enc = encodeURIComponent('24 Oak Hill Road, Litchfield, USA');
   it('apple', () => expect(appleMapsLink(addr).native).toBe(`maps://?daddr=${enc}`));
   it('google', () => {
     expect(googleMapsLink(addr).web).toBe(
@@ -94,6 +95,18 @@ describe('buildMapsLink', () => {
   });
 });
 
+describe('a yard with only its typed address', () => {
+  const yard = { label: "Randy's · 1225 Burkettville Rd, Appleton, ME", street: '1225 Burkettville Rd, Appleton, ME', town: null, lat: null, lng: null };
+  it('navigates to the street, without the yard name', () => {
+    expect(getDestination(yard)).toEqual({ kind: 'address', text: '1225 Burkettville Rd, Appleton, ME, USA' });
+    expect(canNavigate(yard)).toBe(true);
+  });
+  it('does not navigate to a bare name with no street or map point', () => {
+    expect(canNavigate({ street: null, lat: null, lng: null })).toBe(false);
+    expect(canNavigate({ street: '  ', lat: null, lng: null })).toBe(false);
+  });
+});
+
 describe('hasCoordinates', () => {
   it('is true only when both numbers are set and in range', () => {
     expect(hasCoordinates(site)).toBe(true);
@@ -103,5 +116,16 @@ describe('hasCoordinates', () => {
     expect(hasCoordinates({ lat: Number.NaN, lng: -69.9 })).toBe(false);
     expect(hasCoordinates({ lat: 91, lng: -69.9 })).toBe(false);
     expect(hasCoordinates({ lat: 44.1, lng: 181 })).toBe(false);
+  });
+});
+
+describe('country on typed addresses', () => {
+  it('adds USA once, so maps apps do not pick a town abroad', () => {
+    const typed = { label: 'x', street: '142 Main St, Warren, ME', town: null, lat: null, lng: null };
+    expect(getDestination(typed)).toEqual({ kind: 'address', text: '142 Main St, Warren, ME, USA' });
+    expect(getDestination({ ...typed, street: '142 Main St, Warren, ME, USA' })).toEqual({
+      kind: 'address',
+      text: '142 Main St, Warren, ME, USA',
+    });
   });
 });

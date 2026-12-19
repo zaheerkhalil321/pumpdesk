@@ -1,12 +1,21 @@
-export type JobStep = 'arrived_shop' | 'departed_shop' | 'arrived_site' | 'departed_site';
+export type JobStep =
+  | 'arrived_shop'
+  | 'departed_shop'
+  | 'arrived_site'
+  | 'started_pumping'
+  | 'finished_pumping'
+  | 'departed_site';
 
 export type TicketStatus = 'not_started' | 'draft' | 'submitted';
+
+export type TicketPaymentMethod = 'none' | 'cash' | 'check';
 
 export interface Operator {
   employeeId: string;
   firstName: string;
   lastName: string;
   phone: string; // E.164, "+12075550168"
+  timezone: string; // IANA, e.g. "America/Chicago" (operator's branch timezone, else company HQ)
   company: {
     id: string;
     name: string; // "Midcoast Concrete Pumping"
@@ -56,6 +65,8 @@ export interface OperatorJob {
   acknowledgedAt: string | null;
   steps: Record<JobStep, string | null>; // ISO instant per step, null = not done
   ticketStatus: TicketStatus;
+  fromPreviousJob: boolean; // the crew drives here straight from the pump's job before: no shop steps
+  askForSignature: boolean; // the customer signs work tickets; false = no signature step for this customer
 }
 
 export interface TicketExtra {
@@ -74,8 +85,14 @@ export interface WorkTicketDraft {
   hose4inFt: number | null;
   extras: string[]; // TicketExtra codes
   comments: string;
+  paymentMethod: TicketPaymentMethod;
+  paymentAmount: number | null;
+  checkNumber: string | null;
+  checkPhotoUri: string | null; // local or downloaded JPEG data URI
+  checkPhotoPath: string | null; // saved storage path <companyId>/<jobId>.jpg
   signerName: string | null;
-  signaturePng: string | null; // base64 PNG
+  signaturePng: string | null; // base64 PNG, taken here or downloaded; null when the download failed
+  signaturePath: string | null; // saved storage path <companyId>/<jobId>.png
   signedAt: string | null;
   updatedAt: string;
 }
@@ -97,6 +114,7 @@ export type ApiErrorCode =
   | 'rate_limited'
   | 'offline'
   | 'forbidden'
+  | 'signed_out'
   | 'conflict'
   | 'job_cancelled'
   | 'step_out_of_order'

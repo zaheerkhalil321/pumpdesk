@@ -5,19 +5,22 @@ import { ProfileStats } from '@/components/profile/ProfileStats';
 import { SettingsRow } from '@/components/profile/SettingsRow';
 import { SettingsSection } from '@/components/profile/SettingsSection';
 import { AppText, OptionSheet, Screen } from '@/components/ui';
+import { outbox } from '@/api';
 import { useAuth } from '@/hooks/useAuth';
 import { useNavigationApp } from '@/hooks/useNavigationApp';
-import { useLocationPermission } from '@/hooks/useLocationPermission';
 import { usePhotoEditor } from '@/hooks/usePhotoEditor';
 import { useProfileStats } from '@/hooks/useProfileStats';
+import { useRefetchOnFocus } from '@/hooks/useRefetchOnFocus';
+import { useQueryClient } from '@tanstack/react-query';
 import { availableNavigationApps } from '@/features/navigation-urls';
 import { formatPhoneForDisplay } from '@/lib/phone';
 import { useTheme } from '@/theme';
+import { useTabBarSpace } from '@/components/ui/TabBar';
 import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
-import { LogOut, MapPin, Navigation } from 'lucide-react-native';
+import { LogOut, Navigation } from 'lucide-react-native';
 import { useState } from 'react';
-import { Alert, Platform, Pressable, StyleSheet, Switch, View } from 'react-native';
+import { Alert, Platform, StyleSheet, View } from 'react-native';
 
 // Read from app.json ("version"), so it never goes out of date.
 const APP_VERSION = Constants.expoConfig?.version ?? '1.0.0';
@@ -26,14 +29,20 @@ const NAV_APPS = availableNavigationApps(Platform.OS === 'ios' ? 'ios' : 'androi
 
 export default function ProfileScreen() {
   const router = useRouter();
-  const { colors, spacing } = useTheme();
+  const queryClient = useQueryClient();
+  const { spacing } = useTheme();
+  const tabBarSpace = useTabBarSpace();
   const { operator, signOut } = useAuth();
   const photo = usePhotoEditor();
   const stats = useProfileStats();
 
+  useRefetchOnFocus(() => {
+    void queryClient.refetchQueries({ queryKey: ['jobs', 'today'], type: 'active' });
+    void queryClient.refetchQueries({ queryKey: ['time-entries'], type: 'active' });
+  });
+
   const { app: navApp, setApp: setNavApp } = useNavigationApp();
   const [navSheetOpen, setNavSheetOpen] = useState(false);
-  const location = useLocationPermission();
 
   const fullName = operator ? `${operator.firstName} ${operator.lastName}`.trim() : '';
   const initials = operator
@@ -42,9 +51,12 @@ export default function ProfileScreen() {
   const companyName = operator?.company?.name ?? '';
 
   const handleSignOut = () => {
+    const unsent = outbox.getQueue().length;
     Alert.alert(
       'Sign out of PumpDesk?',
-      'You will need your phone number to sign back in.',
+      unsent > 0
+        ? `${unsent === 1 ? '1 change has' : `${unsent} changes have`} not reached dispatch yet. They will only be sent after you sign in again on this phone.`
+        : 'You will need your phone number to sign back in.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -71,7 +83,7 @@ export default function ProfileScreen() {
         onEditPhoto={photo.editPhoto}
       />
 
-      <View style={[styles.body, { paddingHorizontal: spacing.screenPadding }]}>
+      <View style={[styles.body, { paddingHorizontal: spacing.screenPadding, paddingBottom: tabBarSpace }]}>
         <ProfileStats stats={stats} />
 
         <SettingsSection title="Preferences">
@@ -82,24 +94,7 @@ export default function ProfileScreen() {
             value={NAV_APPS.find((a) => a.value === navApp)?.label}
             onPress={() => setNavSheetOpen(true)}
           />
-          <AppearanceRow />
-          <SettingsRow
-            icon={MapPin}
-            tint="green"
-            label="Location sharing"
-            showDivider={false}
-            right={
-              <Switch
-                value={!!location.granted}
-                disabled={location.granted === null}
-                onValueChange={location.setEnabled}
-                trackColor={{ false: colors.border, true: colors.primary }}
-                thumbColor={colors.surface}
-                ios_backgroundColor={colors.border}
-                accessibilityLabel="Location sharing"
-              />
-            }
-          />
+          <AppearanceRow showDivider={false} />
         </SettingsSection>
 
         <SettingsSection>
@@ -117,21 +112,6 @@ export default function ProfileScreen() {
           <AppText variant="caption" tone="muted">
             Version {APP_VERSION}
           </AppText>
-          <View style={styles.legal}>
-            <Pressable accessibilityRole="link" hitSlop={8}>
-              <AppText variant="caption" tone="muted">
-                Privacy
-              </AppText>
-            </Pressable>
-            <AppText variant="caption" tone="muted">
-              {' · '}
-            </AppText>
-            <Pressable accessibilityRole="link" hitSlop={8}>
-              <AppText variant="caption" tone="muted">
-                Terms
-              </AppText>
-            </Pressable>
-          </View>
         </View>
       </View>
 
@@ -161,9 +141,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     marginTop: 4,
-  },
-  legal: {
-    flexDirection: 'row',
-    alignItems: 'center',
   },
 });

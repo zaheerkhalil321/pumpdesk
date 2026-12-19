@@ -37,6 +37,7 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   rate_limited: 'Too many tries. Wait a minute and try again.',
   offline: 'No connection. Check your signal and try again.',
   forbidden: 'You do not have access to this job.',
+  signed_out: 'Your sign-in ran out. Sign in again to send your work.',
   conflict: 'That could not be saved. Try again.',
   job_cancelled: 'Dispatch cancelled this job.',
   step_out_of_order: 'That step is out of order.',
@@ -49,7 +50,10 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   unknown: 'Something went wrong. Try again.',
 };
 
-/** Errors that will never succeed on retry. The outbox drops these instead of retrying forever. */
+/**
+ * Errors that will never succeed on retry. The outbox drops these instead of retrying forever. An expired
+ * sign-in ("signed_out") is not one of them: the work goes through once the operator is signed in again.
+ */
 export const PERMANENT_ERROR_CODES: ReadonlySet<ApiErrorCode> = new Set([
   'forbidden',
   'job_cancelled',
@@ -105,7 +109,26 @@ export function mapSupabaseError(error: unknown): ApiError {
     return build('bad_code');
   }
   if (isNetworkFailure(e)) return build('offline');
-  if (e.status === 401 || e.status === 403 || e.code === '42501') return build('forbidden');
+  // Storage answers HTTP 400 with the real status as a string in statusCode: a refused upload (the
+  // ticket was already sent, or the job is not the operator's) comes back as statusCode "403".
+  const storageStatus = (error as { statusCode?: unknown } | null)?.statusCode;
+  // The sign-in ran out: PostgREST says PGRST301 to 303, storage says "jwt expired" (with status 403).
+  if (
+    e.status === 401 ||
+    storageStatus === '401' ||
+    /^PGRST30[123]$/.test(e.code ?? '') ||
+    /\bjwt\b|"exp" claim/.test(lower)
+  ) {
+    return build('signed_out');
+  }
+  if (
+    e.status === 403 ||
+    e.code === '42501' ||
+    storageStatus === '403' ||
+    lower.includes('row-level security')
+  ) {
+    return build('forbidden');
+  }
   if (e.code === 'PGRST116' || e.status === 404) return build('not_found');
   return build('unknown', message || null);
 }

@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, StyleSheet } from 'react-native';
-import { FileText, Clock, Droplets, Cable } from 'lucide-react-native';
+import { FileText } from 'lucide-react-native';
 import { AppText, Badge, Button, Card } from '@/components/ui';
 import type { BadgeTone } from '@/components/ui/Badge';
 import { useTheme } from '@/theme';
@@ -11,20 +11,17 @@ export interface WorkTicketCardProps {
   statusTone: BadgeTone;
   buttonLabel: string;
   submitted: boolean;
+  /** Another step is the main action on screen (Start or Finish pumping): the ticket button steps back to an outline. */
+  secondary?: boolean;
   onPress: () => void;
 }
-
-const PARTS = [
-  { label: 'Times', Icon: Clock },
-  { label: 'Yards', Icon: Droplets },
-  { label: 'Hose & extras', Icon: Cable },
-] as const;
 
 export const WorkTicketCard: React.FC<WorkTicketCardProps> = ({
   statusLabel,
   statusTone,
   buttonLabel,
   submitted,
+  secondary = false,
   onPress,
 }) => {
   const { colors, radius } = useTheme();
@@ -41,24 +38,9 @@ export const WorkTicketCard: React.FC<WorkTicketCardProps> = ({
         </View>
       </View>
 
-      <View style={styles.parts}>
-        {PARTS.map(({ label, Icon }) => (
-          <View
-            key={label}
-            style={[
-              styles.part,
-              { backgroundColor: colors.surface, borderColor: colors.primarySoftBorder, borderRadius: radius.full },
-            ]}
-          >
-            <Icon size={13} color={colors.primary} strokeWidth={2.2} />
-            <AppText style={[styles.partText, { color: colors.heading }]}>{label}</AppText>
-          </View>
-        ))}
-      </View>
-
       <Button
         label={buttonLabel}
-        variant={submitted ? 'outline' : 'primary'}
+        variant={submitted || secondary ? 'outline' : 'primary'}
         size="md"
         caption={!submitted ? 'You can do this later' : undefined}
         onPress={onPress}
@@ -69,12 +51,13 @@ export const WorkTicketCard: React.FC<WorkTicketCardProps> = ({
 
 const styles = StyleSheet.create({
   card: {
-    padding: 18,
+    padding: 14,
   },
   head: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
+    marginBottom: 16,
   },
   iconTile: {
     width: 44,
@@ -90,24 +73,5 @@ const styles = StyleSheet.create({
   title: {
     fontFamily: fontFamilies.bold,
     fontSize: 18,
-  },
-  parts: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginTop: 14,
-    marginBottom: 16,
-  },
-  part: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderWidth: 1,
-  },
-  partText: {
-    fontFamily: fontFamilies.semibold,
-    fontSize: 12.5,
   },
 });

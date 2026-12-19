@@ -5,14 +5,14 @@ import { useTopAlert } from '@/components/ui';
 import { openMaps } from '@/features/navigation-apps';
 import {
   availableNavigationApps,
-  hasCoordinates,
+  canNavigate,
   type NavigationAppChoice,
 } from '@/features/navigation-urls';
 import { useNavigationApp } from './useNavigationApp';
 
 /**
  * Navigate buttons: uses the saved maps app, or asks each time.
- * A maps app is only opened when the place has an exact map point; without one the
+ * A maps app is opened for an exact map point or a street address; with neither the
  * operator gets an alert instead of being sent to a guessed spot.
  * Render `<OptionSheet {...sheet} />` once on the screen.
  */
@@ -23,7 +23,7 @@ export function useOpenMaps() {
 
   const navigate = useCallback(
     (place: Place) => {
-      if (!hasCoordinates(place)) {
+      if (!canNavigate(place)) {
         showAlert('Location not found', {
           message: 'This address has no map location yet. Ask dispatch to set it.',
           tone: 'warning',

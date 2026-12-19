@@ -2,6 +2,9 @@ import React from 'react';
 import { View, StyleSheet, ViewStyle } from 'react-native';
 import { useTheme } from '@/theme';
 
+/** Inner padding shared by every card in the app. */
+export const CARD_PADDING = 14;
+
 export type CardTone = 'default' | 'soft' | 'muted';
 
 export interface CardProps {
@@ -15,7 +18,7 @@ export const Card: React.FC<CardProps> = ({
   tone = 'default',
   style,
 }) => {
-  const { colors, radius, spacing } = useTheme();
+  const { colors, radius } = useTheme();
 
   const getCardStyle = (): ViewStyle => {
     switch (tone) {
@@ -44,7 +47,7 @@ export const Card: React.FC<CardProps> = ({
         styles.card,
         {
           borderRadius: radius.lg,
-          padding: spacing.base,
+          padding: CARD_PADDING,
         },
         getCardStyle(),
         style,

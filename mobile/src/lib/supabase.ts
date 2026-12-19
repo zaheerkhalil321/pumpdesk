@@ -1,3 +1,4 @@
+import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 
@@ -21,6 +22,12 @@ export function getSupabase(): SupabaseClient {
         persistSession: true,
         detectSessionInUrl: false,
       },
+    });
+    // Timers stop while the phone is locked, so the login is refreshed whenever the app comes back.
+    const auth = client.auth;
+    AppState.addEventListener('change', (state) => {
+      if (state === 'active') void auth.startAutoRefresh();
+      else void auth.stopAutoRefresh();
     });
   }
   return client;

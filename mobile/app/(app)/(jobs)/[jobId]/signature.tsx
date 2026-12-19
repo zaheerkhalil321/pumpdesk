@@ -1,12 +1,20 @@
 import React, { useState, useRef } from 'react';
 import { View, StyleSheet, TouchableOpacity } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import SignatureScreen, { SignatureViewRef } from 'react-native-signature-canvas';
-import * as WebBrowser from 'expo-web-browser';
+import SignatureScreen, {
+  SignatureViewRef,
+} from 'react-native-signature-canvas';
 import { Edit2 } from 'lucide-react-native';
-import { Screen, NavyHeader, AppText, TextField, Button } from '@/components/ui';
+import {
+  Screen,
+  NavyHeader,
+  AppText,
+  TextField,
+  Button,
+} from '@/components/ui';
 import { useJob } from '@/hooks/useJobs';
 import { useTicket, useSaveTicket } from '@/hooks/useTicket';
+import { MAX_SIGNER_NAME } from '@/features/ticket-schema';
 import { useTheme } from '@/theme';
 import { lightColors } from '@/theme/colors';
 
@@ -24,7 +32,14 @@ export default function SignatureCaptureScreen() {
   const defaultCustomer = job?.customerName || '';
   // Blank on purpose: the operator types the name of the person who actually signs.
   const [signerName, setSignerName] = useState(ticket?.signerName || '');
-  const [signatureData, setSignatureData] = useState<string | null>(ticket?.signaturePng || null);
+  const [signatureData, setSignatureData] = useState<string | null>(
+    ticket?.signaturePng || null,
+  );
+  // Loaded into the pad once. Feeding every new stroke back in made the pad redraw itself mid-signature,
+  // which dropped strokes.
+  const [savedSignature] = useState<string | undefined>(
+    ticket?.signaturePng || undefined,
+  );
   // The page stays still while a finger is on the pad, so the signature doesn't jump.
   const [isSigning, setIsSigning] = useState(false);
   const [triedSave, setTriedSave] = useState(false);
@@ -38,11 +53,6 @@ export default function SignatureCaptureScreen() {
   const handleClear = () => {
     signatureRef.current?.clearSignature();
     setSignatureData(null);
-  };
-
-  const handleOpenTerms = async () => {
-    const termsUrl = job?.shop?.label ? 'https://midcoastconcrete.com/terms' : 'https://pumpdesk.com/terms';
-    await WebBrowser.openBrowserAsync(termsUrl).catch(() => {});
   };
 
   const handleSave = async () => {
@@ -60,14 +70,20 @@ export default function SignatureCaptureScreen() {
       await saveTicketMutation.mutateAsync({
         jobId,
         arrivedOnSiteAt: job?.steps.arrived_site || null,
-        startedPourAt: null,
-        finishedPourAt: null,
+        startedPourAt: job?.steps.started_pumping || null,
+        finishedPourAt: job?.steps.finished_pumping || null,
         departedSiteAt: job?.steps.departed_site || null,
         yardsPumped: null,
         hose3inFt: null,
         hose4inFt: null,
         extras: [],
         comments: '',
+        paymentMethod: 'none',
+        paymentAmount: null,
+        checkNumber: null,
+        checkPhotoUri: null,
+        checkPhotoPath: null,
+        signaturePath: null,
         signerName: signerName.trim(),
         signaturePng: signatureData,
         signedAt: new Date().toISOString(),
@@ -81,14 +97,9 @@ export default function SignatureCaptureScreen() {
   // A signature is optional, but once someone signs, their name is required.
   const isSaveDisabled = !signatureData;
   const nameError =
-    triedSave && signatureData && !signerName.trim() ? 'Type the name of the person signing' : undefined;
-
-  const styleCanvas = `
-    .m-signature-pad { box-shadow: none; border: none; background-color: #FFFFFF; }
-    .m-signature-pad--body { border: none; background-color: #FFFFFF; }
-    .m-signature-pad--footer { display: none; }
-    body, html { width: 100%; height: 100%; background-color: #FFFFFF; }
-  `;
+    triedSave && signatureData && !signerName.trim()
+      ? 'Type the name of the person signing'
+      : undefined;
 
   return (
     <View style={styles.root}>
@@ -112,11 +123,14 @@ export default function SignatureCaptureScreen() {
           label="Name of person signing"
           value={signerName}
           onChangeText={setSignerName}
+          maxLength={MAX_SIGNER_NAME}
           placeholder="Type their name"
           helperText="Required when someone signs"
           error={nameError}
           autoCapitalize="words"
-          rightIcon={<Edit2 size={iconSizes.sm} color={colors.mutedForeground} />}
+          rightIcon={
+            <Edit2 size={iconSizes.sm} color={colors.mutedForeground} />
+          }
         />
 
         {/* Signature Pad */}
@@ -143,13 +157,21 @@ export default function SignatureCaptureScreen() {
                 signatureRef.current?.readSignature();
               }}
               scrollable={false}
-              webStyle={styleCanvas}
-              dataURL={signatureData || undefined}
+              webStyle={PAD_STYLE}
+              dataURL={savedSignature}
+              // The pad is a web page: without this, a long press opens the iOS text menu ("AutoFill").
+              webviewProps={{ textInteractionEnabled: false }}
             />
 
             {!signatureData ? (
               <View style={styles.signHereOverlay} pointerEvents="none">
-                <AppText variant="body" style={[styles.signHereText, { color: lightColors.mutedForeground }]}>
+                <AppText
+                  variant="body"
+                  style={[
+                    styles.signHereText,
+                    { color: lightColors.mutedForeground },
+                  ]}
+                >
                   Sign here
                 </AppText>
               </View>
@@ -168,19 +190,6 @@ export default function SignatureCaptureScreen() {
           </View>
         </View>
 
-        {/* Terms Link */}
-        <View style={styles.termsRow}>
-          <TouchableOpacity
-            onPress={handleOpenTerms}
-            accessibilityRole="button"
-            accessibilityLabel="Terms and conditions"
-          >
-            <AppText variant="small" tone="link">
-              Terms & conditions
-            </AppText>
-          </TouchableOpacity>
-        </View>
-
         {/* Save Button */}
         <View style={styles.bottomSection}>
           <Button
@@ -195,6 +204,16 @@ export default function SignatureCaptureScreen() {
     </View>
   );
 }
+
+// CSS inside the pad's web page. No text selection or long-press menu, and touches only draw.
+const PAD_STYLE = `
+  * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  canvas { touch-action: none; }
+  .m-signature-pad { box-shadow: none; border: none; background-color: #FFFFFF; }
+  .m-signature-pad--body { border: none; background-color: #FFFFFF; }
+  .m-signature-pad--footer { display: none; }
+  body, html { width: 100%; height: 100%; background-color: #FFFFFF; }
+`;
 
 const styles = StyleSheet.create({
   content: {
@@ -240,10 +259,6 @@ const styles = StyleSheet.create({
     bottom: 12,
     right: 14,
     padding: 6,
-  },
-  termsRow: {
-    alignItems: 'flex-start',
-    marginVertical: 12,
   },
   bottomSection: {
     marginTop: 16,

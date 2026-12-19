@@ -63,8 +63,10 @@ function makeJob(overrides: Partial<OperatorJob> = {}): OperatorJob {
     isCancelled: false,
     changedSinceSeen: false,
     acknowledgedAt: null,
-    steps: { arrived_shop: null, departed_shop: null, arrived_site: null, departed_site: null },
+    steps: { arrived_shop: null, departed_shop: null, arrived_site: null, started_pumping: null, finished_pumping: null, departed_site: null },
     ticketStatus: 'not_started',
+    fromPreviousJob: false,
+    askForSignature: true,
     ...overrides,
   };
 }
@@ -140,7 +142,7 @@ describe('special instructions gate Acknowledge on the job card', () => {
     const job = makeJob({ powerLines: true, unfoldSide: 'Driver side' });
     await renderWithApp(<JobCard job={job} role="next" onPress={() => {}} onAcknowledge={onAcknowledge} />);
 
-    expect(screen.getByText('Power lines on site')).toBeTruthy();
+    expect(screen.getByText('Power lines')).toBeTruthy();
     expect(screen.getByText('Unfold: Driver side')).toBeTruthy();
     expect(screen.getByText('Read and check the special instructions first.')).toBeTruthy();
     await fireEvent.press(screen.getByLabelText('Acknowledge job'));
@@ -160,12 +162,12 @@ describe('special instructions gate Acknowledge on the job card', () => {
     expect(screen.queryByLabelText('I have read the special instructions for this job')).toBeNull();
   });
 
-  it('keeps the block visible and ticked after acknowledging', async () => {
+  it('keeps the instructions but drops the box after acknowledging', async () => {
     const job = makeJob({ powerLines: true, acknowledgedAt: '2026-11-19T11:00:00.000Z' });
     await renderWithApp(<JobCard job={job} role="next" onPress={() => {}} onAcknowledge={() => {}} />);
-    expect(screen.getByText('Power lines on site')).toBeTruthy();
+    expect(screen.getByText('Power lines')).toBeTruthy();
     expect(
-      screen.getByLabelText('I have read the special instructions for this job')
-    ).toBeChecked();
+      screen.queryByLabelText('I have read the special instructions for this job')
+    ).toBeNull();
   });
 });

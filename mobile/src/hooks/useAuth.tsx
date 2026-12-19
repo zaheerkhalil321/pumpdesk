@@ -1,9 +1,9 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as Location from 'expo-location';
-import { api, ApiError, Operator } from '@/api';
+import { api, ApiError, Operator, outbox } from '@/api';
 import { sentAtFromRetryAfter } from '@/features/otp';
 import { toE164 } from '@/lib/phone';
+import { asyncStoragePersister, queryClient } from '@/lib/query-client';
 
 interface AuthContextValue {
   operator: Operator | null;
@@ -12,18 +12,15 @@ interface AuthContextValue {
   pendingPhone: string;
   /** When the last code was sent (ms), for the resend timer; null before the first one. */
   codeSentAt: number | null;
-  hasPromptedLocation: boolean;
   setPendingPhone: (phone: string) => void;
   sendCode: (phone: string) => Promise<void>;
   verifyCode: (code: string) => Promise<void>;
   signOut: () => Promise<void>;
-  markLocationPrompted: () => Promise<void>;
-  requestLocationPermission: () => Promise<boolean>;
 }
 
-const LOCATION_PROMPTED_KEY = '@pumpdesk/location_prompted';
 /** The signed-in operator, kept so the app opens signed in when there is no signal at launch. */
 const OPERATOR_KEY = '@pumpdesk/operator';
+const INSTRUCTIONS_READ_KEY = '@pumpdesk/special-instructions-read';
 
 async function readCachedOperator(): Promise<Operator | null> {
   try {
@@ -44,7 +41,7 @@ function cacheOperator(op: Operator | null): void {
 /**
  * Who is signed in at launch. The saved Supabase login stays valid (it refreshes itself), so the
  * operator goes straight to their jobs. Only a login the server no longer accepts sends them to
- * sign-in; no signal keeps them signed in with the operator saved last time.
+ * sign-in; no signal, or a server that is down, keeps them signed in with the operator saved last time.
  */
 async function loadOperator(): Promise<Operator | null> {
   try {
@@ -52,10 +49,23 @@ async function loadOperator(): Promise<Operator | null> {
     cacheOperator(me);
     return me;
   } catch (err) {
-    if (err instanceof ApiError && err.code === 'offline') return readCachedOperator();
+    const refused = err instanceof ApiError && (err.code === 'forbidden' || err.code === 'signed_out');
+    if (!refused) return readCachedOperator();
     cacheOperator(null);
     return null;
   }
+}
+
+/**
+ * Takes the operator's jobs, tickets and hours off the phone, so the next person to sign in here never sees
+ * them. Unsent work is kept: the outbox holds it under their name until they sign in here again.
+ */
+async function forgetOperator(): Promise<void> {
+  cacheOperator(null);
+  await outbox.setOwner(null);
+  await queryClient.cancelQueries();
+  queryClient.clear();
+  await Promise.all([asyncStoragePersister.removeClient(), AsyncStorage.removeItem(INSTRUCTIONS_READ_KEY)]);
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -63,22 +73,16 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [operator, setOperator] = useState<Operator | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [pendingPhone, setPendingPhone] = useState('+12075550168');
+  const [pendingPhone, setPendingPhone] = useState('');
   const [codeSentAt, setCodeSentAt] = useState<number | null>(null);
-  const [hasPromptedLocation, setHasPromptedLocation] = useState(false);
 
   useEffect(() => {
     async function loadInitial() {
       try {
-        const [me, prompted] = await Promise.all([
-          loadOperator(),
-          AsyncStorage.getItem(LOCATION_PROMPTED_KEY).catch(() => null),
-        ]);
+        const me = await loadOperator();
         if (me) {
+          await outbox.setOwner(me.employeeId, { adoptOlder: true });
           setOperator(me);
-        }
-        if (prompted === 'true') {
-          setHasPromptedLocation(true);
         }
       } finally {
         setIsLoading(false);
@@ -91,8 +95,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(
     () =>
       api.onSignedOut(() => {
-        cacheOperator(null);
         setOperator(null);
+        forgetOperator().catch(() => undefined);
       }),
     []
   );
@@ -116,27 +120,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await api.verifyCode(pendingPhone, code);
     const me = await api.getMe();
     cacheOperator(me);
+    await outbox.setOwner(me.employeeId);
     setOperator(me);
   };
 
   const signOut = async () => {
-    await api.signOut();
-    cacheOperator(null);
-    setOperator(null);
-  };
-
-  const markLocationPrompted = async () => {
-    setHasPromptedLocation(true);
-    await AsyncStorage.setItem(LOCATION_PROMPTED_KEY, 'true');
-  };
-
-  const requestLocationPermission = async (): Promise<boolean> => {
-    await markLocationPrompted();
     try {
-      const { status } = await Location.requestForegroundPermissionsAsync();
-      return status === 'granted';
-    } catch {
-      return false;
+      await api.signOut();
+    } finally {
+      setOperator(null);
+      await forgetOperator().catch(() => undefined);
     }
   };
 
@@ -148,13 +141,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isLoading,
         pendingPhone,
         codeSentAt,
-        hasPromptedLocation,
         setPendingPhone,
         sendCode,
         verifyCode,
         signOut,
-        markLocationPrompted,
-        requestLocationPermission,
       }}
     >
       {children}

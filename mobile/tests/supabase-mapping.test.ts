@@ -61,7 +61,19 @@ describe('mapJob', () => {
     const job = mapJob({ ...rawJob, pump: null, siteContact: null, steps: null, notesForOperator: null });
     expect(job.pump).toBeNull();
     expect(job.siteContact).toBeNull();
-    expect(job.steps).toEqual({ arrived_shop: null, departed_shop: null, arrived_site: null, departed_site: null });
+    expect(job.steps).toEqual({
+      arrived_shop: null,
+      departed_shop: null,
+      arrived_site: null,
+      started_pumping: null,
+      finished_pumping: null,
+      departed_site: null,
+    });
+    // A database before 0055 sends no fromPreviousJob: the job starts from the shop.
+    expect(job.fromPreviousJob).toBe(false);
+    // A database before 0053 sends no askForSignature: ask, as the app always did.
+    expect(job.askForSignature).toBe(true);
+    expect(mapJob({ ...rawJob, askForSignature: false }).askForSignature).toBe(false);
   });
 
   it('maps the special instruction fields and defaults them on an older database', () => {
@@ -109,7 +121,18 @@ describe('mapOperator', () => {
       company: { id: 'c1', name: 'Midcoast', town: 'Warren, ME', dispatchPhone: '', termsUrl: null },
     });
     expect(op.firstName).toBe('Rob');
+    expect(op.timezone).toBe('America/New_York');
     expect(op.company.termsUrl).toBeNull();
+
+    const centralOp = mapOperator({
+      employeeId: 'e2',
+      firstName: 'Dave',
+      lastName: 'Smith',
+      phone: '+12075550169',
+      timezone: 'America/Chicago',
+      company: { id: 'c1', name: 'Midcoast', town: 'Austin, TX', dispatchPhone: '', termsUrl: null },
+    });
+    expect(centralOp.timezone).toBe('America/Chicago');
   });
 });
 
@@ -126,6 +149,10 @@ describe('tickets', () => {
       hose4inFt: 50,
       extras: ['primer_bag'],
       comments: 'ok',
+      paymentMethod: 'check',
+      paymentAmount: '250.50',
+      checkNumber: '1042',
+      checkPhotoPath: 'c1/job-1.jpg',
       signerName: 'Sam',
       signaturePng: null,
       signaturePath: 'c1/job-1.png',
@@ -133,8 +160,14 @@ describe('tickets', () => {
       updatedAt: '2026-11-19T17:00:00.000Z',
     });
     expect(result?.signaturePath).toBe('c1/job-1.png');
+    expect(result?.checkPhotoPath).toBe('c1/job-1.jpg');
     expect(result?.draft.yardsPumped).toBe(12.5);
     expect(result?.draft.extras).toEqual(['primer_bag']);
+    expect(result?.draft.paymentMethod).toBe('check');
+    expect(result?.draft.paymentAmount).toBe(250.5);
+    expect(result?.draft.checkNumber).toBe('1042');
+    expect(result?.draft.checkPhotoPath).toBe('c1/job-1.jpg');
+    expect(result?.draft.checkPhotoUri).toBeNull();
     expect(result?.draft.signaturePng).toBeNull();
   });
 
@@ -146,13 +179,39 @@ describe('tickets', () => {
     const payload = ticketToPayload(
       {
         jobId: 'job-1', arrivedOnSiteAt: null, startedPourAt: null, finishedPourAt: null, departedSiteAt: null,
-        yardsPumped: 5, hose3inFt: null, hose4inFt: null, extras: [], comments: '', signerName: 'Sam',
-        signaturePng: 'data:image/png;base64,AAAA', signedAt: null, updatedAt: '',
+        yardsPumped: 5, hose3inFt: null, hose4inFt: null, extras: [], comments: '',
+        paymentMethod: 'check', paymentAmount: 250, checkNumber: '1042',
+        checkPhotoUri: 'data:image/jpeg;base64,BBBB', checkPhotoPath: null,
+        signerName: 'Sam', signaturePng: 'data:image/png;base64,AAAA', signaturePath: null, signedAt: null, updatedAt: '',
       },
-      'c1/job-1.png'
+      'c1/job-1.png',
+      'c1/job-1.jpg'
     );
     expect(payload.signaturePath).toBe('c1/job-1.png');
+    expect(payload.checkPhotoPath).toBe('c1/job-1.jpg');
+    expect(payload.paymentMethod).toBe('check');
+    expect(payload.paymentAmount).toBe(250);
+    expect(payload.checkNumber).toBe('1042');
     expect(payload).not.toHaveProperty('signaturePng');
+    expect(payload).not.toHaveProperty('checkPhotoUri');
+  });
+
+  it('clears check fields in save payload when payment method is cash', () => {
+    const payload = ticketToPayload(
+      {
+        jobId: 'job-1', arrivedOnSiteAt: null, startedPourAt: null, finishedPourAt: null, departedSiteAt: null,
+        yardsPumped: 5, hose3inFt: null, hose4inFt: null, extras: [], comments: '',
+        paymentMethod: 'cash', paymentAmount: 100, checkNumber: '1042',
+        checkPhotoUri: 'data:image/jpeg;base64,BBBB', checkPhotoPath: 'c1/job-1.jpg',
+        signerName: null, signaturePng: null, signaturePath: null, signedAt: null, updatedAt: '',
+      },
+      null,
+      'c1/job-1.jpg'
+    );
+    expect(payload.paymentMethod).toBe('cash');
+    expect(payload.paymentAmount).toBe(100);
+    expect(payload.checkNumber).toBeNull();
+    expect(payload.checkPhotoPath).toBeNull();
   });
 
   it('decodes a PNG data URL to bytes', () => {

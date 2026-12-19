@@ -12,6 +12,11 @@ export interface OperatorApi {
   verifyCode(phoneE164: string, code: string): Promise<void>;
   signOut(): Promise<void>;
   getMe(): Promise<Operator>;
+  /**
+   * Whether there is a working login right now. Without one, requests would go out as nobody and be refused
+   * for good, so queued work must wait.
+   */
+  hasSession(): Promise<boolean>;
   /** Called when the login ends on its own (refresh token expired or revoked). Returns an unsubscribe. */
   onSignedOut(listener: () => void): () => void;
 

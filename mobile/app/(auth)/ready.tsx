@@ -7,6 +7,7 @@ import {
   Screen,
 } from '@/components/ui';
 import { useAuth } from '@/hooks/useAuth';
+import { consumePendingJobId } from '@/lib/pending-job-link';
 import { useTheme } from '@/theme';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
@@ -30,7 +31,13 @@ export default function ReadyScreen() {
     .join('');
 
   const handleContinue = () => {
-    router.push('/(auth)/location');
+    // Signed out when a job link was tapped: go to that job now.
+    const pendingJobId = consumePendingJobId();
+    if (pendingJobId) {
+      router.replace({ pathname: '/(app)/(jobs)/[jobId]', params: { jobId: pendingJobId } });
+      return;
+    }
+    router.replace('/(app)/(jobs)');
   };
 
   return (
@@ -139,7 +146,7 @@ const styles = StyleSheet.create({
   companyCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 16,
+    padding: 14,
     borderRadius: 14,
   },
   initialsTile: {

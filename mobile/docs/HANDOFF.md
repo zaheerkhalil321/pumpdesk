@@ -8,7 +8,7 @@ The native Expo app **`pumpdesk-operator`** has been created in `/Users/mzaheer/
 |---|---|---|
 | **M1** | ✅ Complete | Project setup, design tokens (`colors.ts`, `typography.ts`, `spacing.ts`), theme provider, Figtree fonts, dark mode switch, and full shared components library in `src/components/ui/`. Interactive component testbed available at `/dev/components`. |
 | **M2** | ✅ Complete | Complete data contract implementation: `mockApi`, persistent AsyncStorage store, `outbox` mutation queue, seed data (Rob Black, Midcoast Concrete Pumping, 3 jobs today + 2 upcoming), unit tests for `steps.ts`, `dates.ts`, `ticket-schema.ts`, `outbox.ts`, and `phone.ts`. |
-| **M3** | ✅ Complete | Auth screens S1 to S4: S1 Mobile Number ("Welcome back"), S2 OTP ("Enter your code", 6 digits, autofill, resend timer), S3 "You're ready, Rob" (Company card), S4 "Share your location on the job" (permission flow). |
+| **M3** | ✅ Complete | Auth screens S1 to S4: S1 Mobile Number ("Welcome back"), S2 OTP ("Enter your code", 6 digits, autofill, resend timer), S3 "You're ready, Rob" (Company card). S4 (location) was removed in December 2026 until GPS sharing is built. |
 | **M4** | ✅ Complete | S5 Jobs Screen: "Hi, Rob", SegmentedControl ("Today" / "Upcoming"), date display, categorized cards (Completed, Next with primary action, Later), pull-to-refresh, empty states, and offline status bar. |
 | **M5** | ✅ Complete | S6 Job Screen: Full step machine (`arrived_shop` -> `departed_shop` -> `arrived_site` -> `departed_site`), dynamic MetaPair, interactive step rows with time editing modal, 5-second undo toast, maps navigation links, and Next Stop card. |
 | **M6** | ✅ Complete | S7 Work Ticket & S8 Customer Signature: Sectioned form (Times, Yards pumped, 3"/4" Hose, Extras checkboxes, Comments), canvas signature pad with "Sign here", auto-save debounced draft, Zod validation, and submitted ticket lock. |
@@ -61,8 +61,7 @@ Time:        3.653 s
    6-digit OTP input boxes with auto-advance and teal active borders, masked phone number `(207) •••-0168`, "Resend code in 0:30" countdown, wrong code error handling ("That code didn't work. Try again.").
 3. **S3. You're Ready (`app/(auth)/ready.tsx`):**  
    "You're ready, Rob", Midcoast Concrete Pumping company card with initials tile, "View my jobs" primary button, and "Not your company? Get help" sheet link.
-4. **S4. Share Your Location (`app/(auth)/location.tsx`):**  
-   Step 3 of 3 indicator, MapPin icon circle, 3 permission explanation rows, "Continue" asking for "While Using App" foreground permission, and "Not now" link.
+4. **S4. Share Your Location:** removed in December 2026. The app does not send a location, so it must not ask for it. "View my jobs" on S3 opens the jobs, or the job from a tapped link.
 5. **S5. Jobs Directory (`app/(app)/(jobs)/index.tsx`):**  
    "Hi, Rob", SegmentedControl ("Today" | "Upcoming"), calendar date banner, categorized cards, "Acknowledge job" button with toast notification, and pull-to-refresh.
 6. **S6. Job Step Machine (`app/(app)/(jobs)/[jobId]/index.tsx`):**  

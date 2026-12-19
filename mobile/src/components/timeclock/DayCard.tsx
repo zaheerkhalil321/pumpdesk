@@ -68,7 +68,7 @@ export const DayCard: React.FC<DayCardProps> = ({ day, entries, workedMs, now })
 
 const styles = StyleSheet.create({
   card: {
-    paddingHorizontal: 18,
+    paddingHorizontal: 14,
     paddingVertical: 14,
     marginBottom: 12,
   },

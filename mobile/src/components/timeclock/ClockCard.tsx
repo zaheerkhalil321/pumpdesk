@@ -9,6 +9,8 @@ export interface ClockCardProps {
   /** Time the operator clocked in, e.g. "6:02 AM"; null when clocked out. */
   clockedInSince: string | null;
   workedTodayMs: number;
+  /** The open shift began on an earlier day: the operator most likely forgot to clock out. */
+  openFromEarlierDay?: boolean;
   onClockIn: () => void;
   onClockOut: () => void;
 }
@@ -16,6 +18,7 @@ export interface ClockCardProps {
 export const ClockCard: React.FC<ClockCardProps> = ({
   clockedInSince,
   workedTodayMs,
+  openFromEarlierDay = false,
   onClockIn,
   onClockOut,
 }) => {
@@ -52,6 +55,13 @@ export const ClockCard: React.FC<ClockCardProps> = ({
       </AppText>
       <AppText style={[styles.caption, { color: colors.mutedForeground }]}>Recorded today</AppText>
 
+      {isIn && openFromEarlierDay ? (
+        <AppText variant="small" tone="warning" style={styles.stale}>
+          You&apos;re still clocked in from {clockedInSince}. Forgot to clock out? Clock out now and let
+          dispatch know the right time.
+        </AppText>
+      ) : null}
+
       <View style={styles.button}>
         {isIn ? (
           <Button label="Clock out" variant="outline" size="lg" onPress={onClockOut} />
@@ -64,10 +74,14 @@ export const ClockCard: React.FC<ClockCardProps> = ({
 };
 
 const styles = StyleSheet.create({
+  stale: {
+    marginTop: 12,
+    textAlign: 'center',
+  },
   card: {
     alignItems: 'center',
     paddingVertical: 24,
-    paddingHorizontal: 18,
+    paddingHorizontal: 14,
   },
   pill: {
     flexDirection: 'row',

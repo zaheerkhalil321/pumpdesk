@@ -7,7 +7,6 @@ export default function AuthLayout() {
       <Stack.Screen name="sign-in" />
       <Stack.Screen name="verify" />
       <Stack.Screen name="ready" />
-      <Stack.Screen name="location" />
     </Stack>
   );
 }

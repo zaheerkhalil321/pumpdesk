@@ -19,7 +19,7 @@ const isCoord = (n: number | null | undefined): n is number =>
 
 const clean = (s: string | null | undefined) => (s ?? '').trim();
 
-/** Whether the place has an exact map point (both numbers, in range). Only then is a maps app opened. */
+/** Whether the place has an exact map point (both numbers, in range). */
 export function hasCoordinates(place: Pick<Place, 'lat' | 'lng'>): boolean {
   return (
     isCoord(place.lat) &&
@@ -31,16 +31,35 @@ export function hasCoordinates(place: Pick<Place, 'lat' | 'lng'>): boolean {
 
 /**
  * Where to send the operator. Exact coordinates win; otherwise a clean
- * "street, town" (no yard/company name); otherwise the full label.
+ * "street, town" (no yard/company name), or the street alone (a yard's full typed address); otherwise the
+ * full label.
  */
+/**
+ * Whether a maps app can be sent to the place: an exact map point, or a street address the maps app can
+ * look up (a yard has only its typed address). A bare name or state is not enough.
+ */
+export function canNavigate(place: Pick<Place, 'street' | 'lat' | 'lng'>): boolean {
+  return hasCoordinates(place) || clean(place.street).length > 0;
+}
+
 export function getDestination(place: Pick<Place, 'label' | 'street' | 'town' | 'lat' | 'lng'>): Destination {
   if (isCoord(place.lat) && isCoord(place.lng)) {
     return { kind: 'coords', lat: place.lat, lng: place.lng };
   }
   const street = clean(place.street);
   const town = clean(place.town);
-  if (street && town) return { kind: 'address', text: `${street}, ${town}` };
-  return { kind: 'address', text: clean(place.label) };
+  if (street && town) return { kind: 'address', text: withCountry(`${street}, ${town}`) };
+  if (street) return { kind: 'address', text: withCountry(street) };
+  return { kind: 'address', text: withCountry(clean(place.label)) };
+}
+
+/**
+ * Every job and shop is in the US. Without the country a maps app searches near the phone, so
+ * "142 Main St, Warren, ME" could open a town of a similar name abroad.
+ */
+function withCountry(text: string): string {
+  if (!text || /\b(USA|United States)\s*$/i.test(text)) return text;
+  return `${text}, USA`;
 }
 
 /** Value for a daddr / destination / q parameter. Commas in coordinates stay readable. */

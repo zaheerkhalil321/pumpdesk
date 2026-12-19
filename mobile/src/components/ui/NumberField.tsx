@@ -13,12 +13,14 @@ export interface NumberFieldProps {
   label?: string;
   value: string;
   onChangeText: (value: string) => void;
-  suffix: string; // e.g. "yards", "ft"
+  prefix?: string; // e.g. "$"
+  suffix?: string; // e.g. "yards", "ft"
   placeholder?: string;
   helperText?: string;
   error?: string;
   allowDecimals?: boolean;
   inline?: boolean; // compact row: label on the left, small box on the right
+  editable?: boolean;
   containerStyle?: ViewStyle;
 }
 
@@ -26,12 +28,14 @@ export const NumberField: React.FC<NumberFieldProps> = ({
   label,
   value,
   onChangeText,
+  prefix,
   suffix,
   placeholder = '0',
   helperText,
   error,
   allowDecimals = false,
   inline = false,
+  editable = true,
   containerStyle,
 }) => {
   const { colors, heights, radius, spacing, typography } = useTheme();
@@ -72,6 +76,13 @@ export const NumberField: React.FC<NumberFieldProps> = ({
         },
       ]}
     >
+      {prefix ? (
+        <View style={styles.prefixContainer}>
+          <AppText variant={inline ? 'small' : 'bodyStrong'} tone="muted">
+            {prefix}
+          </AppText>
+        </View>
+      ) : null}
       <TextInput
         maxFontSizeMultiplier={MAX_FONT_SCALE}
         style={[
@@ -86,15 +97,18 @@ export const NumberField: React.FC<NumberFieldProps> = ({
         placeholder={placeholder}
         placeholderTextColor={colors.mutedForeground}
         keyboardType={allowDecimals ? 'decimal-pad' : 'number-pad'}
+        editable={editable}
         onFocus={() => setIsFocused(true)}
         onBlur={() => setIsFocused(false)}
         accessibilityLabel={label}
       />
-      <View style={styles.suffixContainer}>
-        <AppText variant={inline ? 'small' : 'bodyStrong'} tone="muted">
-          {suffix}
-        </AppText>
-      </View>
+      {suffix ? (
+        <View style={styles.suffixContainer}>
+          <AppText variant={inline ? 'small' : 'bodyStrong'} tone="muted">
+            {suffix}
+          </AppText>
+        </View>
+      ) : null}
     </View>
   );
 
@@ -173,6 +187,9 @@ const styles = StyleSheet.create({
     minWidth: 0,
     height: '100%',
     padding: 0,
+  },
+  prefixContainer: {
+    paddingRight: 8,
   },
   suffixContainer: {
     paddingLeft: 8,

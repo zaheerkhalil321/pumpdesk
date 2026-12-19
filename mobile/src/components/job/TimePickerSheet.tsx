@@ -5,10 +5,12 @@ import {
   Modal,
   TouchableWithoutFeedback,
   Platform,
+  Pressable,
 } from 'react-native';
 import DateTimePicker, {
   DateTimePickerEvent,
 } from '@react-native-community/datetimepicker';
+import { format } from 'date-fns';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/theme';
 import { AppText, Button } from '@/components/ui';
@@ -40,10 +42,14 @@ export const TimePickerSheet: React.FC<TimePickerSheetProps> = ({
     toPickerDate(initialTime, timeZone)
   );
 
+  // Android's clock is a dialog of its own, not a wheel inside this sheet: tap the time to open it.
+  const [clockOpen, setClockOpen] = useState(Platform.OS === 'android');
+
   if (!visible) return null;
 
-  const handleChange = (_event: DateTimePickerEvent, date?: Date) => {
-    if (date) {
+  const handleChange = (event: DateTimePickerEvent, date?: Date) => {
+    setClockOpen(false);
+    if (date && event.type !== 'dismissed') {
       setSelectedDate(date);
     }
   };
@@ -89,13 +95,27 @@ export const TimePickerSheet: React.FC<TimePickerSheetProps> = ({
               </AppText>
 
               <View style={styles.pickerWrapper}>
-                <DateTimePicker
-                  value={selectedDate}
-                  mode="time"
-                  display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-                  onChange={handleChange}
-                  themeVariant={isDark ? 'dark' : 'light'}
-                />
+                {Platform.OS === 'android' ? (
+                  <Pressable
+                    onPress={() => setClockOpen(true)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${format(selectedDate, 'h:mm a')}, change time`}
+                    style={[styles.timeButton, { borderColor: colors.border, borderRadius: radius.md }]}
+                  >
+                    <AppText variant="display" tone="heading">
+                      {format(selectedDate, 'h:mm a')}
+                    </AppText>
+                  </Pressable>
+                ) : null}
+                {Platform.OS !== 'android' || clockOpen ? (
+                  <DateTimePicker
+                    value={selectedDate}
+                    mode="time"
+                    display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+                    onChange={handleChange}
+                    themeVariant={isDark ? 'dark' : 'light'}
+                  />
+                ) : null}
               </View>
 
               {error ? (
@@ -153,6 +173,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginVertical: 8,
+  },
+  timeButton: {
+    borderWidth: 1,
+    paddingHorizontal: 28,
+    paddingVertical: 14,
   },
   errorText: {
     textAlign: 'center',

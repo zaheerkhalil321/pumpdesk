@@ -3,6 +3,8 @@ import {
   specialInstructionLines,
   specialInstructionsSignature,
   formatEquipmentItem,
+  formatEquipmentQuantity,
+  splitNotes,
 } from '../src/features/special-instructions';
 
 const none = { powerLines: false, unfoldSide: null, notesForOperator: null, equipment: [] };
@@ -49,5 +51,27 @@ describe('special instructions', () => {
     const a = specialInstructionsSignature({ ...none, powerLines: true });
     expect(specialInstructionsSignature({ ...none, powerLines: true })).toBe(a);
     expect(specialInstructionsSignature({ ...none, powerLines: true, unfoldSide: 'Rear' })).not.toBe(a);
+  });
+});
+
+describe('splitNotes', () => {
+  it('splits on sentences and typed lines', () => {
+    expect(splitNotes('Set up in the driveway. Gate code 4410.\nBring the cleanout ball')).toEqual([
+      'Set up in the driveway.',
+      'Gate code 4410.',
+      'Bring the cleanout ball',
+    ]);
+  });
+  it('keeps decimals and lower-case follow-ons together, and drops blanks', () => {
+    expect(splitNotes('Mix is 4.5 slump. use the e.g. side')).toEqual(['Mix is 4.5 slump. use the e.g. side']);
+    expect(splitNotes('   ')).toEqual([]);
+    expect(splitNotes(null)).toEqual([]);
+  });
+});
+
+describe('formatEquipmentQuantity', () => {
+  it('shows the unit for lengths and a plain number for counts', () => {
+    expect(formatEquipmentQuantity({ name: 'Hose', quantity: 50, unit: 'ft' })).toBe('50 ft');
+    expect(formatEquipmentQuantity({ name: 'Pads', quantity: 4, unit: 'count' })).toBe('4');
   });
 });

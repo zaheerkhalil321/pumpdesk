@@ -72,6 +72,19 @@ export function toPickerDate(
   return toZonedTime(date, timeZone);
 }
 
+/** A pour still counts as "now" this long after it starts; later, the ticket is being filled in afterwards. */
+const POUR_SPAN_MS = 16 * 60 * 60 * 1000;
+
+/**
+ * Where the time picker opens for a ticket time that is not set yet. During the pour (or earlier that day)
+ * it is now. A ticket filled in on another day opens on the pour's own day, so it is not dated today.
+ */
+export function unsetTicketTime(pourStartsAt: string, now: Date, timeZone: string): string {
+  const sincePour = now.getTime() - new Date(pourStartsAt).getTime();
+  const isPourTime = sincePour >= 0 && sincePour < POUR_SPAN_MS;
+  return isPourTime || isSameDayInZone(now, pourStartsAt, timeZone) ? now.toISOString() : pourStartsAt;
+}
+
 export function fromPickerDate(
   pickerDate: Date,
   timeZone: string = DEFAULT_TIMEZONE

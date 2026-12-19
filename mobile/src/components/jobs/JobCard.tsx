@@ -1,6 +1,10 @@
 import React, { useState } from 'react';
 import { View, StyleSheet, Pressable } from 'react-native';
-import Animated, { FadeInDown, useAnimatedStyle, withSpring } from 'react-native-reanimated';
+import Animated, {
+  FadeInDown,
+  useAnimatedStyle,
+  withSpring,
+} from 'react-native-reanimated';
 import { Check, ArrowRight } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { Card, AppText, Button, CardTone } from '@/components/ui';
@@ -51,7 +55,11 @@ export const JobCard: React.FC<JobCardProps> = ({
   };
   // Reanimated style: subtle press-in feedback on the card.
   const pressStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: withSpring(pressed ? 0.98 : 1, { damping: 20, stiffness: 300 }) }],
+    transform: [
+      {
+        scale: withSpring(pressed ? 0.98 : 1, { damping: 20, stiffness: 300 }),
+      },
+    ],
   }));
 
   const instructions = useSpecialInstructionsRead(job);
@@ -59,12 +67,24 @@ export const JobCard: React.FC<JobCardProps> = ({
   const isCompleted = role === 'completed';
   const isNext = role === 'next';
   const isAcknowledged = !!job.acknowledgedAt;
-  const cardTone: CardTone = isNext ? 'soft' : isCompleted ? 'muted' : 'default';
+  const cardTone: CardTone = isNext
+    ? 'soft'
+    : isCompleted
+      ? 'muted'
+      : 'default';
 
   // "10:30 AM" -> "10:30" + "AM"
-  const [clock, meridiem] = formatTimeInZone(job.pourStartsAt, job.timezone).split(' ');
-  const onSiteBy = job.onSiteBy ? formatTimeInZone(job.onSiteBy, job.timezone) : null;
-  const leaveBy = job.onSiteBy && job.leaveBy ? formatTimeInZone(job.leaveBy, job.timezone) : null;
+  const [clock, meridiem] = formatTimeInZone(
+    job.pourStartsAt,
+    job.timezone,
+  ).split(' ');
+  const onSiteBy = job.onSiteBy
+    ? formatTimeInZone(job.onSiteBy, job.timezone)
+    : null;
+  const leaveBy =
+    job.onSiteBy && job.leaveBy
+      ? formatTimeInZone(job.leaveBy, job.timezone)
+      : null;
   // Status colours: done = green, next = solid teal, later = blue.
   const pill = isCompleted
     ? { text: colors.done, background: colors.doneSoft }
@@ -83,7 +103,9 @@ export const JobCard: React.FC<JobCardProps> = ({
       <View style={[styles.ackCircle, { backgroundColor: colors.primary }]}>
         <Check size={11} color={colors.primaryForeground} strokeWidth={3} />
       </View>
-      <AppText style={[styles.ackText, { color: colors.primary }]}>Acknowledged</AppText>
+      <AppText style={[styles.ackText, { color: colors.primary }]}>
+        Acknowledged
+      </AppText>
     </View>
   );
 
@@ -91,121 +113,167 @@ export const JobCard: React.FC<JobCardProps> = ({
     // Two layers: the outer one runs the entry animation, the inner one the press scale,
     // so the two transforms never fight.
     <Animated.View entering={FadeInDown.delay(index * 70).duration(360)}>
-    <Animated.View
-      style={[styles.shadow, { shadowColor: colors.navy, borderRadius: radius.xl }, pressStyle]}
-    >
-      <Card tone={cardTone} style={{ ...styles.card, borderRadius: radius.xl }}>
-        {/* Top-right corner of the card: folds the details away and back. */}
-        <Pressable
-          onPress={toggleOpen}
-          style={styles.toggle}
-          hitSlop={8}
-          accessibilityRole="button"
-          accessibilityLabel={open ? 'Hide job details' : 'Show job details'}
-          accessibilityState={{ expanded: open }}
+      <Animated.View
+        style={[
+          styles.shadow,
+          { shadowColor: colors.navy, backgroundColor: colors.surface, borderRadius: radius.xl },
+          pressStyle,
+        ]}
+      >
+        <Card
+          tone={cardTone}
+          style={{ ...styles.card, borderRadius: radius.xl }}
         >
-          <AccordionChevron open={open} />
-        </Pressable>
-        <Pressable
-          onPress={onPress}
-          onPressIn={() => setPressed(true)}
-          onPressOut={() => setPressed(false)}
-          accessibilityRole="button"
-          accessibilityLabel={`${ROLE_LABEL[role]} job at ${clock} ${meridiem}, ${job.site.street ?? job.site.label}`}
-        >
-          <View style={styles.headRow} testID="job-card-head-row">
-            <View style={styles.timeColumn}>
-              <AppText variant="overline" tone="muted">
-                Pour starts
-              </AppText>
-              <View style={styles.timeBlock}>
-                <AppText style={[styles.clock, { color: colors.heading }]}>{clock}</AppText>
-                <AppText style={[styles.meridiem, { color: colors.mutedForeground }]}>
-                  {meridiem}
+          {/* Top-right corner of the card: folds the details away and back. */}
+          <Pressable
+            onPress={toggleOpen}
+            style={styles.toggle}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={open ? 'Hide job details' : 'Show job details'}
+            accessibilityState={{ expanded: open }}
+          >
+            <AccordionChevron open={open} />
+          </Pressable>
+          <Pressable
+            onPress={onPress}
+            onPressIn={() => setPressed(true)}
+            onPressOut={() => setPressed(false)}
+            accessibilityRole="button"
+            accessibilityLabel={`${ROLE_LABEL[role]} job at ${clock} ${meridiem}, ${job.site.street ?? job.site.label}`}
+          >
+            <View style={styles.headRow} testID="job-card-head-row">
+              <View style={styles.timeColumn}>
+                <AppText variant="overline" tone="muted">
+                  Pour starts
+                </AppText>
+                <View style={styles.timeBlock}>
+                  <AppText style={[styles.clock, { color: colors.heading }]}>
+                    {clock}
+                  </AppText>
+                  <AppText
+                    style={[styles.meridiem, { color: colors.mutedForeground }]}
+                  >
+                    {meridiem}
+                  </AppText>
+                </View>
+              </View>
+              <View
+                style={[
+                  styles.pill,
+                  {
+                    backgroundColor: pill.background,
+                    borderRadius: radius.full,
+                  },
+                ]}
+              >
+                {isCompleted ? (
+                  <Check size={12} color={pill.text} strokeWidth={3} />
+                ) : (
+                  <View style={[styles.dot, { backgroundColor: pill.text }]} />
+                )}
+                <AppText style={[styles.pillText, { color: pill.text }]}>
+                  {ROLE_LABEL[role]}
                 </AppText>
               </View>
             </View>
-            <View
-              style={[styles.pill, { backgroundColor: pill.background, borderRadius: radius.full }]}
-            >
-              {isCompleted ? (
-                <Check size={12} color={pill.text} strokeWidth={3} />
-              ) : (
-                <View style={[styles.dot, { backgroundColor: pill.text }]} />
-              )}
-              <AppText style={[styles.pillText, { color: pill.text }]}>{ROLE_LABEL[role]}</AppText>
-            </View>
-          </View>
 
-          {onSiteBy ? (
-            <AppText variant="bodyStrong" tone="heading" style={styles.arriveBy}>
-              {leaveBy ? `Leave by ${leaveBy} · On site by ${onSiteBy}` : `On site by ${onSiteBy}`}
-            </AppText>
-          ) : null}
+            {onSiteBy ? (
+              <AppText
+                variant="bodyStrong"
+                tone="heading"
+                style={styles.arriveBy}
+              >
+                {leaveBy
+                  ? `Leave by ${leaveBy} · On site by ${onSiteBy}`
+                  : `On site by ${onSiteBy}`}
+              </AppText>
+            ) : null}
 
-          <JobCardDetails job={job} part="summary" />
-        </Pressable>
+            <JobCardDetails job={job} part="summary" />
+          </Pressable>
 
-        <Collapsible open={open}>
-          <JobCardDetails job={job} part="chips" />
+          <Collapsible open={open}>
+            <JobCardDetails job={job} part="chips" />
 
-          <SpecialInstructionsCard job={job} compact />
+            <SpecialInstructionsCard job={job} compact />
 
-          {isNext ? (
-            <View style={styles.actions}>
-              {isAcknowledged ? (
-                <>
-                  {ackLine}
-                  <Button label="Open job" variant="primary" size="md" onPress={onPress} />
-                </>
-              ) : (
-                <>
-                  <Button
-                    label="Acknowledge job"
-                    variant="primary"
-                    size="md"
-                    loading={isAcknowledging}
-                    disabled={!canAcknowledge}
-                    onPress={handleAcknowledge}
-                  />
-                  {canAcknowledge ? (
-                    <AppText style={[styles.caption, { color: colors.mutedForeground }]}>
-                      Dispatch will see you received it
-                    </AppText>
-                  ) : (
-                    <SpecialInstructionsHint />
-                  )}
-                </>
-              )}
-            </View>
-          ) : role === 'later' ? (
-            <View style={styles.actions}>
-              {isAcknowledged ? (
-                <Pressable onPress={onPress} style={styles.openRow} accessibilityRole="button">
-                  {ackLine}
-                  <ArrowRight size={18} color={colors.mutedForeground} strokeWidth={2} />
-                </Pressable>
-              ) : onAcknowledge ? (
-                <>
-                  <Button
-                    label="Acknowledge"
-                    variant="outline"
-                    size="sm"
-                    loading={isAcknowledging}
-                    disabled={!canAcknowledge}
-                    onPress={handleAcknowledge}
-                  />
-                  {canAcknowledge ? null : <SpecialInstructionsHint />}
-                </>
-              ) : null}
-            </View>
-          ) : null}
-        </Collapsible>
-      </Card>
-    </Animated.View>
+            {isNext ? (
+              <View style={styles.actions}>
+                {isAcknowledged ? (
+                  <>
+                    {ackLine}
+                    <Button
+                      label="Open job"
+                      variant="primary"
+                      size="md"
+                      onPress={onPress}
+                    />
+                  </>
+                ) : (
+                  <>
+                    <Button
+                      label="Acknowledge job"
+                      variant="primary"
+                      size="md"
+                      loading={isAcknowledging}
+                      disabled={!canAcknowledge}
+                      onPress={handleAcknowledge}
+                    />
+                    {canAcknowledge ? (
+                      <AppText
+                        style={[
+                          styles.caption,
+                          { color: colors.mutedForeground },
+                        ]}
+                      >
+                        Dispatch will see you received it
+                      </AppText>
+                    ) : (
+                      <SpecialInstructionsHint />
+                    )}
+                  </>
+                )}
+              </View>
+            ) : role === 'later' ? (
+              <View style={styles.actions}>
+                {isAcknowledged ? (
+                  <Pressable
+                    onPress={onPress}
+                    style={styles.openRow}
+                    accessibilityRole="button"
+                  >
+                    {ackLine}
+                    <ArrowRight
+                      size={18}
+                      color={colors.mutedForeground}
+                      strokeWidth={2}
+                    />
+                  </Pressable>
+                ) : onAcknowledge ? (
+                  <>
+                    <Button
+                      label="Acknowledge"
+                      variant="outline"
+                      size="sm"
+                      loading={isAcknowledging}
+                      disabled={!canAcknowledge}
+                      onPress={handleAcknowledge}
+                    />
+                    {canAcknowledge ? null : <SpecialInstructionsHint />}
+                  </>
+                ) : null}
+              </View>
+            ) : null}
+          </Collapsible>
+        </Card>
+      </Animated.View>
     </Animated.View>
   );
 };
+
+/** The same inner padding as every other card in the app. */
+const CARD_PADDING = 14;
 
 const styles = StyleSheet.create({
   shadow: {
@@ -216,7 +284,7 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   card: {
-    padding: 18,
+    padding: CARD_PADDING,
   },
   headRow: {
     flexDirection: 'row',

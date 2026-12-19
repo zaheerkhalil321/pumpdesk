@@ -19,6 +19,31 @@ export function formatEquipmentItem(item: JobEquipment): string {
     : `${item.name} ${item.quantity} ${item.unit}`;
 }
 
+/** "150 ft", or a plain count ("3") for counted items. */
+export function formatEquipmentQuantity(item: JobEquipment): string {
+  return item.unit === 'count' ? String(item.quantity) : `${item.quantity} ${item.unit}`;
+}
+
+/**
+ * Dispatch's notes as separate points: one per line they typed, and one per sentence, so a long note
+ * reads as a list. "Main St. Call the super" splits after "St.", which still reads fine.
+ */
+export function splitNotes(notes: string | null | undefined): string[] {
+  return (notes ?? '')
+    .replace(/([.!?])\s+(?=[A-Z0-9])/g, '$1\n')
+    .split(/\n+/)
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0);
+}
+
+/**
+ * Whether dispatch put hose or pipe on the order (Equipment & supplies), so the work ticket asks how much
+ * was used. "Hose Saucers" and other accessories do not count.
+ */
+export function hasHoseOrPipe(equipment: JobEquipment[]): boolean {
+  return equipment.some((item) => /\b(hose|pipe)\b/i.test(item.name) && !/saucer/i.test(item.name));
+}
+
 /** What the operator must read before acknowledging, in the order it is shown. */
 export function specialInstructionLines(job: SpecialInstructionsInput): SpecialInstructionLine[] {
   const lines: SpecialInstructionLine[] = [];

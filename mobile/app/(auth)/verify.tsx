@@ -50,6 +50,12 @@ export default function VerifyScreen() {
         setError('No connection. Check your signal and try again.');
       } else if (err instanceof ApiError && err.code === 'rate_limited') {
         setError('Too many tries. Wait a minute and try again.');
+      } else if (err instanceof ApiError && err.code === 'ambiguous_phone') {
+        setError(err.message);
+      } else if (err instanceof ApiError && err.code === 'forbidden') {
+        setError('This number is not set up as an operator. Ask dispatch to check it.');
+      } else if (!(err instanceof ApiError) || err.code !== 'bad_code') {
+        setError('Something went wrong. Try again.');
       } else {
         setError("That code didn't work. Try again.");
       }

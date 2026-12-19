@@ -8,13 +8,21 @@ import {
   OperatorJob,
   Place,
   TicketExtra,
+  TicketPaymentMethod,
   TicketStatus,
   WorkTicketDraft,
 } from './types';
 
 type Json = Record<string, unknown>;
 
-const STEPS: JobStep[] = ['arrived_shop', 'departed_shop', 'arrived_site', 'departed_site'];
+const STEPS: JobStep[] = [
+  'arrived_shop',
+  'departed_shop',
+  'arrived_site',
+  'started_pumping',
+  'finished_pumping',
+  'departed_site',
+];
 
 function obj(value: unknown, what: string): Json {
   if (value && typeof value === 'object' && !Array.isArray(value)) return value as Json;
@@ -49,6 +57,7 @@ export function mapOperator(raw: unknown): Operator {
     firstName: str(o.firstName),
     lastName: str(o.lastName),
     phone: str(o.phone),
+    timezone: str(o.timezone) || 'America/New_York',
     company: {
       id: str(c.id),
       name: str(c.name),
@@ -76,6 +85,10 @@ function mapEquipment(raw: unknown): JobEquipment[] {
 
 function mapTicketStatus(v: unknown): TicketStatus {
   return v === 'draft' || v === 'submitted' ? v : 'not_started';
+}
+
+function mapPaymentMethod(v: unknown): TicketPaymentMethod {
+  return v === 'cash' || v === 'check' ? v : 'none';
 }
 
 export function mapJob(raw: unknown): OperatorJob {
@@ -114,6 +127,10 @@ export function mapJob(raw: unknown): OperatorJob {
       string | null
     >,
     ticketStatus: mapTicketStatus(j.ticketStatus),
+    // Missing on a database before 0055 = from the shop.
+    fromPreviousJob: j.fromPreviousJob === true,
+    // Missing on a database before 0053 = ask, as the app always did.
+    askForSignature: j.askForSignature !== false,
   };
 }
 
@@ -132,12 +149,19 @@ export function mapExtras(raw: unknown): TicketExtra[] {
   });
 }
 
-/** Returns the ticket plus the storage path of its signature (the image is downloaded separately). */
-export function mapTicket(raw: unknown): { draft: WorkTicketDraft; signaturePath: string | null } | null {
+/** Returns the ticket plus storage paths of its signature and check photo (downloaded separately). */
+export function mapTicket(raw: unknown): {
+  draft: WorkTicketDraft;
+  signaturePath: string | null;
+  checkPhotoPath: string | null;
+} | null {
   if (raw === null || raw === undefined) return null;
   const t = obj(raw, 'ticket');
+  const checkPhotoPath = strOrNull(t.checkPhotoPath);
+  const signaturePath = strOrNull(t.signaturePath);
   return {
-    signaturePath: strOrNull(t.signaturePath),
+    signaturePath,
+    checkPhotoPath,
     draft: {
       jobId: str(t.jobId),
       arrivedOnSiteAt: strOrNull(t.arrivedOnSiteAt),
@@ -149,16 +173,28 @@ export function mapTicket(raw: unknown): { draft: WorkTicketDraft; signaturePath
       hose4inFt: numOrNull(t.hose4inFt),
       extras: Array.isArray(t.extras) ? t.extras.filter((x): x is string => typeof x === 'string') : [],
       comments: str(t.comments),
+      paymentMethod: mapPaymentMethod(t.paymentMethod),
+      paymentAmount: numOrNull(t.paymentAmount),
+      checkNumber: strOrNull(t.checkNumber),
+      checkPhotoUri: null,
+      checkPhotoPath,
       signerName: strOrNull(t.signerName),
       signaturePng: null,
+      signaturePath,
       signedAt: strOrNull(t.signedAt),
       updatedAt: str(t.updatedAt),
     },
   };
 }
 
-/** The JSON the save_work_ticket function expects. The image itself is uploaded separately. */
-export function ticketToPayload(draft: WorkTicketDraft, signaturePath: string | null): Json {
+/** The JSON the save_work_ticket function expects. Images are uploaded separately. */
+export function ticketToPayload(
+  draft: WorkTicketDraft,
+  signaturePath: string | null,
+  checkPhotoPath: string | null = null,
+): Json {
+  const isCheck = draft.paymentMethod === 'check';
+  const isNone = draft.paymentMethod === 'none';
   return {
     jobId: draft.jobId,
     arrivedOnSiteAt: draft.arrivedOnSiteAt,
@@ -170,13 +206,17 @@ export function ticketToPayload(draft: WorkTicketDraft, signaturePath: string | 
     hose4inFt: draft.hose4inFt,
     extras: draft.extras,
     comments: draft.comments,
+    paymentMethod: draft.paymentMethod,
+    paymentAmount: isNone ? null : draft.paymentAmount,
+    checkNumber: isCheck ? draft.checkNumber : null,
+    checkPhotoPath: isCheck ? checkPhotoPath : null,
     signerName: draft.signerName,
     signaturePath,
     signedAt: draft.signedAt,
   };
 }
 
-const DATA_URL_PREFIX = /^data:image\/png;base64,/;
+const DATA_URL_PREFIX = /^data:image\/[a-zA-Z0-9.+-]+;base64,/;
 
 /** "data:image/png;base64,AAAA" (or bare base64) to bytes. */
 export function pngDataUrlToBytes(dataUrl: string): Uint8Array {
@@ -187,8 +227,14 @@ export function pngDataUrlToBytes(dataUrl: string): Uint8Array {
   return bytes;
 }
 
+/** "data:image/jpeg;base64,AAAA" (or bare base64) to bytes. */
+export const jpegDataUrlToBytes = pngDataUrlToBytes;
+
 export const signaturePathFor = (companyId: string, jobId: string): string =>
   `${companyId}/${jobId}.png`;
+
+export const checkPhotoPathFor = (companyId: string, jobId: string): string =>
+  `${companyId}/${jobId}.jpg`;
 
 /** One time-clock entry from clock_in / clock_out / operator_time_entries. */
 /** Postgres sends "...+00:00"; the app writes "...Z". Same format both ways, so taps can be matched. */

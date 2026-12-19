@@ -71,7 +71,7 @@ export const NextStopCard: React.FC<NextStopCardProps> = ({
 
 const styles = StyleSheet.create({
   card: {
-    padding: 18,
+    padding: 14,
   },
   head: {
     flexDirection: 'row',

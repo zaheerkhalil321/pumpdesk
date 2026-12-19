@@ -110,7 +110,8 @@ const storage = {
     await live_api.saveTicket({
       jobId, arrivedOnSiteAt: at(11), startedPourAt: at(15), finishedPourAt: at(25), departedSiteAt: at(30),
       yardsPumped: 12.5, hose3inFt: null, hose4inFt: 50, extras: [extras[0].code], comments: 'live check',
-      signerName: 'Sam Lee', signaturePng: PNG, signedAt: at(26), updatedAt: '',
+      signerName: 'Sam Lee', signaturePng: PNG, signaturePath: null, signedAt: at(26), updatedAt: '',
+      paymentMethod: 'none', paymentAmount: null, checkNumber: null, checkPhotoUri: null, checkPhotoPath: null,
     });
     const saved = await live_api.getTicket(jobId);
     expect(saved?.yardsPumped).toBe(12.5);

@@ -19,6 +19,8 @@ const TIMER_BY_STATE: Partial<Record<ReturnType<typeof getJobProgressState>, [Jo
   arrived_shop: ['arrived_shop', 'At shop'],
   departed_shop: ['departed_shop', 'En route'],
   arrived_site: ['arrived_site', 'On site'],
+  started_pumping: ['started_pumping', 'Pumping'],
+  finished_pumping: ['finished_pumping', 'Cleaning up'],
 };
 
 export const JobProgressHero: React.FC<JobProgressHeroProps> = ({ job, badge }) => {

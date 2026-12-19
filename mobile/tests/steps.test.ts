@@ -2,6 +2,8 @@ import {
   getJobProgressState,
   getJobBadgeInfo,
   getNextStep,
+  isOnSiteState,
+  stepsFor,
   validateStepTimeEdit,
 } from '../src/features/steps';
 import { OperatorJob } from '../src/api/types';
@@ -45,9 +47,13 @@ function createTestJob(overrides: Partial<OperatorJob> = {}): OperatorJob {
       arrived_shop: null,
       departed_shop: null,
       arrived_site: null,
+      started_pumping: null,
+      finished_pumping: null,
       departed_site: null,
     },
     ticketStatus: 'not_started',
+    fromPreviousJob: false,
+    askForSignature: true,
     ...overrides,
   };
 }
@@ -68,6 +74,12 @@ describe('Steps and Progress Logic', () => {
 
     job.steps.arrived_site = '2026-09-25T09:15:00.000Z';
     expect(getJobProgressState(job)).toBe('arrived_site');
+
+    job.steps.started_pumping = '2026-09-25T10:30:00.000Z';
+    expect(getJobProgressState(job)).toBe('started_pumping');
+
+    job.steps.finished_pumping = '2026-09-25T11:30:00.000Z';
+    expect(getJobProgressState(job)).toBe('finished_pumping');
 
     job.steps.departed_site = '2026-09-25T11:45:00.000Z';
     expect(getJobProgressState(job)).toBe('departed_site');
@@ -108,10 +120,40 @@ describe('Steps and Progress Logic', () => {
     expect(getNextStep(job)).toBe('arrived_site');
 
     job.steps.arrived_site = '2026-09-25T09:15:00.000Z';
+    expect(getNextStep(job)).toBe('started_pumping');
+
+    job.steps.started_pumping = '2026-09-25T10:30:00.000Z';
+    expect(getNextStep(job)).toBe('finished_pumping');
+
+    job.steps.finished_pumping = '2026-09-25T11:30:00.000Z';
     expect(getNextStep(job)).toBe('departed_site');
 
     job.steps.departed_site = '2026-09-25T11:45:00.000Z';
     expect(getNextStep(job)).toBeNull();
+  });
+
+  it('goes straight to Depart job site when pumping was skipped', () => {
+    const job = createTestJob({ acknowledgedAt: '2026-09-25T07:30:00.000Z' });
+    job.steps.arrived_site = '2026-09-25T09:15:00.000Z';
+    job.steps.departed_site = '2026-09-25T11:45:00.000Z';
+    expect(getNextStep(job)).toBeNull();
+  });
+
+  it('skips the shop for a job that comes straight from the one before', () => {
+    const job = createTestJob({ acknowledgedAt: '2026-09-25T07:30:00.000Z', fromPreviousJob: true });
+    expect(stepsFor(job)).toEqual(['arrived_site', 'started_pumping', 'finished_pumping', 'departed_site']);
+    expect(getNextStep(job)).toBe('arrived_site');
+    expect(stepsFor(createTestJob())).toHaveLength(6);
+  });
+
+  it('shows Pumping and Cleaning up badges on site', () => {
+    const job = createTestJob({ acknowledgedAt: '2026-09-25T07:30:00.000Z' });
+    job.steps.arrived_site = '2026-09-25T09:15:00.000Z';
+    job.steps.started_pumping = '2026-09-25T10:30:00.000Z';
+    expect(getJobBadgeInfo(job)).toEqual({ label: 'Pumping', tone: 'primary' });
+    expect(isOnSiteState(getJobProgressState(job))).toBe(true);
+    job.steps.finished_pumping = '2026-09-25T11:30:00.000Z';
+    expect(getJobBadgeInfo(job)).toEqual({ label: 'Cleaning up', tone: 'primary' });
   });
 
   it('validates step time editing boundaries', () => {
@@ -121,6 +163,8 @@ describe('Steps and Progress Logic', () => {
         arrived_shop: '2026-01-01T08:00:00.000Z',
         departed_shop: '2026-01-01T08:40:00.000Z',
         arrived_site: '2026-01-01T09:15:00.000Z',
+        started_pumping: null,
+        finished_pumping: null,
         departed_site: null,
       },
     });
@@ -139,5 +183,22 @@ describe('Steps and Progress Logic', () => {
     const tooLate = validateStepTimeEdit(job, 'departed_shop', '2026-01-01T09:30:00.000Z');
     expect(tooLate.valid).toBe(false);
     expect(tooLate.error).toContain('must be before Arrived at job site');
+  });
+
+  it('checks an edit against the nearest recorded steps, past skipped ones', () => {
+    const job = createTestJob({
+      acknowledgedAt: '2026-01-01T07:00:00.000Z',
+      steps: {
+        arrived_shop: null,
+        departed_shop: null,
+        arrived_site: '2026-01-01T09:15:00.000Z',
+        started_pumping: null,
+        finished_pumping: '2026-01-01T11:00:00.000Z',
+        departed_site: null,
+      },
+    });
+    const late = validateStepTimeEdit(job, 'arrived_site', '2026-01-01T11:30:00.000Z');
+    expect(late.valid).toBe(false);
+    expect(late.error).toContain('must be before Finished pumping');
   });
 });
