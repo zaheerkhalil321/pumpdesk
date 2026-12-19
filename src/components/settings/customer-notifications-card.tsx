@@ -6,6 +6,7 @@ import { Info } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
 import { reportAction } from '@/lib/action-feedback';
+import { ComingSoonBadge } from '@/components/settings/coming-soon-badge';
 import { Switch } from '@/components/ui/switch';
 import { setNotificationRule } from '@/features/notifications/server/actions';
 import type { NotificationEvent, NotificationRuleRow } from '@/features/notifications/events';
@@ -55,21 +56,24 @@ export function CustomerNotificationsCard({ rules, canEdit }: CustomerNotificati
                 </div>
                 <p className="text-xs text-muted-foreground">
                   {rule.when} · Text
-                  {!rule.automatic && <span className="ml-2 italic">Not sent automatically yet</span>}
                 </p>
                 {openInfo === rule.code && <p className="text-xs text-muted-foreground">{rule.info}</p>}
               </div>
-              <div className="inline-flex items-center gap-2 shrink-0">
-                <Switch
-                  checked={on}
-                  disabled={!canEdit || isPending}
-                  onCheckedChange={(checked) => toggle(rule, checked)}
-                  aria-label={rule.label}
-                />
-                <span className={cn('text-xs font-semibold w-7 text-left', on ? 'text-brand' : 'text-muted-foreground')}>
-                  {on ? 'On' : 'Off'}
-                </span>
-              </div>
+              {rule.automatic ? (
+                <div className="inline-flex items-center gap-2 shrink-0">
+                  <Switch
+                    checked={on}
+                    disabled={!canEdit || isPending}
+                    onCheckedChange={(checked) => toggle(rule, checked)}
+                    aria-label={rule.label}
+                  />
+                  <span className={cn('text-xs font-semibold w-7 text-left', on ? 'text-brand' : 'text-muted-foreground')}>
+                    {on ? 'On' : 'Off'}
+                  </span>
+                </div>
+              ) : (
+                <ComingSoonBadge />
+              )}
             </li>
           );
         })}

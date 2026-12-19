@@ -1,5 +1,7 @@
 import 'server-only';
 
+import { cache } from 'react';
+
 import { z } from 'zod';
 
 import { createClient } from '@/server/supabase';
@@ -30,7 +32,8 @@ import { formatE164 } from '@/lib/phone';
 
 const isUuid = (value: string) => z.string().uuid().safeParse(value).success;
 
-async function loadFleet() {
+/** Pumps, operators, branches and yards, read once per page however many parts of it ask. */
+const loadFleet = cache(async () => {
   const session = await requireSession();
   const supabase = await createClient();
   const [equipment, employees, branches, yards] = await Promise.all([
@@ -53,7 +56,7 @@ async function loadFleet() {
     branches: branches.data ?? [],
     yards: yards.data ?? [],
   };
-}
+});
 
 function buildOperators(fleet: Awaited<ReturnType<typeof loadFleet>>): OperatorItem[] {
   const branchesById = new Map(fleet.branches.map((b) => [b.id, b.name]));

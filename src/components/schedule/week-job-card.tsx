@@ -1,8 +1,9 @@
 'use client';
 
-import { HardHat, Truck, Zap } from 'lucide-react';
+import { CheckCheck, HardHat, Truck, Zap } from 'lucide-react';
 
 import { useVolumeUnit } from '@/components/providers/volume-unit-provider';
+import { BookingLiveBadge } from '@/components/schedule/booking-live-badge';
 import { firstName } from '@/features/orders/week';
 import { cn } from '@/lib/utils';
 import type { DispatchStatus, ScheduleBooking } from '@/components/schedule/schedule-types';
@@ -41,7 +42,7 @@ export function WeekJobCard({ booking, onClick }: { booking: ScheduleBooking; on
     <button
       type="button"
       onClick={() => onClick(booking)}
-      title={`${booking.pourTimeLabel ?? ''} ${booking.customerName} - ${site} (${look.label})`}
+      title={`${booking.pourTimeLabel ?? ''} ${booking.customerName} - ${site} (${booking.acknowledgedAt ? `Acknowledged ${booking.acknowledgedAt}` : look.label})`}
       className={cn(
         'w-full cursor-pointer rounded-xl border px-2.5 py-2 text-left transition-all hover:-translate-y-px hover:shadow-sm active:translate-y-0',
         look.card,
@@ -76,7 +77,9 @@ export function WeekJobCard({ booking, onClick }: { booking: ScheduleBooking; on
         <span className={cn('inline-flex items-center gap-1 whitespace-nowrap', operator ? 'text-foreground' : 'font-semibold text-rose-700')}>
           <HardHat className={cn('h-3 w-3 shrink-0', operator ? 'text-orange-500' : 'text-rose-600')} />
           {operator || 'No operator'}
+          {booking.acknowledgedAt && <CheckCheck className="h-3 w-3 shrink-0 text-emerald-600" aria-label="Acknowledged" />}
         </span>
+        <BookingLiveBadge booking={booking} />
       </div>
     </button>
   );

@@ -10,11 +10,13 @@ interface ScheduleHeaderProps {
   currentDate: Date;
   onDateChange: (date: Date) => void;
   dayCounts: DayCounts;
+  /** The branch the board shows, "all" for every branch. */
+  branchId: string;
   onNewBookingClick: () => void;
 }
 
 /** Title on the left, the open day in the middle (wide screens), New booking on the right. */
-export function ScheduleHeader({ currentDate, onDateChange, dayCounts, onNewBookingClick }: ScheduleHeaderProps) {
+export function ScheduleHeader({ currentDate, onDateChange, dayCounts, branchId, onNewBookingClick }: ScheduleHeaderProps) {
   return (
     <div className="flex items-start justify-between gap-3 border-b border-border pb-4 sm:items-center min-[1400px]:grid min-[1400px]:grid-cols-[auto_1fr_auto] min-[1400px]:gap-6">
       <div className="min-w-0">
@@ -28,9 +30,11 @@ export function ScheduleHeader({ currentDate, onDateChange, dayCounts, onNewBook
 
       {/* Narrower screens have it in the toolbar below, phones their own */}
       <ScheduleDateHeader
+        key={branchId}
         currentDate={currentDate}
         onDateChange={onDateChange}
         dayCounts={dayCounts}
+        branchId={branchId}
         className="hidden min-[1400px]:flex min-[1400px]:justify-self-center"
       />
 

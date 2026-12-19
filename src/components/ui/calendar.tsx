@@ -18,6 +18,7 @@ import {
 import { formatInTimeZone } from "date-fns-tz";
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useCompanyTimezone } from "@/components/providers/timezone-provider";
 
 interface CalendarProps {
   selected?: Date;
@@ -42,7 +43,8 @@ export function Calendar({ selected, onSelect, className, dayCounts, onViewChang
   const weekDayLabels = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
 
   // Today in the company's timezone, so the highlight matches the rest of the app.
-  const todayKey = formatInTimeZone(new Date(), "America/Chicago", "yyyy-MM-dd");
+  const timezone = useCompanyTimezone();
+  const todayKey = formatInTimeZone(new Date(), timezone, "yyyy-MM-dd");
 
   const showMonth = (date: Date) => {
     setViewDate(date);

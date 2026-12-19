@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(40);
+select plan(41);
 
 -- Midcoast: owner c..01, admin c..02, dispatcher c..03, office c..04, accountant c..05. Test Co owner d..01.
 -- Customer e1..101 (phone), contact Alex f1..001 (phone), operator Rob a1..01.
@@ -30,7 +30,7 @@ insert into public.customers (id, company_id, business_name, status) values
 -- 1. Defaults
 select is(private.notification_rule_enabled('a0000000-0000-4000-8000-000000000001', 'order_confirmation'), true, 'order confirmation is on by default');
 select is(private.notification_rule_enabled('a0000000-0000-4000-8000-000000000001', 'pre_work_authorization'), false, 'pre-work authorization is off by default');
-select is(private.notification_rule_enabled('a0000000-0000-4000-8000-000000000001', 'work_ticket_review'), true, 'work ticket review is on by default');
+select is(private.notification_rule_enabled('a0000000-0000-4000-8000-000000000001', 'work_ticket_review'), false, 'work ticket review is off by default (0049)');
 
 -- 2. Order confirmation: from pending, to the job contact
 select pg_temp.mkjob('10000000-0000-4000-8000-000000000001', 'e1000000-0000-4000-8000-000000000101', 'pending', 'f1000000-0000-4000-8000-000000000001');
@@ -92,7 +92,7 @@ select is(pg_temp.cnt('10000000-0000-4000-8000-000000000001', 'pump_en_route'), 
 insert into public.work_tickets (company_id, job_id, employee_id) values ('a0000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001', 'a1000000-0000-4000-8000-000000000001');
 select is(pg_temp.cnt('10000000-0000-4000-8000-000000000001', 'work_ticket_review'), 0::bigint, 'a draft ticket queues nothing');
 update public.work_tickets set status = 'submitted', submitted_at = now(), yards_pumped = 36.5 where job_id = '10000000-0000-4000-8000-000000000001';
-select is(pg_temp.cnt('10000000-0000-4000-8000-000000000001', 'work_ticket_review'), 1::bigint, 'submitting queues the work ticket review');
+select is(pg_temp.cnt('10000000-0000-4000-8000-000000000001', 'work_ticket_review'), 0::bigint, 'submitting sends the customer no review text (0049)');
 
 -- 9. Company rule off
 insert into public.notification_rules (company_id, event, enabled) values ('a0000000-0000-4000-8000-000000000001', 'order_confirmation', false);
@@ -101,16 +101,20 @@ select pg_temp.mkjob('10000000-0000-4000-8000-000000000004', 'e1000000-0000-4000
 select is(pg_temp.cnt('10000000-0000-4000-8000-000000000004', 'order_confirmation'), 0::bigint, 'company rule off: nothing is queued');
 delete from public.notification_rules;
 
--- 10. Customer preference off (only that event, only that customer)
-insert into public.customer_notification_prefs (company_id, customer_id, event, enabled)
-values ('a0000000-0000-4000-8000-000000000001', 'e1000000-0000-4000-8000-000000000101', 'work_ticket_review', false);
+-- 10. Contact preference off (only that event, only that contact; migration 0046)
+insert into public.contact_notification_prefs (company_id, contact_id, event, enabled)
+values ('a0000000-0000-4000-8000-000000000001', 'f1000000-0000-4000-8000-000000000001', 'pump_en_route', false);
+select pg_temp.mkjob('10000000-0000-4000-8000-000000000014', 'e1000000-0000-4000-8000-000000000101', 'confirmed', 'f1000000-0000-4000-8000-000000000001');
+select is(pg_temp.cnt('10000000-0000-4000-8000-000000000014', 'order_confirmation'), 1::bigint, 'other messages still go to that contact');
 insert into public.job_step_events (company_id, job_id, employee_id, step, at)
-values ('a0000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000004', 'a1000000-0000-4000-8000-000000000001', 'departed_shop', now());
-select is(pg_temp.cnt('10000000-0000-4000-8000-000000000004', 'pump_en_route'), 1::bigint, 'other messages still go for that customer');
-insert into public.work_tickets (company_id, job_id, employee_id) values ('a0000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000004', 'a1000000-0000-4000-8000-000000000001');
-update public.work_tickets set status = 'submitted', submitted_at = now() where job_id = '10000000-0000-4000-8000-000000000004';
-select is(pg_temp.cnt('10000000-0000-4000-8000-000000000004', 'work_ticket_review'), 0::bigint, 'customer pref off: nothing is queued');
-delete from public.customer_notification_prefs;
+values ('a0000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000014', 'a1000000-0000-4000-8000-000000000001', 'departed_shop', now());
+select is((select count(*) from public.notification_deliveries
+            where job_id = '10000000-0000-4000-8000-000000000014' and event = 'pump_en_route' and status <> 'skipped'),
+  0::bigint, 'contact pref off: nothing is queued');
+select is((select skip_reason from public.notification_deliveries
+            where job_id = '10000000-0000-4000-8000-000000000014' and event = 'pump_en_route'), 'contact_off',
+  'contact pref off: recorded as skipped, not sent to the customer phone instead');
+delete from public.contact_notification_prefs;
 
 -- 11. Cancelled order
 select pg_temp.mkjob('10000000-0000-4000-8000-000000000005', 'e1000000-0000-4000-8000-000000000101', 'pending', 'f1000000-0000-4000-8000-000000000001');
@@ -124,11 +128,11 @@ select is((select count(*) from public.notification_deliveries where job_id = '1
 
 -- 12. Row security
 set local role authenticated;
-set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000003", "role": "authenticated"}';
+set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000003", "aal": "aal2", "role": "authenticated"}';
 select cmp_ok((select count(*) from public.notification_deliveries), '>', 0::bigint, 'a dispatcher reads the deliveries');
-select lives_ok($$insert into public.customer_notification_prefs (company_id, customer_id, event, enabled)
-  values ('a0000000-0000-4000-8000-000000000001', 'e1000000-0000-4000-8000-000000000101', 'pump_en_route', false)$$,
-  'a dispatcher may set a customer preference');
+select lives_ok($$insert into public.contact_notification_prefs (company_id, contact_id, event, enabled)
+  values ('a0000000-0000-4000-8000-000000000001', 'f1000000-0000-4000-8000-000000000001', 'pump_en_route', false)$$,
+  'a dispatcher may set a contact preference');
 select throws_ok($$insert into public.notification_rules (company_id, event, enabled)
   values ('a0000000-0000-4000-8000-000000000001', 'pump_en_route', false)$$, '42501', null, 'a dispatcher may not change company rules');
 select throws_ok($$insert into public.notification_deliveries (job_id, event, customer_id, to_phone)
@@ -137,19 +141,19 @@ select throws_ok($$insert into public.notification_deliveries (job_id, event, cu
 select throws_ok($$select public.claim_notification_deliveries(5)$$, '42501', null, 'claim is refused to signed-in users');
 select throws_ok($$select public.finish_notification_delivery(gen_random_uuid(), 'sent', null, null)$$, '42501', null, 'finish is refused to signed-in users');
 
-set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000002", "role": "authenticated"}';
+set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000002", "aal": "aal2", "role": "authenticated"}';
 select lives_ok($$insert into public.notification_rules (company_id, event, enabled)
   values ('a0000000-0000-4000-8000-000000000001', 'pump_en_route', false)$$, 'an admin may change company rules');
 
-set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000005", "role": "authenticated"}';
+set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000005", "aal": "aal2", "role": "authenticated"}';
 select is((select count(*) from public.notification_deliveries), 0::bigint, 'an accountant cannot read deliveries');
-select throws_ok($$insert into public.customer_notification_prefs (company_id, customer_id, event, enabled)
-  values ('a0000000-0000-4000-8000-000000000001', 'e1000000-0000-4000-8000-000000000101', 'order_confirmation', false)$$,
-  '42501', null, 'an accountant may not set customer preferences');
+select throws_ok($$insert into public.contact_notification_prefs (company_id, contact_id, event, enabled)
+  values ('a0000000-0000-4000-8000-000000000001', 'f1000000-0000-4000-8000-000000000001', 'order_confirmation', false)$$,
+  '42501', null, 'an accountant may not set contact preferences');
 
-set local request.jwt.claims = '{"sub": "d0000000-0000-4000-8000-000000000001", "role": "authenticated"}';
+set local request.jwt.claims = '{"sub": "d0000000-0000-4000-8000-000000000001", "aal": "aal2", "role": "authenticated"}';
 select is((select count(*) from public.notification_deliveries) + (select count(*) from public.notification_rules)
-  + (select count(*) from public.customer_notification_prefs), 0::bigint, 'another company sees nothing');
+  + (select count(*) from public.contact_notification_prefs), 0::bigint, 'another company sees nothing');
 select throws_ok($$insert into public.notification_rules (company_id, event, enabled)
   values ('a0000000-0000-4000-8000-000000000001', 'order_confirmation', false)$$, '42501', null, 'another company cannot write our rules');
 

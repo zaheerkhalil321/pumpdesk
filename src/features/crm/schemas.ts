@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { COORDS_PAIR_MESSAGE, coordsPairRule } from '@/features/places/coords';
+import { COORDS_PAIR_MESSAGE, coordsFields, coordsPairRule } from '@/features/places/coords';
 import { toE164 } from '@/lib/phone';
 
 /** Shared by the forms and the Server Actions. Only editable fields are listed. */
@@ -61,6 +61,8 @@ const extraEmails = z
   )
   .max(9, 'No more than 10 email addresses');
 
+const coordsPair = { message: COORDS_PAIR_MESSAGE, path: ['latitude'] };
+
 /** The customer's address, and a billing address when it is somewhere else. */
 const addressFields = {
   addressLine1: text(160).optional(),
@@ -72,6 +74,7 @@ const addressFields = {
   billingCity: text(80).optional(),
   billingState: text(40).optional(),
   billingPostalCode: text(12).optional(),
+  ...coordsFields,
 };
 
 export const createCustomerSchema = z.object({
@@ -82,7 +85,8 @@ export const createCustomerSchema = z.object({
   extraEmails: extraEmails.default([]),
   ...addressFields,
   status: customerStatusSchema.default('active'),
-});
+  requireSignature: z.boolean().default(false),
+}).refine(coordsPairRule, coordsPair);
 
 export const updateCustomerSchema = z.object({
   id: uuid,
@@ -93,7 +97,11 @@ export const updateCustomerSchema = z.object({
   extraEmails: extraEmails.default([]),
   ...addressFields,
   status: customerStatusSchema,
-});
+  requireSignature: z.boolean(),
+}).refine(coordsPairRule, coordsPair);
+
+/** The signature switch on a customer's page: saves on its own, without the rest of the form. */
+export const setCustomerSignatureSchema = z.object({ id: uuid, requireSignature: z.boolean() });
 
 /** Delete customer: owners and admins, only when the customer has no orders. */
 export const deleteCustomerSchema = z.object({ id: uuid });
@@ -152,7 +160,6 @@ const jobSiteFields = {
   longitude: z.number().min(-180).max(180).nullable().optional(),
 };
 
-const coordsPair = { message: COORDS_PAIR_MESSAGE, path: ['latitude'] };
 
 export const createJobSiteSchema = z.object({ customerId: uuid, ...jobSiteFields }).refine(coordsPairRule, coordsPair);
 

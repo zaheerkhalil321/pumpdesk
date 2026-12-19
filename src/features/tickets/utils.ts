@@ -23,10 +23,46 @@ export function hoursBetween(startIso: string | null, endIso: string | null): nu
   return Math.round((ms / 3_600_000) * 100) / 100;
 }
 
-/** A draft is still with the operator; a turned-in ticket waits for review until the order is marked reviewed. */
+/**
+ * When "Total on site" starts counting: the operator's arrival, but never before the order's arrive-by time,
+ * so an operator who turns up early does not add time. A late operator counts from when they got there.
+ */
+export function onSiteStartOf(arrivedIso: string | null, arriveByIso: string | null): string | null {
+  if (!arrivedIso) return null;
+  if (!arriveByIso) return arrivedIso;
+  return new Date(arriveByIso).getTime() > new Date(arrivedIso).getTime() ? arriveByIso : arrivedIso;
+}
+
+/**
+ * Minutes of setup and waiting before the pour, counted from the same start as "Total on site", so turning
+ * up early is not a long wait. 0 when the pour began before that start; null when a time is missing or the
+ * pour is recorded before the operator arrived.
+ */
+export function setupMinutes(
+  arrivedIso: string | null,
+  onSiteStartIso: string | null,
+  startedPourIso: string | null,
+): number | null {
+  if (!arrivedIso || !onSiteStartIso || !startedPourIso) return null;
+  const pour = new Date(startedPourIso).getTime();
+  if (pour < new Date(arrivedIso).getTime()) return null;
+  return Math.max(0, Math.round((pour - new Date(onSiteStartIso).getTime()) / 60_000));
+}
+
+/** Hours on site past the pump's minimum, rounded to a quarter hour; null when not over (or not known). */
+export function hoursOverMinimum(onSiteHours: number | null, minimumHours: number | null): number | null {
+  if (onSiteHours === null || minimumHours === null) return null;
+  const over = Math.round((onSiteHours - minimumHours) * 4) / 4;
+  return over > 0 ? over : null;
+}
+
+/**
+ * A draft is still with the operator; a turned-in ticket waits for review until the order is marked reviewed.
+ * A cancelled order can't be changed or billed, so its ticket leaves the review queue.
+ */
 export function ticketStateOf(ticketStatus: string, bookingStatus: string): TicketState {
   if (ticketStatus !== 'submitted') return 'in_progress';
-  return bookingStatus === 'reviewed' ? 'reviewed' : 'needs_review';
+  return bookingStatus === 'reviewed' || bookingStatus === 'cancelled' ? 'reviewed' : 'needs_review';
 }
 
 /** The days a preset covers, as yyyy-MM-dd, counted from today (in the company's timezone). Weeks start Monday. */

@@ -38,6 +38,8 @@ interface DraggableCardProps {
   isDragging: boolean;
   className?: string;
   title?: string;
+  /** A card that cannot be picked up, only clicked. */
+  disabled?: boolean;
   onClick: () => void;
   children: ReactNode;
 }
@@ -46,8 +48,8 @@ interface DraggableCardProps {
  * A job card that can be picked up. It stays in place, faded; a copy follows the pointer.
  * It grows in when it appears, so a dropped card visibly lands in its new spot.
  */
-export function DraggableCard({ bookingId, isDragging, className, title, onClick, children }: DraggableCardProps) {
-  const { setNodeRef, listeners, attributes } = useDraggable({ id: bookingId });
+export function DraggableCard({ bookingId, isDragging, className, title, disabled, onClick, children }: DraggableCardProps) {
+  const { setNodeRef, listeners, attributes } = useDraggable({ id: bookingId, disabled });
   return (
     <m.div
       ref={setNodeRef}

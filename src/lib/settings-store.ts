@@ -15,6 +15,9 @@ export interface CompanyDetails {
   city: string;
   state: string;
   zipCode: string;
+  /** The street's map point from a Google pick; null when typed by hand. */
+  latitude?: number | null;
+  longitude?: number | null;
   country: string;
   useAddressOnInvoices: boolean;
   termsUrl: string;
@@ -29,41 +32,33 @@ export interface PricingService {
   status: 'Active' | 'Inactive';
 }
 
+/** An extra charge and its rate. No unit: Jessie wants a quantity instead, once charges can go on a job. */
 export interface AdditionalCharge {
   id: string;
   name: string;
   rate: number;
-  unit: string;
   status: 'Active' | 'Inactive';
 }
 
-export interface OfficeAlertRule {
-  id: string;
-  alert: string;
-  info: string;
-  when: string;
-  notify: string;
-  channel: 'In-app + text' | 'In-app' | 'Text';
-  enabled: boolean;
-}
+export const DEFAULT_PAYMENT_TERMS = 'Net 30';
+
+/** The payment terms an admin can choose from. Jessie asked for no "Custom". */
+export const PAYMENT_TERMS = ['Due on receipt', 'Net 7', 'Net 15', DEFAULT_PAYMENT_TERMS, 'Net 45', 'Net 60', 'Net 90'] as const;
 
 export interface InvoiceSettings {
   paymentTerms: string;
-  stateTaxRate: string;
   invoiceNumberPrefix: string;
   billingContactEmail: string;
 }
 
 export interface PaymentSettings {
   remitChecksTo: string;
-  acceptedPaymentMethods: string;
 }
 
 export interface SettingsState {
   company: CompanyDetails;
   services: PricingService[];
   charges: AdditionalCharge[];
-  officeAlerts: OfficeAlertRule[];
   invoiceSettings: InvoiceSettings;
   paymentSettings: PaymentSettings;
 }
@@ -73,7 +68,7 @@ export const INITIAL_SETTINGS: SettingsState = {
     companyName: 'Midcoast Concrete Pumping',
     legalBusinessName: 'Midcoast Concrete Pumping LLC',
     phone: '(207) 555-0100',
-    email: 'hello@midcoast.example',
+    email: '',
     website: 'midcoastpumping.com',
     logoText: 'MC',
     streetAddress: '54 Montgomery Ave',
@@ -86,14 +81,12 @@ export const INITIAL_SETTINGS: SettingsState = {
     termsUrl: '',
   },
   invoiceSettings: {
-    paymentTerms: 'Net 30',
-    stateTaxRate: '5.5%',
+    paymentTerms: DEFAULT_PAYMENT_TERMS,
     invoiceNumberPrefix: 'INV-',
-    billingContactEmail: 'billing@midcoast.example',
+    billingContactEmail: '',
   },
   paymentSettings: {
-    remitChecksTo: 'Midcoast Concrete Pumping LLC, PO Box 412, Warren, ME 04864',
-    acceptedPaymentMethods: 'ACH Direct Deposit, Check, Wire Transfer',
+    remitChecksTo: '',
   },
   services: [
     {
@@ -134,90 +127,38 @@ export const INITIAL_SETTINGS: SettingsState = {
       id: 'chg-1',
       name: 'Travel',
       rate: 150,
-      unit: 'Per hour',
       status: 'Active',
     },
     {
       id: 'chg-2',
       name: 'Off-site washout',
       rate: 100,
-      unit: 'Per job',
       status: 'Active',
     },
     {
       id: 'chg-3',
       name: 'Extra hose',
       rate: 2,
-      unit: 'Per foot',
       status: 'Active',
     },
     {
       id: 'chg-4',
       name: 'Fuel surcharge',
       rate: 45,
-      unit: 'Per job',
       status: 'Active',
-    },
-  ],
-  officeAlerts: [
-    {
-      id: 'off-1',
-      alert: 'Operator running late',
-      info: "Alerts you when ETA exceeds the job's arrive-by time by your chosen threshold.",
-      when: 'ETA 10+ min late',
-      notify: 'Dispatcher',
-      channel: 'In-app + text',
-      enabled: true,
-    },
-    {
-      id: 'off-2',
-      alert: 'Assignment not acknowledged',
-      info: 'Triggered if the assigned driver has not acknowledged within departure window.',
-      when: '30 min before departure',
-      notify: 'Dispatcher',
-      channel: 'In-app',
-      enabled: true,
-    },
-    {
-      id: 'off-3',
-      alert: 'Job missing pump or operator',
-      info: 'Safety alert for unassigned or unconfirmed pours.',
-      when: '60 min before arrival',
-      notify: 'Dispatcher',
-      channel: 'In-app',
-      enabled: true,
-    },
-    {
-      id: 'off-4',
-      alert: 'Customer change or cancellation',
-      info: 'Notifies dispatch instantly when a customer modifies job time or cancels.',
-      when: 'Immediately',
-      notify: 'Dispatcher',
-      channel: 'In-app + text',
-      enabled: true,
-    },
-    {
-      id: 'off-5',
-      alert: 'Breakdown or job issue',
-      info: 'Urgent notification if an operator logs mechanical trouble or hose plug.',
-      when: 'When operator reports',
-      notify: 'Dispatcher + owner',
-      channel: 'In-app + text',
-      enabled: true,
-    },
-    {
-      id: 'off-6',
-      alert: 'Work ticket missing',
-      info: 'Alerts accounting if hours and volume were not submitted on time.',
-      when: '2 hours after job ends',
-      notify: 'Billing',
-      channel: 'In-app',
-      enabled: true,
     },
   ],
 };
 
 const STORAGE_KEY = 'pumpdesk_settings_state_v1';
+
+/** Sample values earlier versions filled in. A browser that kept them shows the empty box instead. */
+const OLD_SAMPLE_VALUES = new Set([
+  'billing@midcoast.example',
+  'Midcoast Concrete Pumping LLC, PO Box 412, Warren, ME 04864',
+]);
+const unlessSample = (value: unknown): string =>
+  typeof value === 'string' && !OLD_SAMPLE_VALUES.has(value) ? value : '';
 
 let currentSettings: SettingsState = INITIAL_SETTINGS;
 
@@ -234,10 +175,12 @@ function loadInitialSettings(): SettingsState {
         invoiceSettings: {
           ...INITIAL_SETTINGS.invoiceSettings,
           ...parsed.invoiceSettings,
+          billingContactEmail: unlessSample(parsed.invoiceSettings?.billingContactEmail),
         },
         paymentSettings: {
           ...INITIAL_SETTINGS.paymentSettings,
           ...parsed.paymentSettings,
+          remitChecksTo: unlessSample(parsed.paymentSettings?.remitChecksTo),
         },
       };
     }
@@ -297,19 +240,6 @@ export function updatePaymentSettings(updates: Partial<PaymentSettings>) {
   notify();
 }
 
-export function updateOfficeAlert(
-  id: string,
-  updates: Partial<OfficeAlertRule>
-) {
-  currentSettings = {
-    ...currentSettings,
-    officeAlerts: currentSettings.officeAlerts.map((rule) =>
-      rule.id === id ? { ...rule, ...updates } : rule
-    ),
-  };
-  notify();
-}
-
 export function addPricingService(service: Omit<PricingService, 'id'>) {
   const newService: PricingService = {
     ...service,
@@ -318,6 +248,15 @@ export function addPricingService(service: Omit<PricingService, 'id'>) {
   currentSettings = {
     ...currentSettings,
     services: [...currentSettings.services, newService],
+  };
+  notify();
+}
+
+/** Removes a pump service for good. Services live in this browser only, so nothing else refers to them. */
+export function removePricingService(id: string) {
+  currentSettings = {
+    ...currentSettings,
+    services: currentSettings.services.filter((s) => s.id !== id),
   };
   notify();
 }
@@ -350,6 +289,15 @@ export function updateAdditionalCharge(id: string, updates: Partial<AdditionalCh
     charges: currentSettings.charges.map((c) =>
       c.id === id ? { ...c, ...updates } : c
     ),
+  };
+  notify();
+}
+
+/** Removes a charge for good. Charges live in this browser only, so nothing else refers to them. */
+export function removeAdditionalCharge(id: string) {
+  currentSettings = {
+    ...currentSettings,
+    charges: currentSettings.charges.filter((c) => c.id !== id),
   };
   notify();
 }

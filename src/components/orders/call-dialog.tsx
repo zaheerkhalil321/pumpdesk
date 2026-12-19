@@ -12,6 +12,7 @@ import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { placeCallSchema } from '@/features/calls/schemas';
 import { getCallerPhone, placeCall } from '@/features/calls/server/actions';
+import { useHoldLiveUpdates } from '@/components/providers/live-updates';
 import { reportAction } from '@/lib/action-feedback';
 
 export interface CallTarget {
@@ -35,6 +36,7 @@ interface CallFormValues {
 
 /** Rings the dispatcher's own phone first, then connects them to a customer, contact or operator. */
 export function CallDialog({ target, jobId, onClose }: CallDialogProps) {
+  useHoldLiveUpdates(target !== null);
   const {
     register,
     handleSubmit,

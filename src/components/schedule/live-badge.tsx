@@ -9,8 +9,10 @@ import { cn } from '@/lib/utils';
 
 /** One colour per stage, so the badge reads at a glance and never clashes with the brand colour. */
 const TONE_CLASSES: Record<StageTone, string> = {
+  at_shop: 'border-indigo-300 bg-indigo-50 text-indigo-800',
   en_route: 'border-sky-300 bg-sky-50 text-sky-800',
   on_site: 'border-violet-300 bg-violet-50 text-violet-800',
+  pumping: 'border-emerald-300 bg-emerald-50 text-emerald-800',
   returning: 'border-orange-300 bg-orange-50 text-orange-700',
   late: 'border-rose-300 bg-rose-50 text-rose-700',
   done: 'border-slate-200 bg-white/80 text-slate-500',

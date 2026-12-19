@@ -12,7 +12,7 @@ begin
 end $f$;
 
 set local role authenticated;
-set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000003", "role": "authenticated"}';
+set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000003", "aal": "aal2", "role": "authenticated"}';
 
 -- 1. An order keeps the map point Google gave for its typed address
 select set_config('app.job', (public.book_job($j$
@@ -60,7 +60,7 @@ select lives_ok($q$insert into public.job_sites (customer_id, city, state, latit
 select is((select latitude from public.job_sites where city = 'Warren' and latitude is not null limit 1), 44.1234567::numeric, 'the job site keeps it');
 
 -- 7. Branches too (owner or admin)
-set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000002", "role": "authenticated"}';
+set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000002", "aal": "aal2", "role": "authenticated"}';
 select is(pg_temp.rows_changed($q$update public.branches set latitude = 44.1, longitude = -69.2 where is_hq$q$) > 0, true,
   'an admin saves a branch point');
 

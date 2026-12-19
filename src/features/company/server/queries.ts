@@ -4,7 +4,19 @@ import { createClient } from '@/server/supabase';
 import { requireSession } from '@/server/session';
 import { formatE164 } from '@/lib/phone';
 import type { CompanyProfile } from '@/features/company/types';
-import { routableAddress } from '@/features/company/shop-address';
+import { routableAddress, type AddressParts } from '@/features/company/shop-address';
+
+/** An address to drive from, with its Google map point when one was saved. */
+export interface ShopPlace {
+  address: string;
+  latitude: number | null;
+  longitude: number | null;
+}
+
+function shopPlace(row: AddressParts & { latitude: number | null; longitude: number | null }): ShopPlace | null {
+  const address = routableAddress(row);
+  return address ? { address, latitude: row.latitude, longitude: row.longitude } : null;
+}
 import { toVolumeUnit, type VolumeUnit } from '@/features/company/volume';
 import { toBrandTheme, type BrandTheme } from '@/features/company/brand-theme';
 
@@ -26,33 +38,33 @@ export async function getCompanyLogoUrl(): Promise<string | null> {
  * The yard pumps leave from and return to: the HQ branch, else another branch, else the company address.
  * Only an address with a street or town counts, so a branch saved with just its state is skipped.
  */
-export async function getShopAddress(): Promise<string | null> {
+export async function getShopAddress(): Promise<ShopPlace | null> {
   const session = await requireSession();
   const supabase = await createClient();
 
   const { data: branches, error: branchError } = await supabase
     .from('branches')
-    .select('address_line_1, city, state, postal_code')
+    .select('address_line_1, city, state, postal_code, latitude, longitude')
     .eq('is_active', true)
     .is('deleted_at', null)
     .order('is_hq', { ascending: false });
   if (branchError) throw branchError;
   for (const branch of branches ?? []) {
-    const address = routableAddress(branch);
-    if (address) return address;
+    const place = shopPlace(branch);
+    if (place) return place;
   }
 
   const { data: company, error } = await supabase
     .from('companies')
-    .select('address_line_1, city, state, postal_code')
+    .select('address_line_1, city, state, postal_code, latitude, longitude')
     .eq('id', session.companyId)
     .maybeSingle();
   if (error) throw error;
-  return routableAddress(company);
+  return company ? shopPlace(company) : null;
 }
 
 /** The address of the branch a pump works out of, or null when it has none (or none Google can route from). */
-export async function getPumpBranchAddress(pumpId: string): Promise<string | null> {
+export async function getPumpBranchAddress(pumpId: string): Promise<ShopPlace | null> {
   await requireSession();
   const supabase = await createClient();
   const { data: pump, error } = await supabase.from('equipment').select('branch_id').eq('id', pumpId).maybeSingle();
@@ -60,13 +72,13 @@ export async function getPumpBranchAddress(pumpId: string): Promise<string | nul
   if (!pump?.branch_id) return null;
   const { data: branch, error: branchError } = await supabase
     .from('branches')
-    .select('address_line_1, city, state, postal_code')
+    .select('address_line_1, city, state, postal_code, latitude, longitude')
     .eq('id', pump.branch_id)
     .eq('is_active', true)
     .is('deleted_at', null)
     .maybeSingle();
   if (branchError) throw branchError;
-  return routableAddress(branch);
+  return branch ? shopPlace(branch) : null;
 }
 
 /** The company profile shown in Settings > Company. Read through the user client, so RLS applies. */
@@ -76,7 +88,7 @@ export async function getCompanyProfile(): Promise<CompanyProfile> {
   const [company, settings] = await Promise.all([
     supabase
       .from('companies')
-      .select('display_name, legal_name, phone, email, website, address_line_1, address_line_2, city, state, postal_code, logo_text')
+      .select('display_name, legal_name, phone, email, website, address_line_1, address_line_2, city, state, postal_code, latitude, longitude, logo_text')
       .eq('id', session.companyId)
       .single(),
     supabase.from('company_settings').select('use_address_on_invoices, terms_url').eq('company_id', session.companyId).maybeSingle(),
@@ -95,6 +107,8 @@ export async function getCompanyProfile(): Promise<CompanyProfile> {
     city: c.city ?? '',
     state: c.state ?? '',
     zipCode: c.postal_code ?? '',
+    latitude: c.latitude,
+    longitude: c.longitude,
     useAddressOnInvoices: settings.data?.use_address_on_invoices ?? false,
     termsUrl: settings.data?.terms_url ?? '',
   };

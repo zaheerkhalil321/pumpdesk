@@ -1,5 +1,5 @@
 import { PumpDeskLogo } from '@/components/ui/pumpdesk-logo';
-import { CentralClock } from '@/components/auth/central-clock';
+import { LocalClock } from '@/components/auth/local-clock';
 import { cn } from '@/lib/utils';
 
 /** Dashed tear line with half-circle notches cut into both card edges. */
@@ -54,7 +54,7 @@ export function AuthTicket({ label, stub, children, className }: AuthTicketProps
 
       <footer className="flex min-h-12 items-center justify-between gap-4 px-6 pb-4 pt-2 text-xs text-muted-foreground sm:px-8">
         <div className="min-w-0">{stub}</div>
-        <CentralClock className="shrink-0" />
+        <LocalClock className="shrink-0" />
       </footer>
     </section>
   );

@@ -270,6 +270,17 @@ max_frequency = "5s"
 # enroll_enabled = true
 # verify_enabled = true
 
+# Passwordless Face ID / Touch ID sign-in via WebAuthn Passkeys.
+# In production, enable Passkeys in the hosted Supabase Auth dashboard and set rp_id / rp_origins
+# to your live domain (e.g. pumpdesk-xi.vercel.app or your custom domain).
+[auth.passkey]
+enabled = true
+
+[auth.webauthn]
+rp_display_name = "PumpDesk"
+rp_id = "localhost"
+rp_origins = ["http://localhost:3000", "http://localhost:3001"]
+
 # Use an external OAuth provider. The full list of providers are: `apple`, `azure`, `bitbucket`,
 # `discord`, `facebook`, `github`, `gitlab`, `google`, `keycloak`, `linkedin_oidc`, `notion`, `twitch`,
 # `twitter`, `slack`, `spotify`, `workos`, `zoom`.

@@ -56,8 +56,8 @@ export function OrderFormSkeleton() {
             <Skeleton className="h-3 w-12 rounded-md" />
             <Skeleton className="h-8 w-40 sm:w-44 rounded-md" />
           </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <Skeleton className="h-9 w-16 sm:w-20 rounded-lg" />
+          <div className="hidden items-center gap-2 shrink-0 sm:flex">
+            <Skeleton className="h-9 w-20 rounded-lg" />
             <Skeleton className="h-9 w-28 rounded-lg" />
           </div>
         </div>

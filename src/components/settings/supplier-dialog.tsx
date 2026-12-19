@@ -118,20 +118,6 @@ export function SupplierDialog({ open, onOpenChange, supplier, onSaved, uses = 0
               />
             </FormField>
 
-            <FormField id="supplier-email" label="Email (optional)" error={errors.email?.message}>
-              <Input
-                id="supplier-email"
-                type="email"
-                inputMode="email"
-                autoComplete="off"
-                placeholder="orders@readymix.com"
-                aria-invalid={Boolean(errors.email) || undefined}
-                aria-describedby="supplier-email-message"
-                className="h-10 text-sm"
-                {...register('email')}
-              />
-            </FormField>
-
             {supplier && (
               <Controller
                 control={control}

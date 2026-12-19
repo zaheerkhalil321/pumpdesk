@@ -17,6 +17,7 @@ const SKIP_LABEL: Record<string, string> = {
   order_cancelled: 'order cancelled',
   rule_off: 'message turned off',
   customer_off: 'turned off for this customer',
+  contact_off: 'turned off for this contact',
   no_operator: 'no operator assigned',
   already_confirmed: 'already confirmed',
   pour_started: 'pour already started',

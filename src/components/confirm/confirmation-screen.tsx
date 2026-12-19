@@ -68,7 +68,7 @@ function Done({ details, answer, answeredAt }: { details: ConfirmationDetails; a
   );
 }
 
-/** The customer's confirmation page: pour details, the terms box, and Confirm or Waiting on inspection. */
+/** The customer's confirmation page: pour details, the terms box, and Confirm. */
 export function ConfirmationScreen({ token, initial }: { token: string; initial: ConfirmationPageState }) {
   const [page, setPage] = useState(initial);
   const [termsAccepted, setTermsAccepted] = useState(false);
@@ -207,15 +207,6 @@ export function ConfirmationScreen({ token, initial }: { token: string; initial:
               >
                 {busy === 'confirmed' ? <Loader2 className="h-5 w-5 animate-spin" /> : <Check className="h-5 w-5" strokeWidth={3} />}
                 Confirm order
-              </button>
-              <button
-                type="button"
-                disabled={pending}
-                onClick={() => answer('inspection')}
-                className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-amber-400 text-base font-bold text-amber-950 shadow-sm transition-all hover:bg-amber-300 active:scale-[0.99] disabled:opacity-60"
-              >
-                {busy === 'inspection' ? <Loader2 className="h-5 w-5 animate-spin" /> : <Hourglass className="h-5 w-5" />}
-                Waiting on inspection
               </button>
             </div>
           </div>

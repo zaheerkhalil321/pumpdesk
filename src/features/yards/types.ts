@@ -5,6 +5,9 @@ export interface YardItem {
   name: string;
   /** The full address, as Google reads it. */
   address: string;
+  /** The address's map point, from Google; null for a yard saved before points were kept. */
+  latitude: number | null;
+  longitude: number | null;
   isActive: boolean;
 }
 

@@ -16,7 +16,6 @@ import {
 } from 'lucide-react';
 
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { ModalCloseButton } from '@/components/ui/modal-close-button';
 import { TicketDetail } from '@/components/tickets/ticket-detail';
 import { TicketReviewButton } from '@/components/tickets/ticket-review-button';
 import { TicketStatusBadge } from '@/components/tickets/ticket-status-badge';
@@ -78,20 +77,19 @@ export function TicketDrawer({
   return (
     <Dialog open={ticket !== null} onOpenChange={onOpenChange}>
       <DialogContent
-        showCloseButton={false}
-        className="flex max-h-[90dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-xl lg:max-w-2xl max-sm:top-auto max-sm:bottom-0 max-sm:left-0 max-sm:max-h-[92dvh] max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-t-2xl max-sm:rounded-b-none max-sm:border-x-0 max-sm:border-b-0"
+        className="flex h-[85dvh] max-h-[85dvh] w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-xl lg:max-w-2xl max-sm:top-auto max-sm:bottom-0 max-sm:left-0 max-sm:h-[88dvh] max-sm:max-h-[88dvh] max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-t-2xl max-sm:rounded-b-none max-sm:border-x-0 max-sm:border-b-0"
       >
         {ticket && (
           <>
             {/* 1. Unified Document Header */}
             <DialogHeader className="shrink-0 gap-0 border-b border-slate-200/80 bg-white px-5 pt-4 pb-3.5 sm:px-6 sm:pt-5 sm:pb-4">
-              <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start justify-between gap-3 pr-12 sm:pr-14">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-xs font-bold tracking-tight text-slate-700">
                       {ticket.orderNumber}
                     </span>
-                    <TicketStatusBadge state={ticket.state} />
+                    <TicketStatusBadge state={ticket.state} cancelled={ticket.orderCancelled} />
                     {ticket.submittedAt && (
                       <span className="text-xs text-slate-500">
                         Turned in {formatInTimeZone(ticket.submittedAt, ticket.timezone, 'MMM d, h:mm a')}
@@ -109,37 +107,34 @@ export function TicketDrawer({
                   </p>
                 </div>
 
-                {/* Queue navigation + Close */}
-                <div className="flex shrink-0 items-center gap-1.5 print:hidden">
-                  {hasQueue && (
-                    <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5">
-                      <button
-                        type="button"
-                        disabled={!canPrev}
-                        onClick={() => canPrev && onSelectTicket?.(tickets[currentIndex - 1].id)}
-                        aria-label="Previous ticket"
-                        title="Previous ticket (←)"
-                        className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-slate-600 transition-colors hover:bg-white hover:text-slate-900 hover:shadow-2xs disabled:cursor-not-allowed disabled:opacity-30"
-                      >
-                        <ChevronLeft className="h-4 w-4" />
-                      </button>
-                      <span className="select-none px-1.5 text-xs font-semibold tabular-nums text-slate-600">
-                        {currentIndex + 1} / {tickets.length}
-                      </span>
-                      <button
-                        type="button"
-                        disabled={!canNext}
-                        onClick={() => canNext && onSelectTicket?.(tickets[currentIndex + 1].id)}
-                        aria-label="Next ticket"
-                        title="Next ticket (→)"
-                        className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-slate-600 transition-colors hover:bg-white hover:text-slate-900 hover:shadow-2xs disabled:cursor-not-allowed disabled:opacity-30"
-                      >
-                        <ChevronRight className="h-4 w-4" />
-                      </button>
-                    </div>
-                  )}
-                  <ModalCloseButton onClick={() => onOpenChange(false)} />
-                </div>
+                {/* Queue navigation (close button is pinned at top-4 right-4 by DialogContent) */}
+                {hasQueue && (
+                  <div className="inline-flex shrink-0 items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 print:hidden">
+                    <button
+                      type="button"
+                      disabled={!canPrev}
+                      onClick={() => canPrev && onSelectTicket?.(tickets[currentIndex - 1].id)}
+                      aria-label="Previous ticket"
+                      title="Previous ticket (←)"
+                      className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-slate-600 transition-colors hover:bg-white hover:text-slate-900 hover:shadow-2xs disabled:cursor-not-allowed disabled:opacity-30"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </button>
+                    <span className="select-none px-1.5 text-xs font-semibold tabular-nums text-slate-600">
+                      {currentIndex + 1} / {tickets.length}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={!canNext}
+                      onClick={() => canNext && onSelectTicket?.(tickets[currentIndex + 1].id)}
+                      aria-label="Next ticket"
+                      title="Next ticket (→)"
+                      className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-slate-600 transition-colors hover:bg-white hover:text-slate-900 hover:shadow-2xs disabled:cursor-not-allowed disabled:opacity-30"
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* Operator, Pump & Pour Type compact strip */}

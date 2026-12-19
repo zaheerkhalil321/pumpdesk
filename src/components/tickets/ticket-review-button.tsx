@@ -31,7 +31,7 @@ export function TicketReviewButton({
 }: TicketReviewButtonProps) {
   const router = useRouter();
   const [saving, startSaving] = useTransition();
-  if (ticket.state === 'in_progress') return null;
+  if (ticket.state === 'in_progress' || ticket.orderCancelled) return null;
 
   const reviewed = ticket.state === 'reviewed';
   const toggle = () =>

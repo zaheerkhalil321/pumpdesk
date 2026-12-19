@@ -24,15 +24,34 @@ export function isPublicAuthPath(pathname: string): boolean {
 }
 
 /** The claims the guard reads from the verified access token. */
-export type GuardClaims = { sub?: unknown; aal?: unknown } | null | undefined;
+export type GuardClaims = { sub?: unknown; aal?: unknown; amr?: unknown } | null | undefined;
+
+const PASSKEY_AMR_METHODS = new Set(['passkey', 'webauthn', 'mfa/webauthn']);
+
+/** True when the verified token proves the user signed in with a hardware-bound Passkey (Face ID / Touch ID). */
+export function hasPasskeyAmr(amr: unknown): boolean {
+  if (!Array.isArray(amr)) return false;
+  return amr.some((entry) => {
+    if (typeof entry === 'string') return PASSKEY_AMR_METHODS.has(entry);
+    if (entry && typeof entry === 'object' && 'method' in entry) {
+      const method = (entry as { method?: unknown }).method;
+      return typeof method === 'string' && PASSKEY_AMR_METHODS.has(method);
+    }
+    return false;
+  });
+}
 
 export function isSignedIn(claims: GuardClaims): boolean {
   return typeof claims?.sub === 'string' && claims.sub.length > 0;
 }
 
-/** True when the session has passed the code step. */
+/**
+ * True when the session passed two-step verification (aal2) or used a Passkey (Face ID / Touch ID).
+ * The database asks the same in private.passed_two_step() (migration 0058): change both together.
+ */
 export function hasFullSession(claims: GuardClaims): boolean {
-  return isSignedIn(claims) && claims?.aal === 'aal2';
+  if (!isSignedIn(claims)) return false;
+  return claims?.aal === 'aal2' || hasPasskeyAmr(claims?.amr);
 }
 
 export type GuardDecision = 'allow' | 'login' | 'mfa';

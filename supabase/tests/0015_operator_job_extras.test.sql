@@ -21,7 +21,7 @@ select 'a0000000-0000-4000-8000-000000000001', id, 'a1000000-0000-4000-8000-0000
 update public.employees set user_id = 'c0000000-0000-4000-8000-000000000004' where id = 'a1000000-0000-4000-8000-000000000001';
 
 set local role authenticated;
-set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000004", "role": "authenticated"}';
+set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000004", "aal": "aal2", "role": "authenticated"}';
 
 select is((public.operator_job('10000000-0000-4000-8000-0000000000b1') ->> 'powerLines')::boolean, true, 'power lines show');
 select is(public.operator_job('10000000-0000-4000-8000-0000000000b1') ->> 'unfoldSide', 'Driver side', 'the unfold side reads as words');

@@ -50,6 +50,8 @@ export function DeleteCustomerDialog({ open, onOpenChange, customer, orderCount 
         city: customer.city,
         state: customer.state,
         postalCode: customer.postalCode,
+        latitude: customer.latitude,
+        longitude: customer.longitude,
         billingSameAsAddress: customer.billingSameAsAddress,
         billingAddressLine1: customer.billingAddressLine1,
         billingCity: customer.billingCity,

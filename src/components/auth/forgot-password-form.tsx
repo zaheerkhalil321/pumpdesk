@@ -101,7 +101,7 @@ export function ForgotPasswordForm() {
           description="Enter your email and we'll send you a link to choose a new one."
         />
 
-        <form onSubmit={handleSubmit(onSubmit)} noValidate className="flex flex-col gap-5">
+        <form method="post" onSubmit={handleSubmit(onSubmit)} noValidate className="flex flex-col gap-5">
           <AuthFormAlert message={formError} />
 
           <FormField id="email" label="Email" error={errors.email?.message}>

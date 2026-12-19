@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 
 import { authedAction } from '@/server/action';
 import { NotFoundError } from '@/server/errors';
+import { coordsColumns } from '@/features/places/coords';
 import { createYardSchema, updateYardSchema, yardOptionsSchema } from '@/features/yards/schemas';
 import { listYardOptions } from '@/features/yards/server/queries';
 
@@ -21,7 +22,12 @@ export const createYard = authedAction({
   run: async ({ input, supabase }) => {
     const { data, error } = await supabase
       .from('yards')
-      .insert({ branch_id: input.branchId, name: input.name, address: input.address })
+      .insert({
+        branch_id: input.branchId,
+        name: input.name,
+        address: input.address,
+        ...coordsColumns(input.latitude, input.longitude),
+      })
       .select('id')
       .single();
     if (error) throw error;
@@ -37,7 +43,13 @@ export const updateYard = authedAction({
   run: async ({ input, supabase }) => {
     const { data, error } = await supabase
       .from('yards')
-      .update({ branch_id: input.branchId, name: input.name, address: input.address, is_active: input.isActive })
+      .update({
+        branch_id: input.branchId,
+        name: input.name,
+        address: input.address,
+        is_active: input.isActive,
+        ...coordsColumns(input.latitude, input.longitude),
+      })
       .eq('id', input.id)
       .select('id');
     if (error) throw error;

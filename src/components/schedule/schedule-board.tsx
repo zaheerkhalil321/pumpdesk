@@ -13,6 +13,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { findOverlap } from "@/features/orders/conflicts";
 import { findTravelClash } from "@/features/orders/travel";
 import { ScheduleEmptyState } from "@/components/schedule/schedule-empty-state";
+import { BranchNoPumpsState } from "@/components/schedule/branch-no-pumps-state";
 import { UnassignedJobsDrawer } from "@/components/schedule/unassigned-jobs-drawer";
 import { ScheduleLegend } from "@/components/schedule/schedule-legend";
 import { NewOrderModal } from "@/components/schedule/new-order-modal";
@@ -31,8 +32,9 @@ import { reportAction } from "@/lib/action-feedback";
 import { toast } from "sonner";
 import { CredentialAlertBanner } from "@/components/schedule/credential-alert-banner";
 import type { CredentialAlertItem } from "@/features/fleet/types";
-import type { DayCounts, OrderFormOptions } from "@/features/orders/types";
-import { AlertTriangle, X, Plus } from "lucide-react";
+import { scheduleHref, type ScheduleReturn } from "@/lib/schedule-return";
+import type { DayCounts, OrderFormOperator, OrderFormOptions } from "@/features/orders/types";
+import { AlertTriangle, Loader2, X, Plus } from "lucide-react";
 
 /** An operator's name picked out in a toast. */
 function Bold({ children }: { children: React.ReactNode }) {
@@ -43,18 +45,38 @@ interface ScheduleBoardProps {
   credentialAlerts: CredentialAlertItem[];
   /** Real pumps from the database, one lane each. */
   pumps: PumpLane[];
-  /** Real customers, pumps and operators for the booking form. */
-  orderOptions: OrderFormOptions;
+  /** Every pump the booking form offers: the board's own first, then the other branches'. */
+  bookablePumps: PumpLane[];
+  /** The day's orders on every branch, so an overlap on another branch's pump is still caught. */
+  allBookings: ScheduleBooking[];
+  /** The next morning's pours on every branch, for the same overlap check. */
+  allNextDayBookings: ScheduleBooking[];
+  /** Real customers, sites, suppliers... for the booking form. They may still be on their way. */
+  orderOptions: Promise<OrderFormOptions>;
+  /** The operators a job can be given to. */
+  operators: OrderFormOperator[];
+  /** Each pump's usual operator, by pump id. */
+  defaultOperatorIds: Record<string, string | null>;
   /** The day being shown (yyyy-MM-dd). */
   date: string;
-  /** The company's time zone, for the live job states and the "now" line. */
+  /** The active branch's (or company's) time zone, for the live job states and the "now" line. */
   timezone: string;
-  /** Pours on that day, each on a pump. */
+  /** Active branches with their timezones, for the branch switcher when a company has >1 branch. */
+  branches?: { id: string; name: string; code: string; timezone: string }[];
+  /** Currently selected branch id, or "all" for every branch. */
+  selectedBranchId?: string;
+  /** Pours on that day, each on a pump, with the after-midnight part of the day before's overnight pours. */
   bookings: ScheduleBooking[];
+  /** The next day's pours on this day's hours past midnight (24+): checked for overlaps, never drawn. */
+  nextDayBookings: ScheduleBooking[];
   /** The view in the URL (?view=), or null when the address has none. */
   view: ScheduleViewMode | null;
-  /** The whole week's orders (Monday to Sunday), loaded only for the week view; null otherwise. */
-  weekBookings: ScheduleBooking[] | null;
+  /** The whole week's orders (Monday to Sunday), on a pump or not. */
+  weekBookings: ScheduleBooking[];
+  /** The day's orders are still on their way: it is outside the weeks already loaded. */
+  isLoading: boolean;
+  /** Opens another day or view of this board. Only the address changes; nothing waits for the server. */
+  onNavigate: (href: string, how: "push" | "replace") => void;
   /** Today in the company's timezone (yyyy-MM-dd). */
   todayIso: string;
   /** Upcoming orders that still need a pump. */
@@ -68,12 +90,22 @@ interface ScheduleBoardProps {
 export function ScheduleBoard({
   credentialAlerts,
   pumps,
+  bookablePumps,
+  allBookings,
+  allNextDayBookings,
   orderOptions,
+  operators,
+  defaultOperatorIds,
   date,
   timezone,
+  branches = [],
+  selectedBranchId = "all",
   bookings: savedBookings,
+  nextDayBookings,
   view,
   weekBookings,
+  isLoading,
+  onNavigate,
   todayIso,
   unassignedJobs,
   dayCounts,
@@ -95,27 +127,37 @@ export function ScheduleBoard({
               pourHour: move.startHour + (b.pourHour - b.startHour),
               // A new operator is not dispatched yet, so the card goes back to a draft.
               ...("operator" in move
-                ? { operator: move.operator, dispatchStatus: move.operator ? ("draft" as const) : ("unassigned" as const) }
+                ? {
+                    operator: move.operator,
+                    dispatchStatus: move.operator ? ("draft" as const) : ("unassigned" as const),
+                    acknowledgedAt: undefined,
+                  }
                 : {}),
             }
           : b,
       ),
   );
 
-  // The day is in the URL, so the server loads that day's pours.
   // Noon, so formatting in another timezone never lands on the neighbouring day.
   const currentDate = parse(`${date} 12:00`, "yyyy-MM-dd HH:mm", new Date());
   const [searchQuery, setSearchQuery] = useState("");
   const isMobile = useIsMobile();
   // The chosen view stays in the address (?view=week), so a refresh or a shared link keeps it.
-  const [userViewMode, setUserViewMode] = useState<ScheduleViewMode | null>(view);
+  const userViewMode = view;
   const viewMode: ScheduleViewMode = userViewMode ?? (isMobile ? "list" : "day");
-  const scheduleUrl = (day: string, mode: ScheduleViewMode | null) =>
-    `/schedule?date=${day}${mode ? `&view=${mode}` : ""}`;
-  const setCurrentDate = (next: Date) => router.push(scheduleUrl(format(next, "yyyy-MM-dd"), userViewMode));
-  const changeViewMode = (mode: ScheduleViewMode) => {
-    setUserViewMode(mode);
-    router.replace(scheduleUrl(date, mode));
+  const boardAt = (day: string, mode: ScheduleViewMode | null, branch: string = selectedBranchId): ScheduleReturn => ({
+    date: day,
+    ...(mode ? { view: mode } : {}),
+    ...(branch && branch !== "all" ? { branch } : {}),
+  });
+  const scheduleUrl = (...args: Parameters<typeof boardAt>) => scheduleHref(boardAt(...args));
+  // This board, for links that leave it and come back.
+  const board = boardAt(date, userViewMode);
+  const setCurrentDate = (next: Date) => onNavigate(scheduleUrl(format(next, "yyyy-MM-dd"), userViewMode), "push");
+  const changeViewMode = (mode: ScheduleViewMode) => onNavigate(scheduleUrl(date, mode), "replace");
+  const changeBranch = (nextBranchId: string) => {
+    setSelectedPumpId("all");
+    router.push(scheduleUrl(date, userViewMode, nextBranchId));
   };
   const [selectedPumpId, setSelectedPumpId] = useState("all");
   const [selectedOperator, setSelectedOperator] = useState("all");
@@ -129,6 +171,9 @@ export function ScheduleBoard({
   const [showAlertBanner, setShowAlertBanner] = useState(true);
 
   // Filtered pumps based on dropdown selections
+  // A branch picked in the filter that has no pumps: no lanes to book on, so the board says so.
+  const pickedBranch = branches.find((b) => b.id === selectedBranchId);
+  const pickedBranchHasNoPumps = Boolean(pickedBranch) && pumps.length === 0;
   const filteredPumps = pumps.filter((pump) => {
     if (selectedPumpId !== "all" && pump.id !== selectedPumpId) return false;
     if (selectedOperator !== "all") {
@@ -139,6 +184,14 @@ export function ScheduleBoard({
     }
     return true;
   });
+
+  // Each pump's branch timezone, so a lane in another state shows its own "now".
+  const branchZone = new Map(branches.map((b) => [b.id, b.timezone]));
+  const laneTimezones: Record<string, string> = {};
+  for (const pump of pumps) {
+    const zone = pump.branchId ? branchZone.get(pump.branchId) : undefined;
+    if (zone) laneTimezones[pump.id] = zone;
+  }
 
   // Filtered bookings based on search query & operator selection
   const filteredBookings = bookings.filter((b) => {
@@ -153,12 +206,15 @@ export function ScheduleBoard({
   });
 
   // The week view has its own list: every job of the week, filtered the same way.
-  const filteredWeekBookings = filterBookings(weekBookings ?? [], {
+  const filteredWeekBookings = filterBookings(weekBookings, {
     pumpId: selectedPumpId,
     operator: selectedOperator,
     search: searchQuery,
   });
-  const shownBookings = viewMode === "week" ? filteredWeekBookings : filteredBookings;
+  // An overnight order's after-midnight card is counted on the day it starts, not again here.
+  const shownBookings = viewMode === "week" ? filteredWeekBookings : filteredBookings.filter((b) => !b.continuesFromDay);
+  // What a new or moved order is checked against: the day's cards and the next morning's pours.
+  const clashBookings = [...allBookings, ...allNextDayBookings];
 
   const dispatchedCount = shownBookings.filter(
     (b) => b.dispatchStatus === "dispatched"
@@ -186,14 +242,13 @@ export function ScheduleBoard({
 
   /** The operator on a card, with their id, or null when the card has none. */
   const operatorOf = (booking: ScheduleBooking): OperatorRef | null => {
-    const found = orderOptions.operators.find((o) => o.name === booking.operator);
+    const found = operators.find((o) => o.name === booking.operator);
     return found ? { id: found.id, name: found.name } : null;
   };
 
   /** The usual operator of a pump, or null when it has none. */
   const usualOperatorOf = (pumpId: string): OperatorRef | null => {
-    const id = orderOptions.pumps.find((p) => p.id === pumpId)?.defaultOperatorId;
-    const found = orderOptions.operators.find((o) => o.id === id);
+    const found = operators.find((o) => o.id === defaultOperatorIds[pumpId]);
     return found ? { id: found.id, name: found.name } : null;
   };
 
@@ -228,6 +283,8 @@ export function ScheduleBoard({
         pourTime: clock,
         equipmentId: targetPumpId,
         ...(operatorChange ? { employeeId: operatorChange.to?.id ?? null } : {}),
+        // Moving to another pump starts the job from the yard again; undoing the move puts the old answer back.
+        ...(isUndo ? { linkedToPrevious: booking.linkedToPrevious } : {}),
       });
       if (!reportAction(result, { entity: "order", refresh: () => router.refresh() })) return;
       const description = `${booking.customerName} on ${targetPump?.code || "Pump"} at ${clock}`;
@@ -235,7 +292,7 @@ export function ScheduleBoard({
         toast.success("Move undone", { description });
         return;
       }
-      const clash = findOverlap(bookings, {
+      const clash = findOverlap(clashBookings, {
         pumpId: targetPumpId,
         startHour: targetStartHour,
         durationHours: booking.durationHours,
@@ -344,7 +401,7 @@ export function ScheduleBoard({
       durationHours: booking.durationHours,
       prepHours,
       travelMinutes: booking.travelMinutes,
-      linked: booking.linkedToPrevious,
+      linked: booking.linkedToPrevious && booking.pumpId === targetPumpId,
       ignoreId: booking.id,
     });
     if (travel) {
@@ -420,11 +477,15 @@ export function ScheduleBoard({
   const [selectedBookingId, setSelectedBookingId] = useState<string | null>(null);
   const [isDossierOpen, setIsDossierOpen] = useState(false);
 
-  const selectedDossierBooking = selectedBookingId
+  const selectedCard = selectedBookingId
     ? bookings.find((b) => b.id === selectedBookingId) ||
-      weekBookings?.find((b) => b.id === selectedBookingId) ||
+      weekBookings.find((b) => b.id === selectedBookingId) ||
       null
     : null;
+  // The after-midnight card of an overnight order opens the whole order, and the board stays on this day.
+  const selectedDossierBooking = selectedCard?.wholeOrder
+    ? { ...selectedCard.wholeOrder, nextJobNumber: selectedCard.nextJobNumber }
+    : selectedCard;
 
   const handleBookingClick = (booking: ScheduleBooking) => {
     setSelectedBookingId(booking.id);
@@ -443,6 +504,7 @@ export function ScheduleBoard({
         currentDate={currentDate}
         onDateChange={setCurrentDate}
         dayCounts={dayCounts}
+        branchId={selectedBranchId}
         onNewBookingClick={() => handleOpenNewBooking()}
       />
 
@@ -458,13 +520,17 @@ export function ScheduleBoard({
         viewMode={viewMode}
         onViewModeChange={changeViewMode}
         pumps={pumps}
-        operatorNames={orderOptions.operators.map((o) => o.name)}
+        operatorNames={operators.map((o) => o.name)}
         selectedPumpId={selectedPumpId}
         onSelectPump={setSelectedPumpId}
         selectedOperator={selectedOperator}
         onSelectOperator={setSelectedOperator}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
+        timezone={timezone}
+        branches={branches}
+        selectedBranchId={selectedBranchId}
+        onSelectBranch={changeBranch}
       />
 
       {/* ── Alert Banner: operator CDL / medical cert expiring within 30 days ── */}
@@ -500,28 +566,42 @@ export function ScheduleBoard({
       )}
 
       {/* ── 3. Schedule Content: Mobile Card View (Cards Mode) OR Gantt Timeline Grid (Grid Mode) ── */}
-      {viewMode === "week" ? (
+      {pickedBranchHasNoPumps ? (
+        <BranchNoPumpsState branchName={pickedBranch?.name ?? "this branch"} onShowAllBranches={() => changeBranch("all")} />
+      ) : viewMode === "week" ? (
         <WeekBoard
           date={date}
           todayIso={todayIso}
           bookings={filteredWeekBookings}
-          loaded={weekBookings !== null}
+          loaded={!isLoading}
           onBookingClick={handleBookingClick}
           onDateChange={setCurrentDate}
         />
+      ) : isLoading ? (
+        // Instead of empty lanes, which would read as a day with no jobs.
+        <p
+          role="status"
+          className="flex min-h-64 items-center justify-center gap-2 rounded-xl border border-border bg-card text-sm font-medium text-muted-foreground"
+        >
+          <Loader2 className="h-4 w-4 animate-spin" />
+          Loading this day&apos;s jobs
+        </p>
       ) : viewMode === "list" ? (
         <MobileRigCardView
           pumps={filteredPumps}
           bookings={filteredBookings}
           onBookingClick={handleBookingClick}
           onSlotClick={(pumpId, hour) => handleOpenNewBooking(pumpId, hour)}
+          timezone={timezone}
         />
       ) : (
         <TimelineGrid
           date={date}
           timezone={timezone}
+          laneTimezones={laneTimezones}
           pumps={filteredPumps}
           bookings={filteredBookings}
+          nextDayBookings={nextDayBookings}
           onSlotClick={(pumpId, hour) => handleOpenNewBooking(pumpId, hour)}
           onBookingClick={handleBookingClick}
           onRescheduleBooking={handleRescheduleBooking}
@@ -529,7 +609,7 @@ export function ScheduleBoard({
       )}
 
       {/* ── 4. Empty State Card (Visible when schedule is clear for the day in Grid view) ── */}
-      {viewMode !== "week" && filteredBookings.length === 0 && (
+      {!pickedBranchHasNoPumps && viewMode !== "week" && !isLoading && filteredBookings.length === 0 && (
         <ScheduleEmptyState onNewBookingClick={() => handleOpenNewBooking()} />
       )}
 
@@ -548,13 +628,17 @@ export function ScheduleBoard({
       <NewOrderModal
         isOpen={isDrawerOpen}
         onOpenChange={setIsDrawerOpen}
-        pumps={pumps}
+        pumps={bookablePumps}
         options={orderOptions}
         initialPumpId={drawerInitialPump}
         initialHour={drawerInitialHour}
         editingBooking={editingBooking}
-        bookings={bookings}
+        bookings={allBookings}
+        clashBookings={clashBookings}
         date={date}
+        branches={branches}
+        boardBranchId={selectedBranchId === "all" ? undefined : selectedBranchId}
+        board={board}
       />
 
       <MoveDetailsDialog details={moveDetails} onClose={() => setMoveDetails(null)} />
@@ -587,13 +671,15 @@ export function ScheduleBoard({
         isOpen={isDossierOpen}
         onOpenChange={setIsDossierOpen}
         booking={selectedDossierBooking}
-        pumps={pumps}
-        operators={orderOptions.operators}
+        pumps={bookablePumps}
+        operators={operators}
         canDelete={canDelete}
+        timezone={timezone}
+        board={board}
         onQuickEdit={handleQuickEditFromDossier}
         overlapWith={
           selectedDossierBooking && selectedDossierBooking.pumpId && selectedDossierBooking.serviceDate === date
-            ? findOverlap(bookings, {
+            ? findOverlap(clashBookings, {
                 pumpId: selectedDossierBooking.pumpId,
                 startHour: selectedDossierBooking.startHour,
                 durationHours: selectedDossierBooking.durationHours,

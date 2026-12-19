@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { COORDS_PAIR_MESSAGE, coordsFields, coordsPairRule } from '@/features/places/coords';
+
 import { toE164 } from '@/lib/phone';
 
 const required = (label: string, max: number) =>
@@ -32,7 +34,8 @@ const email = z
   .transform((v) => (v === '' ? null : v.toLowerCase()));
 
 /** The Midcoast profile in Settings > Company. Only editable fields are listed. */
-export const updateCompanyProfileSchema = z.object({
+export const updateCompanyProfileSchema = z
+  .object({
   companyName: required('Company name', 120),
   legalBusinessName: required('Legal business name', 160),
   phone,
@@ -60,4 +63,6 @@ export const updateCompanyProfileSchema = z.object({
     .refine((v) => v === '' || /^\d{5}(-\d{4})?$/.test(v), 'Enter a 5-digit ZIP code')
     .transform((v) => (v === '' ? null : v)),
   useAddressOnInvoices: z.boolean(),
-});
+  ...coordsFields,
+  })
+  .refine(coordsPairRule, { message: COORDS_PAIR_MESSAGE, path: ['latitude'] });

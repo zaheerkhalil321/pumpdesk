@@ -1,15 +1,26 @@
-import { parseISO } from 'date-fns';
-
-import { ScheduleBoard } from '@/components/schedule/schedule-board';
+import { ScheduleDays } from '@/components/schedule/schedule-days';
 import type { PumpLane } from '@/components/schedule/schedule-types';
 import { getPumpDisplayName } from '@/features/fleet/format';
 import { todayIn } from '@/features/fleet/mappers';
+import { listBranches } from '@/features/branches/server/queries';
 import { listCredentialAlerts, listPumps } from '@/features/fleet/server/queries';
-import { countsRangeFor } from '@/features/orders/day-counts-range';
-import { getOrderFormOptions, listDayCounts, listSchedule, listWeekSchedule } from '@/features/orders/server/queries';
-import type { ScheduleViewMode } from '@/components/schedule/schedule-types';
+import { onBranchBoard, scheduleWindowFor, windowCountsRange } from '@/features/orders/board-day';
+import {
+  getOrderFormOptions,
+  listDayCounts,
+  listJobOperators,
+  listScheduleWindow,
+  listUnassignedJobs,
+} from '@/features/orders/server/queries';
 import { requireSession } from '@/server/session';
 
+/**
+ * The schedule. One load brings three weeks of orders; ScheduleDays shows any of those days without
+ * coming back here, and asks for the next three weeks in the background.
+ *
+ * What the board shows is read side by side and sent first. The lists only the booking form needs
+ * (customers, sites, suppliers...) are sent on as they arrive, so nobody waits for them to see the day.
+ */
 export default async function SchedulePage({
   searchParams,
 }: {
@@ -17,48 +28,68 @@ export default async function SchedulePage({
 }) {
   const params = await searchParams;
   const session = await requireSession();
-  const requested = typeof params.date === 'string' ? params.date : '';
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(requested) ? requested : todayIn(session.timezone);
-  // ?view=week shows the week's jobs, one card each. Without a view the board picks day or list by screen size.
-  const view: ScheduleViewMode | null =
-    params.view === 'week' || params.view === 'day' || params.view === 'list' ? params.view : null;
-  // Job counts for every day the month calendar and the week row show around the open day.
-  const countsRange = countsRangeFor(parseISO(date));
+  const branchList = listBranches();
+  const requestedBranch = typeof params.branch === 'string' ? params.branch : '';
+  // Most boards are for the whole company: only a chosen branch has to be looked up before the rest.
+  const chosenBranch = requestedBranch
+    ? ((await branchList).find((b) => b.isActive && b.id === requestedBranch) ?? null)
+    : null;
+  const boardTimezone = chosenBranch?.timezone ?? session.timezone;
 
-  const [credentialAlerts, pumps, schedule, dayCounts, weekBookings] = await Promise.all([
+  const requested = typeof params.date === 'string' ? params.date : '';
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(requested) ? requested : todayIn(boardTimezone);
+  const window = scheduleWindowFor(date);
+  const countsRange = windowCountsRange(window);
+
+  const [allBranches, credentialAlerts, pumps, operators, bookings, unassigned, dayCounts] = await Promise.all([
+    branchList,
     listCredentialAlerts(),
     listPumps(),
-    listSchedule(date),
-    listDayCounts(countsRange.from, countsRange.to),
-    view === 'week' ? listWeekSchedule(date) : Promise.resolve(null),
+    listJobOperators(),
+    listScheduleWindow(window),
+    listUnassignedJobs(),
+    listDayCounts(countsRange.from, countsRange.to, chosenBranch?.id),
   ]);
-  // Customers of the orders on the board stay pickable for Quick edit, even if made inactive since.
-  const orderOptions = await getOrderFormOptions(
-    [...schedule.bookings, ...schedule.unassigned, ...(weekBookings ?? [])].flatMap((b) => (b.customerId ? [b.customerId] : [])),
+  const activeBranches = allBranches
+    .filter((b) => b.isActive)
+    .map((b) => ({ id: b.id, name: b.name, code: b.code, timezone: b.timezone }));
+
+  // Not awaited: the booking form waits for it, the board does not. Customers of the orders on the board
+  // stay pickable for Quick edit, even if made inactive since.
+  const orderOptions = getOrderFormOptions(
+    [...bookings, ...unassigned].flatMap((b) => (b.customerId ? [b.customerId] : [])),
   );
 
-  // One schedule lane per real pump.
-  const lanes: PumpLane[] = pumps.map((pump) => ({
-    id: pump.id,
-    code: getPumpDisplayName(pump),
-    name: `${pump.make} ${pump.model}`.trim(),
-    boomLength: pump.boomLength,
-    operator: pump.defaultOperator.name || null,
-    status: pump.status === 'maintenance' ? 'maintenance' : 'active',
-  }));
+  // One schedule lane per real pump. Trucks and operators are one company list, whatever the branch.
+  const lanes = pumps.map(
+    (pump): PumpLane => ({
+      id: pump.id,
+      code: getPumpDisplayName(pump),
+      name: `${pump.make} ${pump.model}`.trim(),
+      boomLength: pump.boomLength,
+      operator: pump.defaultOperator.name || null,
+      branchId: pump.branchId,
+      status: pump.status === 'maintenance' ? 'maintenance' : 'active',
+    }),
+  );
+  const homePumpIds = new Set(lanes.filter((p) => p.branchId === chosenBranch?.id).map((p) => p.id));
 
   return (
-    <ScheduleBoard
-      credentialAlerts={credentialAlerts}
+    <ScheduleDays
+      loadedDate={date}
+      loadedWindow={window}
+      bookings={bookings}
       pumps={lanes}
+      allBranches={allBranches.map((b) => ({ id: b.id, name: b.name }))}
+      credentialAlerts={credentialAlerts}
       orderOptions={orderOptions}
-      date={date}
-      timezone={session.timezone}
-      bookings={schedule.bookings}
-      view={view}
-      weekBookings={weekBookings}
-      todayIso={todayIn(session.timezone)}
-      unassignedJobs={schedule.unassigned}
+      operators={operators}
+      defaultOperatorIds={Object.fromEntries(pumps.map((p) => [p.id, p.defaultOperator.id || null]))}
+      timezone={boardTimezone}
+      branches={activeBranches}
+      selectedBranchId={chosenBranch?.id ?? 'all'}
+      todayIso={todayIn(boardTimezone)}
+      unassignedJobs={onBranchBoard(unassigned, chosenBranch?.id ?? null, homePumpIds)}
       dayCounts={dayCounts}
       canDelete={session.role === 'owner' || session.role === 'admin'}
     />

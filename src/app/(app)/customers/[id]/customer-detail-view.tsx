@@ -3,8 +3,6 @@
 import { openCall, openText } from '@/lib/reach-out';
 import { useState, useTransition } from 'react';
 import Link from 'next/link';
-import type { CustomerNotificationRow } from '@/features/notifications/events';
-import { CustomerNotificationPreferences } from '@/components/customers/customer-notification-preferences';
 import { useRouter } from 'next/navigation';
 import {
   ChevronLeft,
@@ -51,12 +49,14 @@ import { reportAction } from '@/lib/action-feedback';
 import type { CustomerDetail, JobSiteItem } from '@/features/crm/types';
 import { CopyButton } from '@/components/ui/copy-button';
 import { CustomerFormDialog } from '@/components/customers/customer-form-dialog';
+import { CustomerSignatureSetting } from '@/components/customers/customer-signature-setting';
 import { DeleteCustomerDialog } from '@/components/customers/delete-customer-dialog';
+import { AddressAutocomplete } from '@/components/ui/address-autocomplete';
+import { parseUsAddress } from '@/features/orders/address';
+import type { Coords } from '@/features/places/coords';
 
 interface CustomerDetailViewProps {
   customer: CustomerDetail;
-  notificationRows: CustomerNotificationRow[];
-  canEditNotifications: boolean;
   /** Owners and admins may delete a customer. */
   canDelete: boolean;
   /** Orders booked for this customer; with any, Delete offers Inactive instead. */
@@ -70,8 +70,6 @@ type NewContactRole = 'Site contact' | 'Primary contact' | 'Invoicing';
 
 export function CustomerDetailView({
   customer,
-  notificationRows,
-  canEditNotifications,
   canDelete,
   orderCount,
   otherCustomers,
@@ -102,6 +100,8 @@ export function CustomerDetailView({
   const [isAddSiteModalOpen, setIsAddSiteModalOpen] = useState(false);
   const [isEditCustomerModalOpen, setIsEditCustomerModalOpen] = useState(false);
   const [siteBeingEdited, setSiteBeingEdited] = useState<JobSiteItem | null>(null);
+  /** The site street's map point from a Google pick; null when typed or unchanged (the server keeps the old one then). */
+  const [siteCoords, setSiteCoords] = useState<Coords | null>(null);
 
   // Add Contact Form State
   const [newContactName, setNewContactName] = useState('');
@@ -148,7 +148,21 @@ export function CustomerDetailView({
     setSiteCity('');
     setSiteState('ME');
     setSitePostal('');
+    setSiteCoords(null);
     setIsAddSiteModalOpen(true);
+  };
+
+  /** A Google pick fills the street, town, state and ZIP (a typed ZIP stays when Google leaves it out). */
+  const fillSiteFromGoogle = (text: string) => {
+    const parsed = parseUsAddress(text);
+    if (!parsed) {
+      setSiteStreet(text);
+      return;
+    }
+    if (parsed.addressLine1) setSiteStreet(parsed.addressLine1);
+    setSiteCity(parsed.city);
+    setSiteState(parsed.state);
+    if (parsed.postalCode) setSitePostal(parsed.postalCode);
   };
 
   const openEditSite = (site: JobSiteItem) => {
@@ -157,6 +171,7 @@ export function CustomerDetailView({
     setSiteCity(site.city);
     setSiteState(site.state);
     setSitePostal(site.postalCode);
+    setSiteCoords(null);
     setSiteBeingEdited(site);
   };
 
@@ -206,6 +221,8 @@ export function CustomerDetailView({
       state: siteState,
       postalCode: sitePostal,
       timezone: '',
+      latitude: siteCoords?.latitude ?? null,
+      longitude: siteCoords?.longitude ?? null,
     };
     const check = createJobSiteSchema.safeParse(payload);
     if (!check.success) {
@@ -236,6 +253,8 @@ export function CustomerDetailView({
       state: siteState,
       postalCode: sitePostal,
       timezone: '',
+      latitude: siteCoords?.latitude ?? null,
+      longitude: siteCoords?.longitude ?? null,
     };
     const check = updateJobSiteSchema.safeParse(payload);
     if (!check.success) {
@@ -564,6 +583,13 @@ export function CustomerDetailView({
                     Automatically assigned when creating new pour orders for {customer.name}.
                   </p>
                 </div>
+
+                <CustomerSignatureSetting
+                  key={String(customer.requireSignature)}
+                  customerId={customer.id}
+                  customerName={customer.name}
+                  requireSignature={customer.requireSignature}
+                />
               </div>
             </div>
 
@@ -1009,12 +1035,6 @@ export function CustomerDetailView({
                   Used for new invoices; recipients can be changed before sending.
                 </p>
               </div>
-
-              <CustomerNotificationPreferences
-                customerId={customer.id}
-                rows={notificationRows}
-                canEdit={canEditNotifications}
-              />
             </div>
           </div>
         </div>
@@ -1132,11 +1152,13 @@ export function CustomerDetailView({
 
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-slate-700 block">Address or cross streets <span className="font-normal text-slate-400">(optional)</span></label>
-              <Input
+              <AddressAutocomplete
                 value={siteStreet}
-                onChange={(e) => setSiteStreet(e.target.value)}
-                placeholder="Optional: street or cross streets"
-                className="h-10 text-xs sm:text-sm font-medium text-slate-900 border-slate-200 bg-white placeholder:text-slate-400 focus-visible:border-brand focus:border-brand outline-none rounded-lg shadow-2xs transition-colors"
+                onChange={setSiteStreet}
+                onPick={fillSiteFromGoogle}
+                onCoordsChange={setSiteCoords}
+                placeholder="Start typing, e.g. 24 Main St, Rockland"
+                className="h-10 text-xs sm:text-sm font-medium text-slate-900 border-slate-200 bg-white placeholder:text-slate-400 focus-visible:border-brand rounded-lg shadow-2xs transition-colors"
               />
             </div>
 
@@ -1223,10 +1245,13 @@ export function CustomerDetailView({
 
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-slate-700 block">Address or cross streets <span className="font-normal text-slate-400">(optional)</span></label>
-              <Input
+              <AddressAutocomplete
                 value={siteStreet}
-                onChange={(e) => setSiteStreet(e.target.value)}
-                className="h-10 text-xs sm:text-sm font-medium text-slate-900 border-slate-200 bg-white focus-visible:border-brand focus:border-brand outline-none rounded-lg shadow-2xs"
+                onChange={setSiteStreet}
+                onPick={fillSiteFromGoogle}
+                onCoordsChange={setSiteCoords}
+                placeholder="Start typing, e.g. 24 Main St, Rockland"
+                className="h-10 text-xs sm:text-sm font-medium text-slate-900 border-slate-200 bg-white focus-visible:border-brand rounded-lg shadow-2xs"
               />
             </div>
 

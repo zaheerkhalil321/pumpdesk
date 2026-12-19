@@ -1,6 +1,10 @@
 'use client';
 
+import { useEffect, useRef } from 'react';
+
+import { AddressAutocomplete } from '@/components/ui/address-autocomplete';
 import { Input } from '@/components/ui/input';
+import { parseUsAddress } from '@/features/orders/address';
 import { cn } from '@/lib/utils';
 
 export interface AddressValue {
@@ -8,6 +12,9 @@ export interface AddressValue {
   city: string;
   state: string;
   postalCode: string;
+  /** The street's map point from a Google pick; null when typed by hand. */
+  latitude?: number | null;
+  longitude?: number | null;
 }
 
 interface CustomerAddressFieldsProps {
@@ -24,18 +31,44 @@ const inputClass =
 /** Street, city, state and ZIP. Used for a customer's address and their billing address. */
 export function CustomerAddressFields({ idPrefix, value, onChange, errors }: CustomerAddressFieldsProps) {
   const message = errors?.state ?? errors?.postalCode;
-  const set = (change: Partial<AddressValue>) => onChange({ ...value, ...change });
+  // The latest value: Google's map point arrives after the pick has already filled the fields.
+  const latest = useRef(value);
+  useEffect(() => {
+    latest.current = value;
+  }, [value]);
+  const set = (change: Partial<AddressValue>) => {
+    latest.current = { ...latest.current, ...change };
+    onChange(latest.current);
+  };
+
+  /** A Google pick fills the street, town, state and ZIP (a typed ZIP stays when Google leaves it out). */
+  const fillFromGoogle = (text: string) => {
+    const parsed = parseUsAddress(text);
+    if (!parsed) {
+      set({ line1: text });
+      return;
+    }
+    set({
+      ...(parsed.addressLine1 ? { line1: parsed.addressLine1 } : {}),
+      city: parsed.city,
+      state: parsed.state,
+      ...(parsed.postalCode ? { postalCode: parsed.postalCode } : {}),
+    });
+  };
   return (
     <div className="space-y-3">
       <div className="space-y-1.5">
         <label htmlFor={`${idPrefix}-street`} className="text-xs font-semibold text-slate-700 block">
           Street address
         </label>
-        <Input
+        <AddressAutocomplete
           id={`${idPrefix}-street`}
           value={value.line1}
-          onChange={(e) => set({ line1: e.target.value })}
-          placeholder="e.g. 18 Main Street"
+          onChange={(line1) => set({ line1 })}
+          onPick={fillFromGoogle}
+          onCoordsChange={(coords) => set({ latitude: coords?.latitude ?? null, longitude: coords?.longitude ?? null })}
+          streetsOnly
+          placeholder="Start typing, e.g. 18 Main Street, Rockland"
           className={inputClass}
         />
       </div>

@@ -23,7 +23,7 @@ type Outcome = { status: 'sent' | 'failed' | 'skipped'; smsId: string | null; re
 function skipReason(row: ClaimedDelivery): string | null {
   if (row.booking_status === 'cancelled') return 'order_cancelled';
   if (!row.rule_enabled) return 'rule_off';
-  if (!row.pref_enabled) return 'customer_off';
+  if (!row.pref_enabled) return 'contact_off';
   if (!row.current_phone || !row.to_phone) return 'no_phone';
   // Confirmed by dispatch in the meantime, or the pour has started: no point asking.
   if (row.event === 'confirmation_request') {

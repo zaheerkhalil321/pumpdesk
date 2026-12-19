@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   Clock,
   Box,
@@ -28,6 +28,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { toast } from 'sonner';
+import { readScheduleReturn, scheduleHref } from '@/lib/schedule-return';
 import { cn } from '@/lib/utils';
 import * as m from 'motion/react-m';
 import { CopyButton } from '@/components/ui/copy-button';
@@ -43,12 +44,14 @@ import { OrderCustomerTexts } from '@/components/orders/order-customer-texts';
 import { OrderConfirmationCard } from '@/components/orders/order-confirmation-card';
 import type { OrderConfirmationStatus } from '@/features/confirmations/server/queries';
 import { OrderForm } from '@/components/orders/order-form';
+import { useHoldLiveUpdates } from '@/components/providers/live-updates';
 import { OrderNotesView } from '@/components/orders/order-notes-card';
 import { DeleteOrderConfirmDialog } from '@/components/orders/delete-order-confirm-dialog';
 import { useVolumeUnit } from '@/components/providers/volume-unit-provider';
 import type { OrderDelivery } from '@/features/notifications/events';
 import { ORDER_STATUS_STYLE } from '@/features/orders/statuses';
 import { formatExtraItem } from '@/features/orders/extra-items';
+import { timezoneShort } from '@/lib/us-timezones';
 
 interface OrderDetailViewProps {
   order: FullOrderData;
@@ -74,19 +77,25 @@ export function OrderDetailView({
   timezone,
 }: OrderDetailViewProps) {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  // An order in another branch's zone: its times are that zone's local time, so say which.
+  const zoneLabel = order.timezone && order.timezone !== timezone ? timezoneShort(order.timezone) : null;
   const [isSaving, startSaving] = useTransition();
   const [isEditingOrder, setIsEditingOrder] = useState(false);
   const [isCancelOpen, setIsCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
 
   const isCancelled = order.status === 'Cancelled';
-  const scheduleHref = `/schedule?date=${order.serviceDateIso}`;
+  // Back to the board it was opened from (an overnight order can be on the next day's); else the order's own day.
+  const backToSchedule = scheduleHref(readScheduleReturn(searchParams) ?? { date: order.serviceDateIso });
 
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+  // A newer version of the order starts this view over, which would close these dialogs.
+  useHoldLiveUpdates(isCancelOpen || isDeleteOpen);
   const volumeUnit = useVolumeUnit();
 
   // Pending orders are confirmed by the customer's reply, or here by dispatch when there is no contact.
-  const canConfirm = order.status === 'Pending' || order.status === 'Inspection Pending';
+  const canConfirm = order.status === 'Pending';
   const handleConfirmOrder = () => {
     startSaving(async () => {
       const result = await updateOrder({ id: order.jobId, version: order.version, bookingStatus: 'confirmed' });
@@ -147,7 +156,7 @@ export function OrderDetailView({
       {/* ── 1. Top Links: back to where the dispatcher came from, and the order's day on the schedule ── */}
       <div className="flex items-center justify-between text-xs">
         <Link
-          href={cameFromSchedule ? scheduleHref : '/orders'}
+          href={cameFromSchedule ? backToSchedule : '/orders'}
           className="text-brand hover:underline font-semibold inline-flex items-center gap-1 transition-colors"
         >
           <ChevronLeft className="h-3.5 w-3.5" />
@@ -157,7 +166,7 @@ export function OrderDetailView({
         {/* A cancelled order is no longer on the schedule. */}
         {!isCancelled && !cameFromSchedule && (
           <Link
-            href={scheduleHref}
+            href={backToSchedule}
             className="text-slate-500 hover:text-slate-900 transition-colors font-medium inline-flex items-center gap-1"
           >
             <CalendarDays className="h-3.5 w-3.5" />
@@ -167,9 +176,10 @@ export function OrderDetailView({
       </div>
 
       {/* ── 2. Header: Title + Status + Subtitle + Action Buttons ── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-3 flex-wrap">
+      {/* The title keeps a readable width: when the buttons don't fit beside it, they move to their own line. */}
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
+        <div className="min-w-0 grow basis-full sm:basis-md">
+          <div className="flex items-center gap-x-3 gap-y-1.5 flex-wrap">
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
               {order.id} · {order.customer}
             </h1>
@@ -204,17 +214,19 @@ export function OrderDetailView({
           )}
         </div>
 
-        {/* Top Right Action Buttons */}
-        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0 justify-end self-start sm:self-center">
+        {/* Action buttons. Phone: one row of equal buttons with short names. Wider: the full names. */}
+        <div className="grid w-full auto-cols-fr grid-flow-col gap-1.5 sm:flex sm:w-auto sm:flex-wrap sm:items-center sm:gap-2.5">
           {canConfirm && (
             <Button
               type="button"
               disabled={isSaving}
+              aria-label="Mark confirmed"
               onClick={handleConfirmOrder}
-              className="h-9 px-3 sm:px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold gap-1.5 shadow-2xs cursor-pointer transition-all active:scale-98"
+              className="h-10 px-1.5 sm:h-9 sm:px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold gap-1.5 shadow-2xs cursor-pointer transition-all active:scale-98"
             >
-              <CheckCircle2 className="h-4 w-4" />
-              <span>Mark confirmed</span>
+              <CheckCircle2 className="size-3.5 sm:size-4" />
+              <span className="sm:hidden">Confirm</span>
+              <span className="hidden sm:inline">Mark confirmed</span>
             </Button>
           )}
           {canDelete && (
@@ -222,9 +234,9 @@ export function OrderDetailView({
               type="button"
               variant="ghost"
               onClick={() => setIsDeleteOpen(true)}
-              className="h-9 px-3 rounded-lg text-xs sm:text-sm font-semibold text-red-600 hover:bg-red-50 gap-1.5 cursor-pointer"
+              className="h-10 px-1.5 sm:h-9 sm:px-3 rounded-lg text-xs sm:text-sm font-semibold text-red-600 hover:bg-red-50 gap-1.5 cursor-pointer"
             >
-              <Trash2 className="h-4 w-4" />
+              <Trash2 className="size-3.5 sm:size-4" />
               <span>Delete</span>
             </Button>
           )}
@@ -233,20 +245,24 @@ export function OrderDetailView({
               <Button
                 type="button"
                 variant="outline"
+                aria-label="Cancel order"
                 onClick={() => setIsCancelOpen(true)}
-                className="h-9 px-3 sm:px-3.5 rounded-lg border-slate-200 text-xs sm:text-sm font-semibold text-red-600 hover:bg-red-50 gap-1.5 shadow-2xs cursor-pointer transition-all active:scale-98"
+                className="h-10 px-1.5 sm:h-9 sm:px-3.5 rounded-lg border-slate-200 text-xs sm:text-sm font-semibold text-red-600 hover:bg-red-50 gap-1.5 shadow-2xs cursor-pointer transition-all active:scale-98"
               >
-                <X className="h-4 w-4" />
-                <span>Cancel order</span>
+                <X className="size-3.5 sm:size-4" />
+                <span className="sm:hidden">Cancel</span>
+                <span className="hidden sm:inline">Cancel order</span>
               </Button>
               <Button
                 type="button"
                 variant="outline"
+                aria-label="Edit order"
                 onClick={() => setIsEditingOrder(true)}
-                className="h-9 px-3 sm:px-3.5 rounded-lg border-slate-200 text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-50 gap-1.5 shadow-2xs cursor-pointer transition-all active:scale-98"
+                className="h-10 px-1.5 sm:h-9 sm:px-3.5 rounded-lg border-slate-200 text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-50 gap-1.5 shadow-2xs cursor-pointer transition-all active:scale-98"
               >
-                <Pencil className="h-4 w-4 text-slate-500" />
-                <span>Edit order</span>
+                <Pencil className="size-3.5 sm:size-4 text-slate-500" />
+                <span className="sm:hidden">Edit</span>
+                <span className="hidden sm:inline">Edit order</span>
               </Button>
             </>
           )}
@@ -269,6 +285,7 @@ export function OrderDetailView({
                 <div className="text-[11px] font-medium text-slate-500">Arrive by</div>
                 <div className="text-base sm:text-lg font-extrabold text-slate-900 tabular-nums">
                   {order.arriveBy}
+                  <ZoneLabel zone={zoneLabel} />
                 </div>
               </div>
             </div>
@@ -282,6 +299,7 @@ export function OrderDetailView({
                 <div className="text-[11px] font-medium text-slate-500">Pour time</div>
                 <div className="text-base sm:text-lg font-extrabold text-slate-900 tabular-nums">
                   {order.pourTime}
+                  <ZoneLabel zone={zoneLabel} />
                 </div>
               </div>
             </div>
@@ -294,7 +312,8 @@ export function OrderDetailView({
               <div>
                 <div className="text-[11px] font-medium text-slate-500">Estimated on-site end</div>
                 <div className="text-base sm:text-lg font-extrabold text-slate-900 tabular-nums">
-                  {order.estimatedEnd}
+                  {order.endsNextDay ?? order.estimatedEnd}
+                  <ZoneLabel zone={zoneLabel} />
                 </div>
               </div>
             </div>
@@ -412,6 +431,14 @@ export function OrderDetailView({
                   <span className="font-semibold text-slate-900 text-right">{order.pourType}</span>
                 </div>
 
+                {/* Pipe fitting size: Pipe Fill orders only */}
+                {order.pipeFittingSize && (
+                  <div className="py-2.5 flex items-center justify-between gap-4">
+                    <span className="text-slate-500 font-medium w-36 shrink-0">Pipe fitting size</span>
+                    <span className="font-semibold text-slate-900 text-right">{order.pipeFittingSize}</span>
+                  </div>
+                )}
+
                 {/* Minimum pump size */}
                 <div className="py-2.5 flex items-center justify-between gap-4">
                   <span className="text-slate-500 font-medium w-36 shrink-0">Minimum pump size</span>
@@ -429,7 +456,7 @@ export function OrderDetailView({
                 {/* Travel, from Google when the order was saved */}
                 <div className="py-2.5 flex items-center justify-between gap-4">
                   <span className="text-slate-500 font-medium w-36 shrink-0">Travel to job</span>
-                  <span className="font-semibold text-slate-900 text-right">{formatDuration(order.travelMinutes)}</span>
+                  <span className="font-semibold text-slate-900 text-right">{order.travelMinutes > 0 ? formatDuration(order.travelMinutes) : 'Not known'}</span>
                 </div>
 
                 {/* Concrete supplier */}
@@ -520,6 +547,14 @@ export function OrderDetailView({
                         ) : (
                           <div className="text-amber-600 text-xs font-medium">No phone listed</div>
                         )}
+                        {order.dispatchStatus === 'acknowledged' && (
+                          <div className="mt-0.5 text-xs font-medium text-emerald-700">
+                            Acknowledged{order.acknowledgedAt ? ` ${order.acknowledgedAt}` : ''}
+                          </div>
+                        )}
+                        {order.dispatchStatus === 'dispatched' && (
+                          <div className="mt-0.5 text-xs font-medium text-slate-500">Dispatched, not acknowledged yet</div>
+                        )}
                       </div>
                     </div>
 
@@ -559,6 +594,8 @@ export function OrderDetailView({
                 jobId={order.jobId}
                 orderNumber={order.id}
                 status={order.status}
+                serviceDateIso={order.serviceDateIso}
+                pourTime={order.pourTime}
                 timezone={timezone}
                 confirmation={confirmation}
               />
@@ -640,9 +677,15 @@ export function OrderDetailView({
         open={isDeleteOpen}
         onOpenChange={setIsDeleteOpen}
         order={{ jobId: order.jobId, version: order.version, orderNumber: order.id, customerName: order.customer }}
-        onDeleted={() => router.push(cameFromSchedule ? scheduleHref : '/orders')}
+        onDeleted={() => router.push(cameFromSchedule ? backToSchedule : '/orders')}
         onReload={() => router.refresh()}
       />
     </div>
   );
+}
+
+/** "CT" after a time, for an order whose zone is not the office's. */
+function ZoneLabel({ zone }: { zone: string | null }) {
+  if (!zone) return null;
+  return <span className="ml-1 text-xs font-bold uppercase text-slate-500">{zone}</span>;
 }

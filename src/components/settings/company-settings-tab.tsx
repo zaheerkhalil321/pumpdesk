@@ -8,8 +8,9 @@ import {
   Loader2,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { Checkbox } from '@/components/ui/checkbox';
 import { AppSelect } from '@/components/ui/app-select';
+import { AddressAutocomplete } from '@/components/ui/address-autocomplete';
+import { parseUsAddress } from '@/features/orders/address';
 import {
   useSettingsStore,
   updateCompanyDetails,
@@ -29,6 +30,8 @@ import type { YardItem } from '@/features/yards/types';
 import type { CompanyProfile } from '@/features/company/types';
 import { updateCompanyProfile, updateVolumeUnit } from '@/features/company/server/actions';
 import { useVolumeUnit } from '@/components/providers/volume-unit-provider';
+import { useCompanyTimezone } from '@/components/providers/timezone-provider';
+import { timezoneName } from '@/lib/us-timezones';
 import { toVolumeUnit } from '@/features/company/volume';
 import { US_STATES } from '@/features/company/states';
 import { PhoneInput, phoneProblem } from '@/components/ui/phone-input';
@@ -58,6 +61,7 @@ export function CompanySettingsTab({
   const settings = useSettingsStore();
   const { company } = settings;
   const { brandTheme, setBrandTheme, themes } = useBrandTheme();
+  const timezone = useCompanyTimezone();
   const { unit: volumeUnit, format: formatVolume } = useVolumeUnit();
 
   const saveVolumeUnit = async (value: string) => {
@@ -74,6 +78,21 @@ export function CompanySettingsTab({
     value: CompanyDetails[K]
   ) => {
     updateCompanyDetails({ [field]: value });
+  };
+
+  /** A Google pick fills the street, town, state and ZIP (a typed ZIP stays when Google leaves it out). */
+  const fillFromGoogle = (text: string) => {
+    const parsed = parseUsAddress(text);
+    if (!parsed) {
+      updateCompanyDetails({ streetAddress: text });
+      return;
+    }
+    updateCompanyDetails({
+      ...(parsed.addressLine1 ? { streetAddress: parsed.addressLine1 } : {}),
+      city: parsed.city,
+      state: parsed.state,
+      ...(parsed.postalCode ? { zipCode: parsed.postalCode } : {}),
+    });
   };
 
   // The form edits the shared settings store; start it from what is saved in the database.
@@ -101,6 +120,8 @@ export function CompanySettingsTab({
       state: company.state,
       zipCode: company.zipCode,
       useAddressOnInvoices: company.useAddressOnInvoices,
+      latitude: company.latitude ?? null,
+      longitude: company.longitude ?? null,
     });
     setIsSavingProfile(false);
     if (!result.ok) {
@@ -325,6 +346,7 @@ export function CompanySettingsTab({
                 <input
                   type="email"
                   value={company.email}
+                  placeholder="hello@example.com"
                   onChange={(e) => handleFieldChange('email', e.target.value)}
                   className="w-full h-10 px-3.5 rounded-lg border border-slate-300 bg-white text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-brand shadow-2xs"
                 />
@@ -372,11 +394,16 @@ export function CompanySettingsTab({
                 <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                   Street address
                 </label>
-                <input
-                  type="text"
+                <AddressAutocomplete
                   value={company.streetAddress}
-                  onChange={(e) => handleFieldChange('streetAddress', e.target.value)}
-                  className="w-full h-10 px-3.5 rounded-lg border border-slate-300 bg-white text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-brand shadow-2xs"
+                  onChange={(value) => handleFieldChange('streetAddress', value)}
+                  onPick={fillFromGoogle}
+                  onCoordsChange={(coords) =>
+                    updateCompanyDetails({ latitude: coords?.latitude ?? null, longitude: coords?.longitude ?? null })
+                  }
+                  streetsOnly
+                  placeholder="Start typing, e.g. 54 Montgomery Ave, Warren"
+                  className="h-10 text-xs sm:text-sm"
                 />
               </div>
 
@@ -446,21 +473,6 @@ export function CompanySettingsTab({
                 />
               </div>
 
-              <div className="flex items-center gap-2.5 pt-2">
-                <Checkbox
-                  id="invoice-addr-checkbox"
-                  checked={company.useAddressOnInvoices}
-                  onCheckedChange={(checked) =>
-                    handleFieldChange('useAddressOnInvoices', checked)
-                  }
-                />
-                <label
-                  htmlFor="invoice-addr-checkbox"
-                  className="text-xs font-semibold text-slate-800 cursor-pointer select-none"
-                >
-                  Use this address on invoices
-                </label>
-              </div>
             </div>
           </div>
 
@@ -597,11 +609,11 @@ export function CompanySettingsTab({
                 <input
                   type="text"
                   disabled
-                  value="America/Chicago (Central Time)"
+                  value={`${timezone} (${timezoneName(timezone)})`}
                   className="w-full h-10 px-3.5 rounded-lg border border-slate-200 bg-slate-50 text-xs sm:text-sm text-slate-600 font-mono cursor-not-allowed"
                 />
                 <p className="text-[10.5px] text-slate-400 mt-1">
-                  Enforced by platform rules to prevent hydration shifts.
+                  Set from your main branch&apos;s state. Mark another branch as main to change it.
                 </p>
               </div>
 

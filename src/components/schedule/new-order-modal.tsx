@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo, useTransition } from 'react';
+import { Suspense, use, useState, useMemo, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { format, parse } from 'date-fns';
 import {
@@ -29,28 +29,36 @@ import {
   AlertCircle,
   UserPlus,
   Contact,
+  CircleDot,
+  Building2,
+  Loader2,
 } from 'lucide-react';
 import { PumpLane, ScheduleBooking } from './schedule-types';
 import { toast } from 'sonner';
 import Link from 'next/link';
 import type { OrderFormContact, OrderFormCustomer, OrderFormOptions } from '@/features/orders/types';
+import { scheduleReturnParams, type ScheduleReturn } from '@/lib/schedule-return';
 import { cn } from '@/lib/utils';
 import { DeleteOrderDialog } from './delete-order-dialog';
 import { cancelOrder, createOrder, updateOrder } from '@/features/orders/server/actions';
 import { clockFromHour, parseClock, shiftClock } from '@/features/orders/mappers';
-import { findOverlap } from '@/features/orders/conflicts';
-import { DEFAULT_TRAVEL_MINUTES, findTravelClash } from '@/features/orders/travel';
+import { clashTimeLabel, findOverlap } from '@/features/orders/conflicts';
+import { findTravelClash, keepsTravelPlacement } from '@/features/orders/travel';
 import { TravelClashDialog, type PendingTravelClash } from './travel-clash-dialog';
 import { PowerLinesToggle } from '@/components/orders/power-lines-toggle';
 import { UnfoldSideSelect } from '@/components/orders/unfold-side-select';
 import { useVolumeUnit } from '@/components/providers/volume-unit-provider';
 import type { UnfoldSide } from '@/features/orders/types';
 import { NO_MAX_PUMP_SIZE } from '@/features/orders/constants';
-import { pourTypeSelectOptions } from '@/features/pour-types/options';
+import { isPipeFill, pourTypeSelectOptions } from '@/features/pour-types/options';
+import { PipeFittingSizeField } from '@/components/orders/pipe-fitting-size-field';
 import { useDriveTime } from '@/components/orders/use-drive-time';
+import { useStartingPoint } from '@/components/orders/use-starting-point';
+import { StartingPointField } from '@/components/orders/starting-point-field';
 import { CLEANUP_MINUTES, PREP_MINUTES, pumpMinutesFor } from '@/features/orders/duration';
 import { reportAction } from '@/lib/action-feedback';
 import { SiteCombobox } from '@/components/orders/site-combobox';
+import { EDITABLE_ORDER_STATUSES, toBookingStatus, toOrderStatus, type EditableOrderStatus } from '@/features/orders/statuses';
 import { SupplierCombobox } from '@/components/orders/supplier-combobox';
 import { ensureSupplier } from '@/features/suppliers/ensure';
 import { siteCoordsPayload, type Coords } from '@/features/places/coords';
@@ -61,46 +69,85 @@ import { QuickContactDialog } from './quick-contact-dialog';
 /** Select values for the "add new" rows at the bottom of the customer and contact pickers. */
 const NEW_CUSTOMER = '__new_customer__';
 const NEW_CONTACT = '__new_contact__';
+/** Picked when the order has no job contact, even though the customer has some. */
+const NO_CONTACT = '__no_contact__';
 
 interface NewOrderModalProps {
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
   pumps: PumpLane[];
   /** Real customers, pumps and operators from the database. */
-  options: OrderFormOptions;
+  /** The lists to pick from. The board is shown before they arrive, so the form waits for them. */
+  options: Promise<OrderFormOptions>;
   initialPumpId?: string;
   initialHour?: number;
   editingBooking?: ScheduleBooking | null;
   /** Orders already on the board for `date`, used to warn about a busy pump. */
   bookings: ScheduleBooking[];
+  /** What a new or edited order is checked against for an overlap: the day's cards and the next morning's pours. */
+  clashBookings?: ScheduleBooking[];
   /** The day the schedule is showing (yyyy-MM-dd): the default pour date. */
   date: string;
+  /** The company's active branches, for the order's Branch field. */
+  branches: BranchChoice[];
+  /** The branch board the form opened on, when one is chosen: a new order is for that branch. */
+  boardBranchId?: string;
+  /** The board the form is open on, so Back from the full form returns to it. */
+  board: ScheduleReturn;
 }
 
 interface FormContentProps {
   pumps: PumpLane[];
-  options: OrderFormOptions;
+  /** The lists to pick from. The board is shown before they arrive, so the form waits for them. */
+  options: Promise<OrderFormOptions>;
   initialPumpId?: string;
   initialHour?: number;
   editingBooking?: ScheduleBooking | null;
   bookings: ScheduleBooking[];
+  clashBookings?: ScheduleBooking[];
   date: string;
+  branches: BranchChoice[];
+  boardBranchId?: string;
+  /** The board the form is open on, so Back from the full form returns to it. */
+  board: ScheduleReturn;
   onOpenChange: (open: boolean) => void;
 }
 
+interface BranchChoice {
+  id: string;
+  name: string;
+}
+
+/** The Branch field's value when the order takes its truck's default branch. */
+const TRUCK_BRANCH = 'truck';
+
 function NewOrderModalForm({
   pumps,
-  options,
+  options: optionsPromise,
   initialPumpId,
   initialHour = 7,
   editingBooking,
   bookings,
+  clashBookings = bookings,
   date,
+  branches,
+  boardBranchId,
+  board,
   onOpenChange,
 }: FormContentProps) {
+  const options = use(optionsPromise);
   const router = useRouter();
   const [isSaving, startSaving] = useTransition();
   const isEditMode = Boolean(editingBooking);
+
+  // The branch the order is for: its own when editing, else the open branch board's, else its truck's.
+  const savedBranchId = editingBooking?.branchId ?? null;
+  const [branchId, setBranchId] = useState(() => savedBranchId ?? boardBranchId ?? TRUCK_BRANCH);
+  const branchOptions = [
+    ...(branchId === TRUCK_BRANCH ? [{ value: TRUCK_BRANCH, label: "Truck's branch" }] : []),
+    ...branches.map((b) => ({ value: b.id, label: b.name })),
+  ];
+  const chosenBranchId = branchId === TRUCK_BRANCH ? null : branchId;
 
   // Date State with Calendar Popover
   const [selectedDate, setSelectedDate] = useState<Date>(() =>
@@ -114,11 +161,7 @@ function NewOrderModalForm({
   );
 
   const volumeUnit = useVolumeUnit();
-  // Drive time into this job, from Google. Not in the form: it is saved with the order and shown on the
-  // schedule. Here it only feeds the "not enough time to drive there" warning.
-  const [travelMinutes, setTravelMinutes] = useState(() => editingBooking?.travelMinutes ?? DEFAULT_TRAVEL_MINUTES);
-  // Linked: the crew drives straight from the pump's previous job. A new order starts from the yard or branch.
-  const linkedToPrevious = editingBooking?.linkedToPrevious ?? false;
+  const [startingPointMissing, setStartingPointMissing] = useState(false);
   const [pendingTravel, setPendingTravel] = useState<{ clash: PendingTravelClash; suggestedPour: string | null; save: (pourClock: string) => void } | null>(null);
 
   // Customer & Supplier States
@@ -131,8 +174,15 @@ function NewOrderModalForm({
   const [addedContacts, setAddedContacts] = useState<Record<string, OrderFormContact[]>>({});
   const [isCustomerDialogOpen, setIsCustomerDialogOpen] = useState(false);
   const [isContactDialogOpen, setIsContactDialogOpen] = useState(false);
-  const [contactId, setContactId] = useState(() => editingBooking?.contactId ?? '');
+  // An order saved without a contact opens with none picked, not the customer's first one.
+  const [contactId, setContactId] = useState(() => (editingBooking ? (editingBooking.contactId ?? NO_CONTACT) : ''));
   const [contactChosen, setContactChosen] = useState(false);
+  // Dispatch can set the status right here, e.g. confirm an order the customer confirmed by phone.
+  const [status, setStatus] = useState<EditableOrderStatus>(() => {
+    const saved = editingBooking?.bookingStatus ? toOrderStatus(editingBooking.bookingStatus) : 'Pending';
+    return (EDITABLE_ORDER_STATUSES as readonly string[]).includes(saved) ? (saved as EditableOrderStatus) : 'Pending';
+  });
+  const [savedStatus] = useState(status);
 
   const customers = useMemo(() => {
     const known = new Set(options.customers.map((c) => c.id));
@@ -143,8 +193,9 @@ function NewOrderModalForm({
   }, [options.customers, addedCustomers, addedContacts]);
   const selectedCustomer = customers.find((c) => c.id === customer);
   const contactList = selectedCustomer?.contacts ?? [];
-  // Falls back to the customer's first contact until someone picks another.
-  const effectiveContactId = contactList.some((c) => c.id === contactId) ? contactId : (contactList[0]?.id ?? '');
+  // Falls back to the customer's first contact until someone picks another, or picks "No contact".
+  const effectiveContactId =
+    contactId === NO_CONTACT ? '' : contactList.some((c) => c.id === contactId) ? contactId : (contactList[0]?.id ?? '');
 
   // Single Unified Address State (accepts full address, street + city, or city/state)
   const [address, setAddress] = useState(() => {
@@ -161,6 +212,9 @@ function NewOrderModalForm({
     return editingBooking.jobSiteName || editingBooking.address || '';
   });
 
+  // The address as saved, to tell an edit that leaves the job in place from one that moves it.
+  const [savedAddress] = useState(address);
+
   // Google's map point for the typed address; null for a typed or saved address.
   const [siteCoords, setSiteCoords] = useState<Coords | null>(null);
 
@@ -176,6 +230,7 @@ function NewOrderModalForm({
   const [minPumpSize, setMinPumpSize] = useState(() => editingBooking?.minPumpSize ?? '');
   const [maxPumpSize, setMaxPumpSize] = useState(() => editingBooking?.maxPumpSize ?? '');
   const [unfoldSide, setUnfoldSide] = useState<UnfoldSide | ''>(() => editingBooking?.unfoldSide ?? '');
+  const [pipeFittingSize, setPipeFittingSize] = useState(() => editingBooking?.pipeFittingSize ?? '');
   const [linesOnSite, setLinesOnSite] = useState(() => editingBooking?.linesOnSite ?? false);
   const [assignedPumpId, setAssignedPumpId] = useState<string>(
     () => editingBooking?.pumpId || initialPumpId || 'assign-later',
@@ -220,7 +275,7 @@ function NewOrderModalForm({
         .map((p) => ({
           value: p.id,
           label: `${p.code} (${p.name})`,
-          description: p.boomLength || undefined,
+          description: [p.boomLength, p.branchName].filter(Boolean).join(' · ') || undefined,
         })),
     ],
     [pumps, editingBooking?.pumpId]
@@ -289,6 +344,20 @@ function NewOrderModalForm({
     }
 
     setFormErrors({});
+    if (startingPoint.isLoading) {
+      toast.info("Checking the pump's other jobs", { description: 'Try again in a moment.' });
+      return;
+    }
+    if (startingPoint.previous && !startingPoint.value) {
+      setStartingPointMissing(true);
+      toast.error('One more answer needed', { description: 'Choose where the operator starts from.' });
+      return;
+    }
+    // The warning about too little time to drive from that job needs Google's answer first.
+    if (startingPoint.isLinked && drive.state === 'loading') {
+      toast.info('Getting the drive time from Google', { description: 'Try again in a moment.' });
+      return;
+    }
     const isAssignLater = assignedPumpId === 'assign-later' || !assignedPumpId;
     const selectedPump = pumps.find((p) => p.id === assignedPumpId);
     const pumpId = isAssignLater ? null : assignedPumpId;
@@ -313,9 +382,13 @@ function NewOrderModalForm({
       minPumpSize,
       maxPumpSize,
       unfoldSide,
+      pipeFittingSize: isPipeFill(pourType) ? pipeFittingSize.trim() : '',
       linesOnSite,
       equipmentId: pumpId,
       employeeId: operatorId,
+      linkedToPrevious: startingPoint.linkedToPrevious,
+      // A new order without a branch takes its truck's; an edit sends one only when it changed.
+      ...(chosenBranchId && chosenBranchId !== savedBranchId ? { branchId: chosenBranchId } : {}),
     };
 
     const save = (pourClock: string) =>
@@ -330,6 +403,7 @@ function NewOrderModalForm({
           date: isoDate,
           pourTime: pourClock,
           ...(contactChosen ? { contactId: effectiveContactId || null } : {}),
+          ...(status !== savedStatus ? { bookingStatus: toBookingStatus(status) } : {}),
           // A new volume means a new pour length: finish moves with it, prep and clean-up stay as saved.
           ...(volumeChanged
             ? {
@@ -353,8 +427,8 @@ function NewOrderModalForm({
           pumpMinutes,
           cleanupMinutes: CLEANUP_MINUTES,
           collectOnDelivery: false,
-          // Every new order is Pending until the customer confirms it, or dispatch does.
-          bookingStatus: 'pending',
+          // Pending until the customer confirms it, unless dispatch picked another status.
+          bookingStatus: toBookingStatus(status),
           contactId: effectiveContactId || null,
         });
         if (!reportAction(result, { entity: 'order', refresh: () => router.refresh() })) return;
@@ -375,15 +449,28 @@ function NewOrderModalForm({
     const prepHours = savedPrepMinutes / 60;
     const chosen = parseClock(pourTime);
     const pourHourNow = chosen.hour + chosen.minute / 60;
+    const totalMinutes = savedPrepMinutes + pumpMinutes + savedCleanupMinutes;
+    const leftInPlace =
+      !!editingBooking &&
+      keepsTravelPlacement(
+        {
+          pumpId: editingBooking.pumpId || null,
+          date: editingBooking.serviceDate ?? '',
+          pour: clockFromHour(editingBooking.pourHour),
+          site: savedAddress,
+          totalMinutes: Math.round(editingBooking.durationHours * 60),
+        },
+        { pumpId: assignedPumpId, date: isoDate, pour: pourTime, site: address, totalMinutes },
+      );
     const travel =
-      !isAssignLater && isoDate === date
+      !isAssignLater && isoDate === date && !leftInPlace
         ? findTravelClash(bookings, {
             pumpId: assignedPumpId,
             startHour: pourHourNow - prepHours,
             durationHours: (savedPrepMinutes + pumpMinutes + savedCleanupMinutes) / 60,
             prepHours,
-            travelMinutes,
-            linked: linkedToPrevious,
+            travelMinutes: drive.state === 'ready' ? drive.minutes : 0,
+            linked: startingPoint.isLinked,
             ignoreId: editingBooking?.id,
           })
         : null;
@@ -454,7 +541,7 @@ function NewOrderModalForm({
   const { hour: pourHour, minute: pourMinute } = parseClock(pourTime);
   const clash =
     !isAssignLater && format(selectedDate, 'yyyy-MM-dd') === date
-      ? findOverlap(bookings, {
+      ? findOverlap(clashBookings, {
           pumpId: assignedPumpId,
           // The whole block: prep before the pour through clean-up, for the pour this volume takes.
           startHour: pourHour + pourMinute / 60 - savedPrepMinutes / 60,
@@ -463,17 +550,29 @@ function NewOrderModalForm({
         })
       : null;
 
+  // With an earlier job on the pump that day, the admin says whether the operator comes straight from it.
+  const startingPoint = useStartingPoint({
+    date: isoDate,
+    pumpId: isAssignLater ? null : assignedPumpId,
+    startHour: pourHour + pourMinute / 60 - savedPrepMinutes / 60,
+    ignoreId: editingBooking?.id,
+    saved: editingBooking && {
+      date: editingBooking.serviceDate ?? date,
+      pumpId: editingBooking.pumpId || null,
+      linkedToPrevious: editingBooking.linkedToPrevious,
+    },
+  });
+
   // Google's drive time once the pump, time and address are known, for the warning above.
-  useDriveTime({
+  const drive = useDriveTime({
     enabled: !isAssignLater,
     date: isoDate,
     pumpId: isAssignLater ? null : assignedPumpId,
     startHour: pourHour + pourMinute / 60 - savedPrepMinutes / 60,
     destination: address,
-    linked: linkedToPrevious,
+    linked: startingPoint.isLinked,
     operatorId: options.operators.find((o) => o.name === assignedOperator)?.id,
     ignoreId: editingBooking?.jobId,
-    onEstimate: setTravelMinutes,
   });
 
   return (
@@ -633,13 +732,27 @@ function NewOrderModalForm({
           </div>
         </div>
 
+        {/* Status: Cancelled has its own button, so it is not offered here */}
+        <div>
+          <label className="text-xs font-semibold text-slate-700 block mb-1">
+            Status
+          </label>
+          <AppSelect
+            value={status}
+            onChange={(val) => setStatus(val as EditableOrderStatus)}
+            options={EDITABLE_ORDER_STATUSES.map((s) => ({ value: s, label: s }))}
+            icon={CircleDot}
+            className="h-10"
+          />
+        </div>
+
         {/* Job contact: who the crew calls on site */}
         <div>
           <label className="text-xs font-semibold text-slate-700 block mb-1">
             Contact
           </label>
           <AppSelect
-            value={effectiveContactId}
+            value={contactId === NO_CONTACT && selectedCustomer ? NO_CONTACT : effectiveContactId}
             onChange={(val) => {
               if (val === NEW_CONTACT) {
                 setIsContactDialogOpen(true);
@@ -649,6 +762,7 @@ function NewOrderModalForm({
               setContactChosen(true);
             }}
             options={[
+              ...(selectedCustomer ? [{ value: NO_CONTACT, label: 'No contact' }] : []),
               ...contactList.map((c) => ({
                 value: c.id,
                 label: c.name,
@@ -683,6 +797,10 @@ function NewOrderModalForm({
               className="h-10"
             />
           </div>
+
+          {isPipeFill(pourType) && (
+            <PipeFittingSizeField value={pipeFittingSize} onChange={setPipeFittingSize} className="sm:order-last" />
+          )}
 
           <div>
             <label className="text-xs font-semibold text-slate-700 block mb-1">
@@ -811,14 +929,25 @@ function NewOrderModalForm({
             <p className="sm:col-span-2 flex items-start gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-medium text-amber-800">
               <AlertCircle className="mt-px h-3.5 w-3.5 shrink-0" />
               <span>
-                {assignedPump?.code ?? 'This pump'} already has {clash.customerName} at{' '}
-                {clockFromHour(clash.startHour)}. You can still save this booking.
+                {assignedPump?.code ?? 'This pump'} already has {clash.customerName} {clashTimeLabel(clash)}. You can
+                still save this booking.
               </span>
             </p>
           )}
 
+          {startingPoint.previous && (
+            <StartingPointField
+              previous={startingPoint.previous}
+              value={startingPoint.value}
+              onChange={startingPoint.choose}
+              drive={drive}
+              showError={startingPointMissing}
+              className="sm:col-span-2"
+            />
+          )}
+
           {/* Assigned Operator Selector */}
-          <div className="sm:col-span-2">
+          <div className={cn(branches.length < 2 && 'sm:col-span-2')}>
             <label className="text-xs font-semibold text-slate-700 block mb-1">
               Assigned operator
             </label>
@@ -830,6 +959,20 @@ function NewOrderModalForm({
               className="h-10 transition-colors cursor-pointer border-slate-200 hover:border-slate-300 hover:bg-slate-50/60"
             />
           </div>
+
+          {/* Branch the order is for: it shows on that branch's board and on its truck's */}
+          {branches.length > 1 && (
+            <div>
+              <label className="text-xs font-semibold text-slate-700 block mb-1">Branch</label>
+              <AppSelect
+                value={branchId}
+                onChange={setBranchId}
+                options={branchOptions}
+                icon={Building2}
+                className="h-10 transition-colors cursor-pointer border-slate-200 hover:border-slate-300 hover:bg-slate-50/60"
+              />
+            </div>
+          )}
         </div>
       </div>
 
@@ -880,6 +1023,8 @@ function NewOrderModalForm({
             ...(customer ? { customer } : {}),
             ...(address ? { address } : {}),
             ...(assignedOperator && assignedOperator !== 'unassigned' ? { operator: assignedOperator } : {}),
+            ...(chosenBranchId ? { branch: chosenBranchId } : {}),
+            ...scheduleReturnParams(board),
           }).toString()}`}
           onClick={() => onOpenChange(false)}
           className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-slate-700 hover:text-slate-900 transition-colors cursor-pointer"
@@ -889,14 +1034,15 @@ function NewOrderModalForm({
         </Link>
 
         {/* Right Actions: Cancel + Create Order */}
-        <div className="flex flex-col items-end gap-1">
-          <div className="flex items-center gap-2 w-full sm:w-auto">
+        <div className="flex w-full flex-col items-stretch gap-1 sm:w-auto sm:items-end">
+          {/* On a phone the buttons stack full width, the main one on top, so they are easy to tap. */}
+          <div className="flex w-full flex-col-reverse gap-2 sm:w-auto sm:flex-row sm:items-center">
             {isEditMode && (
               <Button
                 type="button"
                 variant="ghost"
                 onClick={() => setIsDeleteDialogOpen(true)}
-                className="h-9 px-3 text-red-600 hover:text-red-700 hover:bg-red-50 text-sm font-medium gap-1.5 rounded-lg cursor-pointer"
+                className="h-11 w-full px-3 text-red-600 hover:text-red-700 hover:bg-red-50 text-sm font-medium gap-1.5 rounded-lg cursor-pointer sm:h-9 sm:w-auto"
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 <span>Cancel order</span>
@@ -906,7 +1052,7 @@ function NewOrderModalForm({
               type="button"
               variant="outline"
               onClick={() => onOpenChange(false)}
-              className="h-9 px-4 rounded-lg border-slate-200 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+              className="h-11 w-full px-4 rounded-lg border-slate-200 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer sm:h-9 sm:w-auto"
             >
               Cancel
             </Button>
@@ -914,7 +1060,7 @@ function NewOrderModalForm({
               type="button"
               onClick={handleCreateOrder}
               disabled={isSaving}
-              className="h-9 px-5 rounded-lg bg-brand hover:bg-brand-hover text-white text-sm font-semibold shadow-2xs transition-all cursor-pointer active:scale-98"
+              className="h-11 w-full px-5 rounded-lg bg-brand hover:bg-brand-hover text-white text-sm font-semibold shadow-2xs transition-all cursor-pointer active:scale-98 sm:h-9 sm:w-auto"
             >
               {isSaving ? 'Saving...' : isEditMode ? 'Save changes' : 'Create order'}
             </Button>
@@ -986,6 +1132,19 @@ function NewOrderModalForm({
   );
 }
 
+/** For the moment between the board and the form's lists, only right after the page opens. */
+function NewOrderModalLoading() {
+  return (
+    <>
+      <DialogTitle className="text-base font-bold text-slate-900">New order</DialogTitle>
+      <p role="status" className="flex min-h-64 items-center justify-center gap-2 text-sm font-medium text-muted-foreground">
+        <Loader2 className="h-4 w-4 animate-spin" />
+        Getting your customers and crew
+      </p>
+    </>
+  );
+}
+
 export function NewOrderModal({
   isOpen,
   onOpenChange,
@@ -995,7 +1154,11 @@ export function NewOrderModal({
   initialHour = 7,
   editingBooking,
   bookings,
+  clashBookings,
   date,
+  branches,
+  boardBranchId,
+  board,
 }: NewOrderModalProps) {
   return (
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
@@ -1003,20 +1166,26 @@ export function NewOrderModal({
         showCloseButton={true}
         className="grid-cols-[minmax(0,1fr)] max-sm:top-0 max-sm:left-0 max-sm:translate-x-0 max-sm:translate-y-0 max-sm:w-full max-sm:max-w-none max-sm:h-dvh max-sm:max-h-none max-sm:content-start max-sm:gap-5 max-sm:rounded-none max-sm:border-0 max-sm:p-4 sm:max-w-[620px] sm:max-h-[92vh] overflow-y-auto overflow-x-hidden p-6 rounded-2xl bg-white gap-5 border border-slate-200/90 shadow-2xl"
       >
-        <NewOrderModalForm
-          key={
-            editingBooking?.id ||
-            `new-${initialPumpId || 'none'}-${initialHour}`
-          }
-          pumps={pumps}
-          options={options}
-          initialPumpId={initialPumpId}
-          initialHour={initialHour}
-          editingBooking={editingBooking}
-          bookings={bookings}
-          date={date}
-          onOpenChange={onOpenChange}
-        />
+        <Suspense fallback={<NewOrderModalLoading />}>
+          <NewOrderModalForm
+            key={
+              editingBooking?.id ||
+              `new-${initialPumpId || 'none'}-${initialHour}`
+            }
+            pumps={pumps}
+            options={options}
+            initialPumpId={initialPumpId}
+            initialHour={initialHour}
+            editingBooking={editingBooking}
+            bookings={bookings}
+            clashBookings={clashBookings}
+            date={date}
+            branches={branches}
+            boardBranchId={boardBranchId}
+            board={board}
+            onOpenChange={onOpenChange}
+          />
+        </Suspense>
       </DialogContent>
     </Dialog>
   );

@@ -3,10 +3,17 @@
 import { revalidatePath } from 'next/cache';
 
 import { authedAction } from '@/server/action';
-import { NotFoundError } from '@/server/errors';
-import { BRANCH_EDITORS, createBranchSchema, deleteBranchSchema, updateBranchSchema } from '@/features/branches/schemas';
+import { FieldConflictError, NotFoundError } from '@/server/errors';
+import {
+  BRANCH_EDITORS,
+  createBranchSchema,
+  deleteBranchSchema,
+  setBranchActiveSchema,
+  updateBranchSchema,
+} from '@/features/branches/schemas';
 import { suggestBranchCode } from '@/features/branches/code';
 import { coordsColumns } from '@/features/places/coords';
+import { timezoneForState } from '@/lib/us-timezones';
 import type { Database } from '@/types/database.types';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
@@ -23,6 +30,15 @@ async function clearOtherHq(supabase: Supabase, keepId: string) {
   if (error) throw error;
 }
 
+/**
+ * The company keeps the time of its main branch as the default timezone for HQ and unassigned jobs.
+ */
+async function followHqTimezone(supabase: Supabase, companyId: string, timezone: string | null) {
+  if (!timezone) return;
+  const { error } = await supabase.from('companies').update({ timezone }).eq('id', companyId).neq('timezone', timezone);
+  if (error) throw error;
+}
+
 /** The given code, or one made from the name that no other branch uses. */
 async function codeFor(supabase: Supabase, name: string, code: string | null, ignoreId?: string) {
   if (code) return code;
@@ -36,7 +52,8 @@ async function codeFor(supabase: Supabase, name: string, code: string | null, ig
 export const createBranch = authedAction({
   schema: createBranchSchema,
   roles: BRANCH_EDITORS,
-  run: async ({ input, supabase }) => {
+  run: async ({ input, supabase, session }) => {
+    const timezone = input.timezone ?? timezoneForState(input.state) ?? session.timezone;
     const { data, error } = await supabase
       .from('branches')
       .insert({
@@ -46,6 +63,7 @@ export const createBranch = authedAction({
         city: input.city,
         state: input.state,
         postal_code: input.zipCode,
+        timezone,
         ...coordsColumns(input.latitude, input.longitude),
         phone: input.phone,
         is_hq: input.isHq,
@@ -53,7 +71,10 @@ export const createBranch = authedAction({
       .select('id')
       .single();
     if (error) throw error;
-    if (input.isHq) await clearOtherHq(supabase, data.id);
+    if (input.isHq) {
+      await clearOtherHq(supabase, data.id);
+      await followHqTimezone(supabase, session.companyId, timezone);
+    }
     revalidateBranches();
     return { id: data.id };
   },
@@ -63,7 +84,8 @@ export const createBranch = authedAction({
 export const updateBranch = authedAction({
   schema: updateBranchSchema,
   roles: BRANCH_EDITORS,
-  run: async ({ input, supabase }) => {
+  run: async ({ input, supabase, session }) => {
+    const timezone = input.timezone ?? timezoneForState(input.state) ?? session.timezone;
     const { data, error } = await supabase
       .from('branches')
       .update({
@@ -73,6 +95,7 @@ export const updateBranch = authedAction({
         city: input.city,
         state: input.state,
         postal_code: input.zipCode,
+        timezone,
         ...coordsColumns(input.latitude, input.longitude),
         phone: input.phone,
         is_hq: input.isHq,
@@ -82,7 +105,32 @@ export const updateBranch = authedAction({
       .select('id');
     if (error) throw error;
     if (!data || data.length === 0) throw new NotFoundError();
-    if (input.isHq) await clearOtherHq(supabase, input.id);
+    if (input.isHq) {
+      await clearOtherHq(supabase, input.id);
+      await followHqTimezone(supabase, session.companyId, timezone);
+    }
+    revalidateBranches();
+    return { id: input.id };
+  },
+});
+
+/**
+ * The Active switch on a branch card. Only the switch is saved, so a branch added with part of its
+ * address (no town, say) can still be turned off. The main branch always stays on.
+ */
+export const setBranchActive = authedAction({
+  schema: setBranchActiveSchema,
+  roles: BRANCH_EDITORS,
+  run: async ({ input, supabase }) => {
+    if (!input.isActive) {
+      const { data: hq, error: hqError } = await supabase.from('branches').select('is_hq').eq('id', input.id).maybeSingle();
+      if (hqError) throw hqError;
+      if (!hq) throw new NotFoundError();
+      if (hq.is_hq) throw new FieldConflictError({ isActive: ['The main branch must stay active'] });
+    }
+    const { data, error } = await supabase.from('branches').update({ is_active: input.isActive }).eq('id', input.id).select('id');
+    if (error) throw error;
+    if (!data || data.length === 0) throw new NotFoundError();
     revalidateBranches();
     return { id: input.id };
   },

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { pourTypeSelectOptions } from '@/features/pour-types/options';
+import { isPipeFill, pourTypeSelectOptions } from '@/features/pour-types/options';
 import type { OrderFormPourType } from '@/features/pour-types/types';
 
 const pourType = (name: string, extra: Partial<OrderFormPourType> = {}): OrderFormPourType => ({
@@ -20,14 +20,20 @@ const LIST = [
 ];
 
 describe('pourTypeSelectOptions', () => {
-  it('lists active favorites first, then other active ones, then inactive ones at the end', () => {
+  it('lists active favorites first, then other active ones A to Z, then inactive ones at the end', () => {
     expect(pourTypeSelectOptions(LIST).map((o) => o.value)).toEqual([
       'Footings',
-      'Foundation',
       'Driveway',
+      'Foundation',
       'Columns',
       'House slab',
     ]);
+  });
+
+  it('marks favorites with a star', () => {
+    const options = pourTypeSelectOptions(LIST);
+    expect(options.find((o) => o.value === 'Footings')?.icon).toBeDefined();
+    expect(options.find((o) => o.value === 'Driveway')?.icon).toBeUndefined();
   });
 
   it('greys out inactive ones: not clickable and marked Inactive', () => {
@@ -48,5 +54,14 @@ describe('pourTypeSelectOptions', () => {
 
   it('adds nothing for an empty saved value', () => {
     expect(pourTypeSelectOptions(LIST, '  ')).toHaveLength(LIST.length);
+  });
+});
+
+describe('isPipeFill', () => {
+  it('is true for Pipe Fill in any letters, and nothing else', () => {
+    expect(isPipeFill('Pipe Fill')).toBe(true);
+    expect(isPipeFill(' pipe fill ')).toBe(true);
+    expect(isPipeFill('Block Fill')).toBe(false);
+    expect(isPipeFill(null)).toBe(false);
   });
 });

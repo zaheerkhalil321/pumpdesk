@@ -25,7 +25,7 @@ import { PumpDeskLogo } from '@/components/ui/pumpdesk-logo';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import type { NavCounts } from '@/features/orders/types';
 import type { Workspace } from '@/features/branches/types';
-import { WorkspaceMenuContent, mainBranchLabel } from '@/components/layout/workspace-menu';
+import { ActiveBranchLine, WorkspaceMenuContent, mainBranchLabel } from '@/components/layout/workspace-menu';
 
 interface NavItem {
   title: string;
@@ -260,7 +260,8 @@ export function AppSidebar({
                     </p>
                     <p className="text-[10.5px] text-slate-500 truncate leading-tight mt-0.5 flex items-center gap-1">
                       <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 shrink-0" />
-                      {mainBranchLabel(workspace)}
+                      {/* The branch on screen and its clock; the menu lists every branch's time */}
+                      <ActiveBranchLine workspace={workspace} />
                     </p>
                   </div>
                 )}

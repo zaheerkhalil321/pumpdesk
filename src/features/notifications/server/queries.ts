@@ -2,12 +2,13 @@ import 'server-only';
 
 import { formatInTimeZone } from 'date-fns-tz';
 
+import { requireSession } from '@/server/session';
 import { createClient } from '@/server/supabase';
 import {
   NOTIFICATION_EVENT_INFO,
   NOTIFICATION_EVENT_LIST,
   isNotificationEvent,
-  type CustomerNotificationRow,
+  type ContactNotificationRow,
   type DeliveryStatus,
   type NotificationRuleRow,
   type OrderDelivery,
@@ -15,6 +16,7 @@ import {
 
 /** The company's rules for the six messages, with the default where nothing is saved. */
 export async function listNotificationRules(): Promise<NotificationRuleRow[]> {
+  await requireSession();
   const supabase = await createClient();
   const { data, error } = await supabase.from('notification_rules').select('event, enabled');
   if (error) throw error;
@@ -25,28 +27,30 @@ export async function listNotificationRules(): Promise<NotificationRuleRow[]> {
   }));
 }
 
-/** One customer's six messages: the company rule, the customer's own choice, and what applies. */
-export async function listCustomerNotificationRows(customerId: string): Promise<CustomerNotificationRow[]> {
+/** One contact's customer texts: the company rule, the contact's own choice, and what applies. */
+export async function listContactNotificationRows(contactId: string): Promise<ContactNotificationRow[]> {
+  await requireSession();
   const supabase = await createClient();
   const [rules, prefs] = await Promise.all([
     listNotificationRules(),
-    supabase.from('customer_notification_prefs').select('event, enabled').eq('customer_id', customerId),
+    supabase.from('contact_notification_prefs').select('event, enabled').eq('contact_id', contactId),
   ]);
   if (prefs.error) throw prefs.error;
   const choices = new Map((prefs.data ?? []).map((row) => [row.event, row.enabled]));
   return rules.map((rule) => {
-    const customerChoice = choices.get(rule.code) ?? null;
+    const contactChoice = choices.get(rule.code) ?? null;
     return {
       ...NOTIFICATION_EVENT_INFO[rule.code],
       companyEnabled: rule.enabled,
-      customerChoice,
-      effective: rule.enabled && customerChoice !== false,
+      contactChoice,
+      effective: rule.enabled && contactChoice !== false,
     };
   });
 }
 
 /** The automatic texts for one order, newest first. Read only. */
 export async function listOrderDeliveries(jobNumber: string): Promise<OrderDelivery[]> {
+  await requireSession();
   const supabase = await createClient();
   const { data: job, error: jobError } = await supabase
     .from('jobs')
@@ -93,6 +97,7 @@ export interface InspectionAlertSetting {
 
 /** The dispatch text for "Waiting on inspection". Off until a phone is set. */
 export async function getInspectionAlertSetting(): Promise<InspectionAlertSetting> {
+  await requireSession();
   const supabase = await createClient();
   const { data, error } = await supabase
     .from('company_settings')

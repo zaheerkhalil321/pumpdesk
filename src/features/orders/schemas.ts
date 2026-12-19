@@ -65,6 +65,8 @@ const orderFields = {
   internalNote: text(2000).optional(),
   billingService: text(120).optional(),
   maxPumpSize: text(40).optional(),
+  /** Only for a Pipe Fill pour. Empty clears it. */
+  pipeFittingSize: text(60).optional(),
   /** Which side the boom unfolds on. Empty clears it. */
   unfoldSide: z.enum(['passenger', 'driver', '']).optional(),
   extraItems: z
@@ -91,6 +93,8 @@ const orderFields = {
     .optional(),
   bookingStatus: z.enum(['pending', 'inspection_pending', 'confirmed', 'turned_in', 'reviewed']).optional(),
   contactId: uuid.nullable().optional(),
+  /** The branch the order is for. Left out on a new order: its truck's default branch. */
+  branchId: uuid.nullable().optional(),
   equipmentId: uuid.nullable().optional(),
   employeeId: uuid.nullable().optional(),
   secondEmployeeId: uuid.nullable().optional(),
@@ -129,7 +133,7 @@ export type UpdateOrderInput = z.input<typeof updateOrderSchema>;
 
 /** A date range for the schedule calendar's day counts, at most about two months long. */
 export const dayCountsSchema = z
-  .object({ from: isoDate, to: isoDate })
+  .object({ from: isoDate, to: isoDate, branchId: uuid.optional() })
   .refine((r) => r.from <= r.to, { message: 'The range ends before it starts' })
   .refine((r) => (Date.parse(r.to) - Date.parse(r.from)) / 86_400_000 <= 62, { message: 'Pick a shorter range' });
 

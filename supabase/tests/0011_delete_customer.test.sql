@@ -12,11 +12,11 @@ values ('39000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-0000000
   'America/New_York', current_date, 10, 'pending');
 
 set local role authenticated;
-set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000003", "role": "authenticated"}';
+set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000003", "aal": "aal2", "role": "authenticated"}';
 select throws_ok($$ select public.delete_customer('e9000000-0000-4000-8000-000000000001') $$, '42501', null,
   'a dispatcher cannot delete a customer');
 
-set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000001", "role": "authenticated"}';
+set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000001", "aal": "aal2", "role": "authenticated"}';
 select throws_ok($$ select public.delete_customer('e9000000-0000-4000-8000-000000000001') $$, 'P0001', 'customer has orders',
   'a customer with an order cannot be deleted');
 

@@ -4,11 +4,13 @@ import Link from 'next/link';
 import { formatInTimeZone } from 'date-fns-tz';
 import { ArrowUpRight, Printer } from 'lucide-react';
 
+import { TicketPayment } from '@/components/tickets/ticket-payment';
 import { TicketReviewButton } from '@/components/tickets/ticket-review-button';
 import { TicketSignature } from '@/components/tickets/ticket-signature';
 import { TicketStatusBadge } from '@/components/tickets/ticket-status-badge';
 import { useVolumeUnit } from '@/components/providers/volume-unit-provider';
 import type { TicketItem } from '@/features/tickets/types';
+import { hoursOverMinimum, setupMinutes } from '@/features/tickets/utils';
 import { cn } from '@/lib/utils';
 
 /** "7:05 AM" in the order's timezone, or a dash when the step was not recorded. */
@@ -56,8 +58,11 @@ export function TicketDetail({
       : Math.round((ticket.yardsPumped - ticket.estimatedYards) * 10) / 10;
 
   const pumpMinutes = minutesBetween(ticket.startedPourAt, ticket.finishedPourAt);
-  const onSiteMinutes = minutesBetween(ticket.arrivedAt, ticket.departedAt);
-  const waitMinutes = minutesBetween(ticket.arrivedAt, ticket.startedPourAt);
+  const onSiteMinutes = minutesBetween(ticket.onSiteStartAt, ticket.departedAt);
+  const overMinimum = hoursOverMinimum(ticket.onSiteHours, ticket.minimumHours);
+  // An early operator's time before the arrive-by time is left out of Total on site and Setup / wait.
+  const countedFromArriveBy = Boolean(ticket.arrivedAt && ticket.onSiteStartAt !== ticket.arrivedAt);
+  const waitMinutes = setupMinutes(ticket.arrivedAt, ticket.onSiteStartAt, ticket.startedPourAt);
   const isLongWait = waitMinutes !== null && waitMinutes >= 45;
 
   const hasHose =
@@ -81,7 +86,7 @@ export function TicketDetail({
       {variant === 'card' && (
         <div className="flex flex-wrap items-center justify-between gap-2 pb-4">
           <div className="flex flex-wrap items-center gap-2">
-            <TicketStatusBadge state={ticket.state} />
+            <TicketStatusBadge state={ticket.state} cancelled={ticket.orderCancelled} />
             {ticket.submittedAt && (
               <span className="text-xs text-slate-500">
                 Turned in {formatInTimeZone(ticket.submittedAt, tz, 'MMM d, h:mm a')}
@@ -221,6 +226,14 @@ export function TicketDetail({
                 </span>
               )}
             </span>
+            {overMinimum !== null && (
+              <span className="mt-1 inline-flex rounded-full bg-orange-50 px-2 py-0.5 text-[11px] font-semibold text-orange-600 ring-1 ring-orange-200">
+                {overMinimum} {overMinimum === 1 ? 'hr' : 'hrs'} over minimum
+              </span>
+            )}
+            {countedFromArriveBy && (
+              <span className="mt-1 block text-[11px] text-slate-400">From the arrive-by time</span>
+            )}
           </div>
           <div className="min-w-0">
             <span className="block text-xs text-slate-500">Setup / wait</span>
@@ -232,6 +245,9 @@ export function TicketDetail({
             >
               {waitMinutes === null ? '—' : shortDuration(waitMinutes)}
             </span>
+            {countedFromArriveBy && waitMinutes !== null && (
+              <span className="mt-1 block text-[11px] text-slate-400">From the arrive-by time</span>
+            )}
           </div>
         </div>
       </section>
@@ -323,7 +339,22 @@ export function TicketDetail({
         </section>
       </div>
 
-      {/* Section 3: Customer signature */}
+      {/* Section 3: Payment */}
+      <section className={sectionPad}>
+        <h3 className="mb-2 text-xs font-semibold text-slate-500">Payment</h3>
+        <TicketPayment
+          key={`${ticket.id}-payment`}
+          ticketId={ticket.id}
+          orderNumber={ticket.orderNumber}
+          paymentMethod={ticket.paymentMethod}
+          paymentAmount={ticket.paymentAmount}
+          checkNumber={ticket.checkNumber}
+          hasCheckPhoto={ticket.hasCheckPhoto}
+          initialCheckPhotoUrl={ticket.checkPhotoUrl}
+        />
+      </section>
+
+      {/* Section 4: Customer signature */}
       <section className={sectionPad}>
         <h3 className="mb-2 text-xs font-semibold text-slate-500">Customer signature</h3>
         <TicketSignature
@@ -333,6 +364,7 @@ export function TicketDetail({
           hasSignature={ticket.hasSignature}
           signedLabel={ticket.signedAt ? formatInTimeZone(ticket.signedAt, tz, 'MMM d, h:mm a') : null}
           needsReview={ticket.state === 'needs_review'}
+          signatureRequired={ticket.signatureRequired}
         />
       </section>
     </div>

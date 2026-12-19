@@ -5,7 +5,7 @@ import { revalidatePath } from 'next/cache';
 import { authedAction } from '@/server/action';
 import { toDialable } from '@/lib/phone';
 import {
-  setCustomerNotificationPrefSchema,
+  setContactNotificationPrefSchema,
   setInspectionAlertSchema,
   setNotificationRuleSchema,
 } from '@/features/notifications/schemas';
@@ -34,33 +34,33 @@ export const setNotificationRule = authedAction({
       if (error) throw error;
     }
     revalidatePath('/settings');
-    revalidatePath('/customers/[id]', 'page');
+    revalidatePath('/contacts/[id]', 'page');
     return { event: input.event, enabled: input.enabled };
   },
 });
 
-/** Turns one message on or off for one customer. Without a choice the customer follows the company. */
-export const setCustomerNotificationPref = authedAction({
-  schema: setCustomerNotificationPrefSchema,
+/** Turns one message on or off for one contact. Without a choice the contact follows the company. */
+export const setContactNotificationPref = authedAction({
+  schema: setContactNotificationPrefSchema,
   roles: PREF_EDITORS,
   run: async ({ input, session, supabase }) => {
     const updated = await supabase
-      .from('customer_notification_prefs')
+      .from('contact_notification_prefs')
       .update({ enabled: input.enabled })
-      .eq('customer_id', input.customerId)
+      .eq('contact_id', input.contactId)
       .eq('event', input.event)
       .select('event');
     if (updated.error) throw updated.error;
     if (updated.data.length === 0) {
-      const { error } = await supabase.from('customer_notification_prefs').insert({
+      const { error } = await supabase.from('contact_notification_prefs').insert({
         company_id: session.companyId,
-        customer_id: input.customerId,
+        contact_id: input.contactId,
         event: input.event,
         enabled: input.enabled,
       });
       if (error) throw error;
     }
-    revalidatePath(`/customers/${input.customerId}`);
+    revalidatePath(`/contacts/${input.contactId}`);
     return { event: input.event, enabled: input.enabled };
   },
 });

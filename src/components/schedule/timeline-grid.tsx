@@ -1,29 +1,27 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { DndContext, DragOverlay, pointerWithin, type DragEndEvent, type DragMoveEvent } from '@dnd-kit/core';
 import {
+  ChevronLeft,
+  ChevronRight,
   Truck,
   Plus,
-  GripVertical,
-  Clock,
-  Check,
-  TriangleAlert,
-  FileText,
-  Zap,
 } from 'lucide-react';
 import { DraggableCard, DroppableLane, useTimelineSensors } from './timeline-dnd';
 import { QUARTER_COL_SPANS, QUARTER_COL_STARTS, QUARTER_GRID, QUARTERS_PER_DAY, quarterIndex, quarterSpan } from './timeline-columns';
 import { cn } from '@/lib/utils';
 import { PumpLane, ScheduleBooking } from './schedule-types';
 import { clockFromHour } from '@/features/orders/mappers';
-import { findOverlap } from '@/features/orders/conflicts';
-import { formatDuration } from '@/features/orders/duration';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-import { LiveBadge } from './live-badge';
-import { liveStateOf, progressStepOf, stageLabelOf, stageToneOf } from './live-status';
-import { useBoardClock, useLiveRefresh } from './use-board-clock';
+import { findOverlap, pourHourForSlot } from '@/features/orders/conflicts';
+import { formatDuration, PREP_MINUTES } from '@/features/orders/duration';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import { TimelineCardContent } from './timeline-card-content';
+import { boardNowIn, liveStateOf, progressStepOf, stageLabelOf, stageToneOf } from './live-status';
+import { useBoardClock } from './use-board-clock';
 import { useVolumeUnit } from '@/components/providers/volume-unit-provider';
+import { formatInTimeZone } from 'date-fns-tz';
+import { timezoneName, timezoneShort } from '@/lib/us-timezones';
 
 /** "7:00 - 10:00 AM": a span between two hours, shortened when both are in the same half of the day. */
 function hourRangeLabel(startHour: number, endHour: number): string {
@@ -36,6 +34,15 @@ function hourRangeLabel(startHour: number, endHour: number): string {
 /** When the pour starts and ends, so the card never has to be read off the hour columns. */
 function timeRangeLabel(booking: ScheduleBooking): string {
   return hourRangeLabel(booking.pourHour, booking.pourHour + booking.pourHours);
+}
+
+/** How long the drive line before a job is drawn: 15-minute steps (at least 1 hour so its words fit). */
+function drawnTravelQuarters(travelMinutes: number): number {
+  return travelMinutes > 0 ? Math.max(4, Math.ceil(travelMinutes / 15)) : 0;
+}
+
+function drawnTravelHours(travelMinutes: number): number {
+  return drawnTravelQuarters(travelMinutes) / 4;
 }
 
 /** The board covers the full day; jobs can start as early as 12 AM or as late as 11 PM. */
@@ -242,16 +249,20 @@ function TravelConnectors({ ordered, trackOf }: { ordered: ScheduleBooking[]; tr
     const start = quarterIndex(booking.startHour);
     const free = start - (freeFrom.get(track) ?? 0);
     freeFrom.set(track, Math.max(freeFrom.get(track) ?? 0, endCol(booking)));
-    // The line needs at least an hour of free space, as before.
-    if (free < 4 || booking.travelMinutes <= 0) return;
+    // An hour of free space fits "Travel 5 min"; half an hour fits only "5 min"; a quarter hour the line alone.
+    // The full words are always in the tooltip.
+    if (free < 1 || booking.travelMinutes <= 0) return;
+    const showLabel = free >= 2;
+    const compactLabel = free < 4;
 
     const previous = ordered.slice(0, i).reverse().find((b) => (trackOf.get(b.id) ?? 0) === track);
     const gapMinutes = previous
       ? Math.round((booking.startHour - (previous.startHour + previous.durationHours)) * 60)
       : Number.POSITIVE_INFINITY;
-    const short = booking.linkedToPrevious && gapMinutes < booking.travelMinutes;
-    const span = Math.min(free, 4 * Math.max(1, Math.ceil(booking.travelMinutes / 60)));
+    const short = gapMinutes < booking.travelMinutes;
+    const span = Math.min(free, drawnTravelQuarters(booking.travelMinutes));
     const label = `Travel ${formatDuration(booking.travelMinutes)}`;
+    const shownLabel = compactLabel ? formatDuration(booking.travelMinutes) : label;
 
     items.push(
       <div
@@ -261,14 +272,16 @@ function TravelConnectors({ ordered, trackOf }: { ordered: ScheduleBooking[]; tr
       >
         <span className={cn('h-2 w-2 shrink-0 rounded-full', short ? 'bg-rose-500' : 'bg-slate-400')} />
         <span className={cn('h-0.5 flex-1', short ? 'bg-rose-500' : 'bg-slate-400')} />
+        {showLabel && (
         <span
           className={cn(
-            'absolute bottom-1.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded bg-white/90 px-1 text-[11px] font-bold leading-tight',
+            'absolute bottom-1.5 left-1/2 max-w-full -translate-x-1/2 truncate whitespace-nowrap rounded bg-white/90 px-1 text-[11px] font-bold leading-tight',
             short ? 'text-rose-600' : 'text-slate-600',
           )}
         >
-          {label}
+          {shownLabel}
         </span>
+        )}
       </div>,
     );
   });
@@ -295,8 +308,12 @@ interface TimelineGridProps {
   /** The day shown (yyyy-MM-dd) and the company's time zone, for the live states and the "now" line. */
   date: string;
   timezone: string;
+  /** Each pump's branch timezone, when it differs from the board's: its lane's "now" line follows it. */
+  laneTimezones?: Record<string, string>;
   pumps: PumpLane[];
   bookings: ScheduleBooking[];
+  /** The next day's pours on this day's hours past midnight (24+): a late card that runs into one shows the overlap. */
+  nextDayBookings?: ScheduleBooking[];
   onSlotClick: (pumpId: string, hour: number) => void;
   onBookingClick: (booking: ScheduleBooking) => void;
   onRescheduleBooking: (
@@ -309,8 +326,10 @@ interface TimelineGridProps {
 export function TimelineGrid({
   date,
   timezone,
+  laneTimezones,
   pumps,
   bookings,
+  nextDayBookings = [],
   onSlotClick,
   onBookingClick,
   onRescheduleBooking,
@@ -318,18 +337,52 @@ export function TimelineGrid({
   const volume = useVolumeUnit();
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  // Live board: a clock that ticks every 30 seconds, and fresh data while today is on screen.
+  // The board's clock, for the red "now" line and the live badges. Fresh data comes from LiveUpdates.
   const now = useBoardClock(timezone);
   const isToday = now?.date === date;
-  useLiveRefresh(isToday);
 
-  // Open on the working day (5 AM) instead of midnight; the rest is one scroll away.
-  useEffect(() => {
+  // Restore the dispatcher's horizontal scroll before paint (e.g. returning from an order form),
+  // otherwise open on the working day (5 AM) instead of midnight.
+  useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    const labelWidth = el.querySelector<HTMLElement>('[data-lane-label]')?.offsetWidth ?? 0;
-    el.scrollLeft = ((el.scrollWidth - labelWidth) / TIMELINE_HOURS.length) * FIRST_VISIBLE_HOUR;
-  }, []);
+    const key = `pumpdesk:schedule-scroll:${date}`;
+    let restored = false;
+    try {
+      const saved = sessionStorage.getItem(key);
+      if (saved !== null) {
+        const parsed = Number(saved);
+        if (Number.isFinite(parsed) && parsed >= 0) {
+          el.scrollLeft = parsed;
+          restored = true;
+        }
+      }
+    } catch {
+      // Ignore storage failures in private browsing.
+    }
+    if (!restored) {
+      const labelWidth = el.querySelector<HTMLElement>('[data-lane-label]')?.offsetWidth ?? 0;
+      el.scrollLeft = ((el.scrollWidth - labelWidth) / TIMELINE_HOURS.length) * FIRST_VISIBLE_HOUR;
+    }
+
+    let rafId = 0;
+    const onScroll = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        try {
+          sessionStorage.setItem(key, String(Math.round(el.scrollLeft)));
+        } catch {
+          // Ignore storage failures.
+        }
+      });
+    };
+    el.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      el.removeEventListener('scroll', onScroll);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [date]);
 
   // ── Dragging a card (mouse, or hold-then-drag on a tablet) ──
   const dndId = useId();
@@ -438,6 +491,9 @@ export function TimelineGrid({
           <div className="divide-y divide-slate-200/80">
             {pumps.map((pump) => {
               const pumpBookings = bookings.filter((b) => b.pumpId === pump.id);
+              // A pump in another branch's zone: its lane shows that zone's clock, like its cards.
+              const laneZone = laneTimezones?.[pump.id];
+              const laneNow = now && now.at !== undefined && laneZone && laneZone !== timezone ? boardNowIn(laneZone, now.at) : now;
               const { ordered, trackOf, tracks } = assignTracks(pumpBookings);
 
               return (
@@ -462,6 +518,22 @@ export function TimelineGrid({
                       >
                         {pump.name}
                       </p>
+                      {/* Another branch's truck, here for this branch's jobs: say whose it is */}
+                      {pump.sharedFrom && (
+                        <p className="mt-0.5 truncate text-[10.5px] font-medium text-slate-400" title={`Default branch: ${pump.sharedFrom}`}>
+                          From {pump.sharedFrom}
+                        </p>
+                      )}
+                      {/* A pump in another zone: its yard's clock, since its cards run on that time */}
+                      {laneZone && laneZone !== timezone && now?.at !== undefined && (
+                        <p
+                          className="mt-0.5 truncate text-[11px] font-medium tabular-nums text-slate-500"
+                          title={`${timezoneName(laneZone)}: this pump's jobs run on this clock`}
+                        >
+                          {formatInTimeZone(now.at, laneZone, 'h:mm a')}{' '}
+                          <span className="font-semibold text-orange-600">{timezoneShort(laneZone)}</span>
+                        </p>
+                      )}
                     </div>
                   </div>
 
@@ -470,21 +542,25 @@ export function TimelineGrid({
                     {/* Layer A: 24 hourly cells; an empty one starts a booking */}
                     <div className="grid grid-cols-[repeat(24,minmax(0,1fr))] h-full">
                       {TIMELINE_HOURS.map((slot) => {
-                        const isBooked = pumpBookings.some(
-                          (b) =>
-                            slot.hour >= b.startHour &&
-                            slot.hour < b.startHour + b.durationHours,
-                        );
+                        // Booked if any part of the hour is taken as drawn: the drive line, setup, pour or clean-up.
+                        const isBooked = pumpBookings.some((b) => {
+                          const busyFrom = b.startHour - drawnTravelHours(b.travelMinutes);
+                          return busyFrom < slot.hour + 1 && slot.hour < b.startHour + b.durationHours;
+                        });
 
                         return (
                           <div
                             key={slot.hour}
                             onClick={() =>
-                              !isBooked && !justDragged.current && onSlotClick(pump.id, slot.hour)
+                              !isBooked &&
+                              !justDragged.current &&
+                              onSlotClick(pump.id, pourHourForSlot(slot.hour, pumpBookings, PREP_MINUTES / 60))
                             }
+                            aria-disabled={isBooked || undefined}
                             className={cn(
-                              'border-r border-slate-100 last:border-r-0 relative flex items-center justify-center p-1.5 transition-all cursor-pointer select-none',
-                              !isBooked && 'hover:bg-slate-100/50',
+                              'border-r border-slate-100 last:border-r-0 relative flex items-center justify-center p-1.5 transition-all select-none',
+                              // Over the drive-back line while pointed at, so the line never runs through "Add".
+                              isBooked ? 'cursor-not-allowed' : 'cursor-pointer hover:z-[15] hover:bg-slate-50',
                             )}
                           >
                             {/* Interactive dynamic hover slot for other empty cells */}
@@ -499,7 +575,7 @@ export function TimelineGrid({
                       })}
                     </div>
 
-                    {isToday && now && <NowLine hour={now.hour} variant="lane" />}
+                    {laneNow?.date === date && <NowLine hour={laneNow.hour} variant="lane" />}
 
                     {/* Layer B: Bookings Overlay Grid (Spans across all booked hours) */}
                     <div className={cn('grid h-full absolute inset-0 p-1.5 gap-y-1.5 pointer-events-none z-10', QUARTER_GRID, OVERLAY_ROWS[tracks - 1])}>
@@ -513,6 +589,8 @@ export function TimelineGrid({
                         const actualSpan = spanQuarters / 4;
 
                         const isBeingDragged = draggedBookingId === booking.id;
+                        // Cut at the end of the day: the rest is on tomorrow's board.
+                        const runsPastMidnight = !booking.continuesFromDay && booking.startHour + booking.durationHours > 24;
 
                         // Prep and clean-up sit beside the pour as hatched strips, sized to their share of the card.
                         const stripPercent = (hours: number) =>
@@ -527,11 +605,9 @@ export function TimelineGrid({
                             actualSpan - prepOnBoard - pourOnBoard,
                           ),
                         );
-                        // The pour card itself is what is left after the strips. Under a column and a half it gets the compact layout.
-                        const isNarrow = (actualSpan * (100 - prepPercent - cleanupPercent)) / 100 < 1.5;
 
                         // Another pour on this pump at the same time. Allowed, but worth a second look.
-                        const overlap = findOverlap(pumpBookings, {
+                        const overlap = findOverlap([...pumpBookings, ...nextDayBookings], {
                           pumpId: pump.id,
                           startHour: booking.startHour,
                           durationHours: booking.durationHours,
@@ -543,10 +619,12 @@ export function TimelineGrid({
                         const live = liveStateOf(booking, now);
                         const stage = stageLabelOf(booking, live);
                         const tone = stageToneOf(booking, live);
-                        // Only a job that is really under way fills up; a late one has not started.
-                        const progress = live === 'live' ? progressStepOf(booking, now) : null;
+                        // Only a job that is really under way fills up; a late one, or a crew still at the shop, has not started.
+                        const progress = live === 'live' && booking.fieldStatus !== 'at_shop' ? progressStepOf(booking, now) : null;
 
-                        const cardTooltip = `${booking.customerName}${booking.volumeYards > 0 ? ` • ${volume.format(booking.volumeYards)}` : ''}\nSite: ${booking.jobSiteName}\nOperator: ${booking.operator || "Needs operator"} (${booking.dispatchStatus || "draft"})\nTime: ${timeRangeLabel(booking)} (${booking.durationHours}h)${overlap ? `\nOverlaps ${overlap.customerName} (${overlap.orderNumber}) at ${timeRangeLabel(overlap)}` : ""}\nDrag to reschedule (on a tablet, hold then drag) • Click to view details`;
+                        const cardTooltip = booking.continuesFromDay
+                          ? `${booking.customerName}\nOvernight order: started ${booking.pourTimeLabel ?? ''} the day before, ends ${clockFromHour(booking.durationHours)}.\nClick to view details`
+                          : `${booking.customerName}${booking.volumeYards > 0 ? ` • ${volume.format(booking.volumeYards)}` : ''}\nSite: ${booking.jobSiteName}\nOperator: ${booking.operator || "Needs operator"} (${booking.acknowledgedAt ? `acknowledged ${booking.acknowledgedAt}` : booking.dispatchStatus || "draft"})\nTime: ${timeRangeLabel(booking)} (${booking.durationHours}h)${booking.endsNextDay ? `\nOvernight: ends ${booking.endsNextDay}` : ''}${overlap ? `\nOverlaps ${overlap.customerName} (${overlap.orderNumber}) at ${timeRangeLabel(overlap)}` : ""}\nDrag to reschedule (on a tablet, hold then drag) • Click to view details`;
 
                         return (
                           <DraggableCard
@@ -554,12 +632,15 @@ export function TimelineGrid({
                             key={`${booking.id}-${booking.startHour}`}
                             bookingId={booking.id}
                             isDragging={isBeingDragged}
+                            // The after-midnight part of an overnight order moves with the order, on its own day.
+                            disabled={Boolean(booking.continuesFromDay)}
                             onClick={() => {
                               if (!justDragged.current) onBookingClick(booking);
                             }}
                             className={cn(
                               'pointer-events-auto group relative rounded-lg',
-                              'h-full flex items-stretch cursor-grab active:cursor-grabbing select-none max-w-full min-w-0',
+                              'h-full flex items-stretch select-none max-w-full min-w-0',
+                              booking.continuesFromDay ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing',
                               live === 'late' && 'late-ring',
                               live === 'done' && 'opacity-60 saturate-50 transition-opacity hover:opacity-100 hover:saturate-100',
                               ROW_STARTS[trackOf.get(booking.id) ?? 0],
@@ -580,6 +661,7 @@ export function TimelineGrid({
                                 )}
                               />
                             )}
+                            {booking.continuesFromDay && <MidnightTab side="left" label={`Continues from ${booking.continuesFromDay}`} />}
                             {prepPercent > 0 && (
                               <StripLabel
                                 kind="Setup"
@@ -591,9 +673,12 @@ export function TimelineGrid({
                             )}
                             <div
                               className={cn(
-                                'flex min-w-0 flex-1 flex-col justify-between overflow-hidden rounded-lg border border-l-[3.5px] shadow-2xs group-hover:shadow-md',
-                                isNarrow ? 'p-1.5' : 'p-2.5',
+                                // A size container: the content picks what to show from this box's own width.
+                                '@container flex min-w-0 flex-1 overflow-hidden rounded-lg border border-l-[3.5px] shadow-2xs group-hover:shadow-md',
                                 isBeingDragged && 'border-2 border-brand',
+                                // An overnight card meets a night tab at the midnight edge (drawn beside it).
+                                booking.continuesFromDay && 'rounded-l-none border-l-0',
+                                runsPastMidnight && cleanupPercent === 0 && 'rounded-r-none border-r-0',
                                 live === 'live' && !isBeingDragged && 'live-beam',
                               // Left border status stripe for instantaneous visual scanning
                               !booking.operator && 'border-l-rose-500',
@@ -609,124 +694,21 @@ export function TimelineGrid({
                               overlap && 'bg-red-100 border-red-500 text-red-900 hover:border-red-600',
                               )}
                             >
-                            {/* Row 1: Customer Name & Yards */}
-                            <div className="flex items-center justify-between gap-1 min-w-0">
-                              <div className="flex items-center gap-1 min-w-0 flex-1">
-                                {!isNarrow && (
-                                  <GripVertical className="h-3.5 w-3.5 shrink-0 opacity-60 hover:opacity-100" />
-                                )}
-                                <span
-                                  className={cn(
-                                    'font-bold truncate min-w-0 leading-tight',
-                                    isNarrow ? 'text-xs' : 'text-sm'
-                                  )}
-                                >
-                                  {booking.customerName}
-                                </span>
-                                {booking.linesOnSite && (
-                                  <Zap className="h-3.5 w-3.5 shrink-0 text-red-600" aria-label="Power lines on site" />
-                                )}
-                              </div>
-                              {overlap && (
-                                <Tooltip>
-                                  <TooltipTrigger
-                                    render={
-                                      <span
-                                        aria-label={`Overlaps ${overlap.customerName}`}
-                                        className="inline-flex shrink-0 items-center gap-0.5 rounded bg-red-600 px-1 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white"
-                                      />
-                                    }
-                                  >
-                                    <TriangleAlert className="h-3.5 w-3.5" />
-                                    {!isNarrow && <span>Overlap</span>}
-                                  </TooltipTrigger>
-                                  <TooltipContent side="top">
-                                    Overlaps {overlap.customerName} ({overlap.orderNumber}) at {timeRangeLabel(overlap)}
-                                  </TooltipContent>
-                                </Tooltip>
-                              )}
-                              {booking.hasTicket && (
-                                <span
-                                  className="inline-flex items-center gap-0.5 rounded bg-sky-100 text-sky-800 border border-sky-300/80 px-1 py-0.2 text-[9px] font-bold shrink-0 shadow-2xs"
-                                  title={booking.ticketStatus === 'Reviewed' ? 'Ticket reviewed' : 'Ticket submitted'}
-                                >
-                                  <FileText className="h-2.5 w-2.5" />
-                                  {!isNarrow && <span>{booking.ticketStatus === 'Reviewed' ? 'Reviewed' : 'Ticket'}</span>}
-                                </span>
-                              )}
-                              {booking.volumeYards > 0 && (
-                                <span
-                                  className={cn(
-                                    'font-bold uppercase tracking-wider rounded bg-white/90 shrink-0 shadow-2xs text-slate-800',
-                                    isNarrow ? 'text-[10px] px-1 py-0.2' : 'text-xs px-1.5 py-0.5',
-                                  )}
-                                >
-                                  {isNarrow ? `${booking.volumeYards}${volume.unit === 'meters' ? 'm' : 'y'}` : volume.format(booking.volumeYards)}
-                                </span>
-                              )}
-                            </div>
-
-                            {/* Row 2: Operator • Job Site • Duration */}
-                            {isNarrow ? (
-                              /* Short job: operator and status on one line, the time on its own line below. */
-                              <>
-                                <div className="flex items-center gap-1 text-[11px] mt-0.5 min-w-0">
-                                  <span
-                                    className={cn(
-                                      'h-1.5 w-1.5 rounded-full shrink-0',
-                                      !booking.operator && 'bg-rose-500',
-                                      booking.operator && booking.dispatchStatus === 'dispatched' && 'bg-emerald-500',
-                                      booking.operator && booking.dispatchStatus !== 'dispatched' && 'bg-amber-500 animate-pulse'
-                                    )}
-                                  />
-                                  <span className="truncate text-slate-700 font-semibold min-w-0">
-                                    {booking.operator
-                                      ? booking.operator.split(' ')[0] + (booking.operator.split(' ')[1] ? ` ${booking.operator.split(' ')[1][0]}.` : '')
-                                      : 'No op'}
-                                  </span>
-                                  {/* Short labels here: "Late" instead of "Late · Not On Site". */}
-                                  {live !== 'idle' && <LiveBadge tone={tone} label={live === 'late' ? 'Late' : stage} />}
-                                </div>
-                                <span className="mt-0.5 self-start whitespace-nowrap text-[10.5px] font-bold text-slate-700 bg-white/80 px-1 py-0.2 rounded">
-                                  {timeRangeLabel(booking).replace(' - ', '–')}
-                                </span>
-                              </>
-                            ) : (
-                              /* Standard wide card row */
-                              <div className="flex items-center justify-between gap-1.5 text-xs opacity-90 mt-1 min-w-0">
-                                <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                                  {/* Driver Status Micro Pill */}
-                                  {!booking.operator ? (
-                                    <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[11px] font-bold bg-rose-50 border border-rose-200 text-rose-700 shrink-0 shadow-2xs">
-                                      <span className="h-1.5 w-1.5 rounded-full bg-rose-500 shrink-0" />
-                                      <span>No Operator</span>
-                                    </span>
-                                  ) : booking.dispatchStatus === 'dispatched' ? (
-                                    <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[11px] font-bold bg-emerald-50 border border-emerald-300 text-emerald-800 shrink-0 shadow-2xs">
-                                      <Check className="h-2.5 w-2.5 text-emerald-600 shrink-0" />
-                                      <span className="truncate max-w-[110px]">{booking.operator}</span>
-                                    </span>
-                                  ) : (
-                                    <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[11px] font-bold bg-amber-50 border border-amber-300 border-dashed text-amber-900 shrink-0 shadow-2xs">
-                                      <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse shrink-0" />
-                                      <span className="truncate max-w-[100px]">{booking.operator}</span>
-                                      <span className="text-[10px] opacity-75 font-normal">Draft</span>
-                                    </span>
-                                  )}
-                                  {live !== 'idle' && <LiveBadge tone={tone} label={stage} />}
-                                </div>
-                              </div>
-                            )}
-                            {/* Row 3: pour time, then the site. Kept off row 2 so the status badge never gets squeezed. */}
-                            {!isNarrow && (
-                              <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
-                                <span className="shrink-0 flex items-center gap-0.5 text-[11px] font-semibold text-slate-700 bg-white/70 px-1 rounded">
-                                  <Clock className="h-3 w-3 inline" />
-                                  {timeRangeLabel(booking)}
-                                </span>
-                                <span className="truncate text-xs font-medium text-slate-700">{booking.jobSiteName}</span>
-                              </div>
-                            )}
+                            <TimelineCardContent
+                              booking={booking}
+                              overlap={overlap}
+                              live={live}
+                              stage={stage}
+                              tone={tone}
+                              yardsLong={volume.format(booking.volumeYards)}
+                              yardsShort={`${booking.volumeYards}${volume.unit === 'meters' ? 'm' : 'y'}`}
+                              timeLabel={
+                                booking.continuesFromDay
+                                  ? `${booking.pourTimeLabel ?? ''} - ${clockFromHour(booking.durationHours)}`
+                                  : timeRangeLabel(booking)
+                              }
+                              boardTimezone={timezone}
+                            />
                             </div>
                             {cleanupPercent > 0 && (
                               <StripLabel
@@ -734,9 +716,10 @@ export function TimelineGrid({
                                 range={hourRangeLabel(booking.pourHour + booking.pourHours, booking.startHour + booking.durationHours)}
                                 percent={cleanupPercent}
                                 hours={booking.startHour + booking.durationHours - (booking.pourHour + booking.pourHours)}
-                                className="rounded-r-lg"
+                                className={runsPastMidnight ? undefined : 'rounded-r-lg'}
                               />
                             )}
+                            {runsPastMidnight && <MidnightTab side="right" label={`Continues on ${booking.endsNextDay ?? 'the next day'}`} />}
                           </DraggableCard>
                         );
                       })}
@@ -784,5 +767,24 @@ export function TimelineGrid({
     </DragOverlay>
     </DndContext>
     </TooltipProvider>
+  );
+}
+
+/**
+ * The night tab on the midnight edge of an overnight card: a chevron pointing to the day the
+ * order carries on to (right) or came from (left), like a page that turns over.
+ */
+function MidnightTab({ side, label }: { side: 'left' | 'right'; label: string }) {
+  const Icon = side === 'right' ? ChevronRight : ChevronLeft;
+  return (
+    <span
+      aria-label={label}
+      className={cn(
+        'flex w-4 shrink-0 items-center justify-center bg-slate-800 text-amber-300 shadow-2xs',
+        side === 'right' ? 'rounded-r-lg' : 'rounded-l-lg',
+      )}
+    >
+      <Icon className="h-3.5 w-3.5" strokeWidth={3} />
+    </span>
   );
 }

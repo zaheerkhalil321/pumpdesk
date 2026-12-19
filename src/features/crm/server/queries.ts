@@ -2,6 +2,8 @@ import 'server-only';
 
 import { z } from 'zod';
 
+import { groupBy } from '@/lib/group-by';
+import { readAll } from '@/server/read-all';
 import { createClient } from '@/server/supabase';
 import { requireSession } from '@/server/session';
 import {
@@ -30,33 +32,28 @@ import type {
 
 const isUuid = (value: string) => z.string().uuid().safeParse(value).success;
 
-function group<T>(rows: T[], key: (row: T) => string | null): Map<string, T[]> {
-  const map = new Map<string, T[]>();
-  for (const row of rows) {
-    const k = key(row);
-    if (!k) continue;
-    map.set(k, [...(map.get(k) ?? []), row]);
-  }
-  return map;
-}
-
 export async function listCustomers(): Promise<CustomerItem[]> {
   const session = await requireSession();
   const supabase = await createClient();
 
   const [customers, links, contacts, sites] = await Promise.all([
-    supabase.from('customers').select(CUSTOMER_COLUMNS).eq('is_active', true).order('business_name'),
-    supabase.from('customer_contact_links').select(LINK_COLUMNS),
-    supabase.from('contacts').select(CONTACT_COLUMNS).is('deleted_at', null),
-    supabase.from('job_sites').select('customer_id').eq('is_active', true),
+    readAll((from, to) =>
+      supabase.from('customers').select(CUSTOMER_COLUMNS).eq('is_active', true).order('business_name').order('id').range(from, to),
+    ),
+    readAll((from, to) => supabase.from('customer_contact_links').select(LINK_COLUMNS).order('id').range(from, to)),
+    readAll((from, to) =>
+      supabase.from('contacts').select(CONTACT_COLUMNS).is('deleted_at', null).order('id').range(from, to),
+    ),
+    readAll((from, to) =>
+      supabase.from('job_sites').select('customer_id').eq('is_active', true).order('id').range(from, to),
+    ),
   ]);
-  if (customers.error) throw customers.error;
 
-  const linksByCustomer = group<LinkRow>(links.data ?? [], (l) => l.customer_id);
-  const contactsById = new Map<string, ContactRow>((contacts.data ?? []).map((c) => [c.id, c]));
-  const siteCounts = group(sites.data ?? [], (s) => s.customer_id);
+  const linksByCustomer = groupBy<LinkRow>(links, (l) => l.customer_id);
+  const contactsById = new Map<string, ContactRow>(contacts.map((c) => [c.id, c]));
+  const siteCounts = groupBy(sites, (s) => s.customer_id);
 
-  return (customers.data ?? []).map((row) =>
+  return customers.map((row) =>
     mapCustomerListItem(
       row,
       linksByCustomer.get(row.id) ?? [],
@@ -70,13 +67,10 @@ export async function listCustomers(): Promise<CustomerItem[]> {
 export async function listCustomerOptions(): Promise<CustomerOption[]> {
   await requireSession();
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from('customers')
-    .select('id, business_name')
-    .eq('is_active', true)
-    .order('business_name');
-  if (error) throw error;
-  return (data ?? []).map((c) => ({ value: c.id, label: c.business_name }));
+  const customers = await readAll((from, to) =>
+    supabase.from('customers').select('id, business_name').eq('is_active', true).order('business_name').order('id').range(from, to),
+  );
+  return customers.map((c) => ({ value: c.id, label: c.business_name }));
 }
 
 export async function getCustomer(id: string): Promise<CustomerDetail | null> {
@@ -97,11 +91,14 @@ export async function getCustomer(id: string): Promise<CustomerDetail | null> {
     supabase.from('customer_contact_links').select(LINK_COLUMNS).eq('customer_id', id),
     supabase.from('job_sites').select(JOB_SITE_COLUMNS).eq('customer_id', id).eq('is_active', true).order('name'),
   ]);
+  if (links.error) throw links.error;
+  if (sites.error) throw sites.error;
 
   const contactIds = (links.data ?? []).map((l) => l.contact_id);
   const contacts = contactIds.length
     ? await supabase.from('contacts').select(CONTACT_COLUMNS).in('id', contactIds).eq('is_active', true)
-    : { data: [] as ContactRow[] };
+    : { data: [] as ContactRow[], error: null };
+  if (contacts.error) throw contacts.error;
   const contactsById = new Map<string, ContactRow>((contacts.data ?? []).map((c) => [c.id, c]));
 
   return mapCustomerDetail(
@@ -133,16 +130,19 @@ export async function listContacts(): Promise<ContactItem[]> {
   const supabase = await createClient();
 
   const [contacts, links, customers] = await Promise.all([
-    supabase.from('contacts').select(CONTACT_COLUMNS).is('deleted_at', null).order('first_name'),
-    supabase.from('customer_contact_links').select(LINK_COLUMNS),
-    supabase.from('customers').select('id, business_name').eq('is_active', true),
+    readAll((from, to) =>
+      supabase.from('contacts').select(CONTACT_COLUMNS).is('deleted_at', null).order('first_name').order('id').range(from, to),
+    ),
+    readAll((from, to) => supabase.from('customer_contact_links').select(LINK_COLUMNS).order('id').range(from, to)),
+    readAll((from, to) =>
+      supabase.from('customers').select('id, business_name').eq('is_active', true).order('id').range(from, to),
+    ),
   ]);
-  if (contacts.error) throw contacts.error;
 
-  const linksByContact = group<LinkRow>(links.data ?? [], (l) => l.contact_id);
-  const customersById = new Map((customers.data ?? []).map((c) => [c.id, c]));
+  const linksByContact = groupBy<LinkRow>(links, (l) => l.contact_id);
+  const customersById = new Map(customers.map((c) => [c.id, c]));
 
-  return (contacts.data ?? []).map((c) =>
+  return contacts.map((c) =>
     mapContactItem(c, linksByContact.get(c.id) ?? [], customersById, session.timezone),
   );
 }
@@ -161,13 +161,20 @@ export async function getContact(id: string): Promise<ContactItem | null> {
   if (error) throw error;
   if (!contact) return null;
 
-  const [links, customers] = await Promise.all([
-    supabase.from('customer_contact_links').select(LINK_COLUMNS).eq('contact_id', id),
-    supabase.from('customers').select('id, business_name').eq('is_active', true),
-  ]);
-  const customersById = new Map((customers.data ?? []).map((c) => [c.id, c]));
+  const { data: links, error: linksError } = await supabase
+    .from('customer_contact_links')
+    .select(LINK_COLUMNS)
+    .eq('contact_id', id);
+  if (linksError) throw linksError;
+  const { data: customers, error: customersError } = await supabase
+    .from('customers')
+    .select('id, business_name')
+    .in('id', links.map((link) => link.customer_id))
+    .eq('is_active', true);
+  if (customersError) throw customersError;
+  const customersById = new Map(customers.map((c) => [c.id, c]));
 
-  return mapContactItem(contact, links.data ?? [], customersById, session.timezone);
+  return mapContactItem(contact, links, customersById, session.timezone);
 }
 
 export async function listJobSites(customerId: string): Promise<JobSiteItem[]> {

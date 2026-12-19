@@ -17,6 +17,7 @@ import {
   updateContactLinkSchema,
   updateContactSchema,
   updateCustomerSchema,
+  setCustomerSignatureSchema,
   updateJobSiteSchema,
 } from '@/features/crm/schemas';
 import { coordsColumns } from '@/features/places/coords';
@@ -51,9 +52,12 @@ function customerAddressColumns(input: {
   billingCity?: string | null;
   billingState?: string | null;
   billingPostalCode?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
 }) {
   const same = input.billingSameAsAddress;
   return {
+    ...coordsColumns(input.latitude, input.longitude),
     address_line_1: input.addressLine1 ?? null,
     city: input.city ?? null,
     state: input.state ?? null,
@@ -79,6 +83,7 @@ export const createCustomer = authedAction({
         extra_emails: input.extraEmails,
         ...customerAddressColumns(input),
         status: input.status,
+        require_signature: input.requireSignature,
       })
       .select('id')
       .single();
@@ -128,6 +133,7 @@ export const updateCustomer = authedAction({
         extra_emails: input.extraEmails,
         ...customerAddressColumns(input),
         status: input.status,
+        require_signature: input.requireSignature,
       })
       .eq('id', input.id)
       .eq('version', input.version)
@@ -137,6 +143,23 @@ export const updateCustomer = authedAction({
 
     revalidateCrm(input.id);
     return { id: input.id, version: data[0].version };
+  },
+});
+
+/** The signature switch on a customer's page: turns "signature on work tickets" on or off. */
+export const setCustomerSignature = authedAction({
+  schema: setCustomerSignatureSchema,
+  roles: CRM_EDITORS,
+  run: async ({ input, supabase }) => {
+    const { data, error } = await supabase
+      .from('customers')
+      .update({ require_signature: input.requireSignature })
+      .eq('id', input.id)
+      .select('id');
+    if (error) throw error;
+    if (!data || data.length === 0) throw new NotFoundError();
+    revalidateCrm(input.id);
+    return { id: input.id };
   },
 });
 

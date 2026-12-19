@@ -55,9 +55,14 @@ export type CustomerDetail = {
   city: string;
   state: string;
   postalCode: string;
+  /** The address's map point from Google, or null. */
+  latitude: number | null;
+  longitude: number | null;
   address: string;
   /** True when bills go to the address above. */
   billingSameAsAddress: boolean;
+  /** Work tickets need the customer's signature; false, the phone app skips that step. */
+  requireSignature: boolean;
   billingAddressLine1: string;
   billingCity: string;
   billingState: string;

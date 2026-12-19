@@ -1,7 +1,7 @@
 import { formatInTimeZone } from 'date-fns-tz';
 
 import type { NotificationEvent } from '@/features/notifications/events';
-import { formatVolume, type VolumeUnit } from '@/features/company/volume';
+import type { VolumeUnit } from '@/features/company/volume';
 
 /** Long enough for a short message, short enough to stay one or two text segments. */
 export const NOTIFICATION_TEXT_MAX = 320;
@@ -35,14 +35,16 @@ function greeting(data: NotificationTextData): string {
   return `Hi ${data.recipientName.trim()}`;
 }
 
-function number(value: number): string {
-  return String(Math.round(value * 10) / 10);
+/** The site address without a trailing country ("…, ME 04864, USA" → "…, ME 04864"). */
+function siteWithoutCountry(label: string): string {
+  return label.trim().replace(/,\s*(USA|US|United States( of America)?)\.?$/i, '');
 }
 
+/** Jessie's wording: "your concrete pump is confirmed for Thu, Dec 17 at 8:00 AM, <site>", no order number or country. */
 function orderConfirmation(data: NotificationTextData): string {
-  const when = `${formatInTimeZone(data.scheduledStart, data.timezone, 'EEE MMM d')} at ${formatInTimeZone(data.scheduledStart, data.timezone, 'h:mm a')}`;
+  const when = `${formatInTimeZone(data.scheduledStart, data.timezone, 'EEE, MMM d')} at ${formatInTimeZone(data.scheduledStart, data.timezone, 'h:mm a')}`;
   return sign(
-    `${greeting(data)}, your concrete pump for ${data.jobNumber} is confirmed for ${when}, ${clip(data.siteLabel, 80)}.`,
+    `${greeting(data)}, your concrete pump is confirmed for ${when}, ${clip(siteWithoutCountry(data.siteLabel), 80)}.`,
     data,
   );
 }
@@ -59,22 +61,18 @@ function confirmationRequest(data: NotificationTextData): string | null {
   return `${head} Review the job details and confirm here: ${data.confirmationLink} Reply STOP to opt out.`;
 }
 
-/** "Rob Black is on the way to 24 Main St, Rockland with your pump", or just "your pump is on the way". */
+/**
+ * Jessie's wording: "Rob is on the way to 24 Main St, Rockland with your pump for your pour at 8:00 AM".
+ * Operator first name only, no country, no order number.
+ */
 function pumpEnRoute(data: NotificationTextData): string {
-  const site = clip(data.siteLabel, 80);
-  const operator = data.operatorName?.trim();
+  const site = clip(siteWithoutCountry(data.siteLabel), 80);
+  const operator = data.operatorName?.trim().split(/\s+/)[0];
+  const time = formatInTimeZone(data.scheduledStart, data.timezone, 'h:mm a');
   const body = operator
-    ? `${greeting(data)}, ${operator} is on the way to ${site} with your pump for ${data.jobNumber}.`
-    : `${greeting(data)}, your pump for ${data.jobNumber} is on the way to ${site}.`;
+    ? `${greeting(data)}, ${operator} is on the way to ${site} with your pump for your pour at ${time}.`
+    : `${greeting(data)}, your pump is on the way to ${site} for your pour at ${time}.`;
   return sign(body, data);
-}
-
-function workTicketReview(data: NotificationTextData): string {
-  const parts: string[] = [];
-  if (data.yardsPumped !== null) parts.push(`${formatVolume(Number(number(data.yardsPumped)), data.volumeUnit ?? 'yards')} pumped`);
-  if (data.pumpHours !== null) parts.push(`${number(data.pumpHours)} pump hours`);
-  const detail = parts.length > 0 ? `: ${parts.join(', ')}` : '';
-  return sign(`${greeting(data)}, the pour for ${data.jobNumber} is done${detail}. Thank you!`, data);
 }
 
 /** The text for one of the automatic messages, or null for a message that is not sent yet. */
@@ -91,7 +89,8 @@ export function renderNotificationText(event: NotificationEvent, data: Notificat
     case 'pump_en_route':
       return clip(pumpEnRoute(data), NOTIFICATION_TEXT_MAX);
     case 'work_ticket_review':
-      return clip(workTicketReview(data), NOTIFICATION_TEXT_MAX);
+      // Not sent any more (Jessie): the customer gets no pour summary text when the ticket is submitted.
+      return null;
     default:
       return null;
   }

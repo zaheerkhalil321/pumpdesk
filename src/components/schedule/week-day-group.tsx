@@ -4,8 +4,8 @@ import { addDays, format } from "date-fns";
 import { formatInTimeZone } from "date-fns-tz";
 import type { DayCounts } from "@/features/orders/types";
 import { cn } from "@/lib/utils";
+import { useCompanyTimezone } from "@/components/providers/timezone-provider";
 
-const TIMEZONE = "America/Chicago";
 const ISO = "yyyy-MM-dd";
 
 interface WeekDayGroupProps {
@@ -23,8 +23,9 @@ interface WeekDayGroupProps {
 
 /** Mon to Sun of one week. Each day shows its date and, under it, how many jobs it has (if any). */
 export function WeekDayGroup({ weekStart, selectedIso, onDateChange, counts, countsKnown, className }: WeekDayGroupProps) {
+  const timezone = useCompanyTimezone();
   const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
-  const todayIso = formatInTimeZone(new Date(), TIMEZONE, ISO);
+  const todayIso = formatInTimeZone(new Date(), timezone, ISO);
 
   return (
     <div className={cn("grid grid-cols-7 gap-1", className)}>

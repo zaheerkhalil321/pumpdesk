@@ -19,6 +19,7 @@ import {
 } from '@/features/fleet/schemas';
 import type { OperatorEmergencyContact } from '@/features/fleet/types';
 import { reportAction } from '@/lib/action-feedback';
+import { useHoldLiveUpdates } from '@/components/providers/live-updates';
 import { cn } from '@/lib/utils';
 
 interface EmergencyContactDialogProps {
@@ -49,6 +50,7 @@ export function EmergencyContactDialog({
   contact,
   onSaved,
 }: EmergencyContactDialogProps) {
+  useHoldLiveUpdates(open);
   const {
     register,
     control,
@@ -143,7 +145,6 @@ export function EmergencyContactDialog({
             <FormField
               id="emergency-relationship"
               label="Relationship"
-              hint="Optional. Pick one or type your own."
               error={errors.relationship?.message}
             >
               <div className="space-y-2.5">

@@ -14,31 +14,23 @@ import {
   ModalCloseButton,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import {
-  MapPin,
-  Phone,
-  MessageSquare,
-  ArrowUpRight,
-  Zap,
-  User,
-  UserCheck,
-  Send,
-  Check,
-  TriangleAlert,
-  Trash2,
-} from 'lucide-react';
+import { ArrowUpRight, Check, CheckCheck, MapPin, MessageSquare, Moon, Phone, Send, Trash2, TriangleAlert, User, UserCheck, Zap } from 'lucide-react';
 import Link from 'next/link';
 import { ScheduleBooking, PumpLane } from './schedule-types';
 import { updateOrder } from '@/features/orders/server/actions';
-import { QUARTER_HOUR_CLOCKS, clockFromHour } from '@/features/orders/mappers';
+import { QUARTER_HOUR_CLOCKS, toInstant } from '@/features/orders/mappers';
+import { clashTimeLabel } from '@/features/orders/conflicts';
 import { reportAction } from '@/lib/action-feedback';
 import type { OrderFormOperator } from '@/features/orders/types';
 import { toast } from 'sonner';
 import { AppSelect, SelectOption } from '@/components/ui/app-select';
+import { scheduleReturnParams, type ScheduleReturn } from '@/lib/schedule-return';
 import { cn } from '@/lib/utils';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { useVolumeUnit } from '@/components/providers/volume-unit-provider';
 import { DeleteOrderConfirmDialog } from '@/components/orders/delete-order-confirm-dialog';
+import { SendConfirmationButton } from '@/components/orders/send-confirmation-button';
+import { CrewStatusRow } from '@/components/schedule/crew-status-row';
 
 interface OrderDossierModalProps {
   isOpen: boolean;
@@ -54,6 +46,10 @@ interface OrderDossierModalProps {
   onOpenOrder?: (booking: ScheduleBooking) => void;
   /** Owners and admins see "Delete order" in the footer. */
   canDelete?: boolean;
+  /** The board's timezone, for the crew's live status. */
+  timezone: string;
+  /** The board this popup is open on, so Back from the order returns to it. */
+  board: ScheduleReturn;
 }
 
 export function OrderDossierModal({
@@ -66,8 +62,11 @@ export function OrderDossierModal({
   overlapWith,
   onOpenOrder,
   canDelete = false,
+  timezone,
+  board,
 }: OrderDossierModalProps) {
   const [isDeleteOpen, setIsDeleteOpen] = React.useState(false);
+  const [nowMs] = React.useState(() => Date.now());
   const volume = useVolumeUnit();
   const router = useRouter();
   const [isSaving, startSaving] = React.useTransition();
@@ -118,11 +117,14 @@ export function OrderDossierModal({
 
   // The dispatch state, as a small pill next to the order number.
   const dispatchPill = isDispatched
-    ? { label: 'Dispatched', className: 'bg-emerald-50 text-emerald-800 border-emerald-200' }
+    ? { label: booking.acknowledgedAt ? 'Acknowledged' : 'Dispatched', className: 'bg-emerald-50 text-emerald-800 border-emerald-200' }
     : operatorDisplayName
       ? { label: 'Awaiting dispatch', className: 'bg-slate-100 text-slate-700 border-slate-200' }
       : { label: 'Needs operator', className: 'bg-rose-50 text-rose-700 border-rose-200' };
   const notConfirmed = booking.bookingStatus === 'pending' || booking.bookingStatus === 'inspection_pending';
+  const orderTz = booking.timezone ?? timezone;
+  const isUpcoming =
+    !booking.serviceDate || !pourTimeStr || toInstant(booking.serviceDate, pourTimeStr, orderTz).getTime() > nowMs;
   const operatorFirstName = operatorDisplayName.split(' ')[0] || operatorDisplayName;
   const pumpLine = [assignedPump ? `Pump ${assignedPump.code}` : pumpCode, assignedPump?.boomLength].filter(Boolean).join(' · ');
 
@@ -238,18 +240,25 @@ export function OrderDossierModal({
               {notConfirmed && (
                 <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
                   {/* Same words as the order's Status, so the popup and the order form agree. */}
-                  {booking.bookingStatus === 'inspection_pending' ? 'Inspection pending' : 'Pending'}
+                  Pending
                 </span>
               )}
             </div>
             <p className="text-xs text-slate-500 font-medium">
-              {[booking.pourType, booking.volumeYards ? volume.format(booking.volumeYards) : '', serviceDateLabel]
+              {[
+                booking.pourType && booking.pipeFittingSize
+                  ? `${booking.pourType} (${booking.pipeFittingSize})`
+                  : booking.pourType,
+                booking.volumeYards ? volume.format(booking.volumeYards) : '', serviceDateLabel]
                 .filter(Boolean)
                 .join(' • ')}
             </p>
           </DialogHeader>
           <DialogClose render={<ModalCloseButton size="sm" />} />
         </div>
+
+        {/* ── Where the crew is now, from the operator app ── */}
+        <CrewStatusRow booking={booking} timezone={timezone} />
 
         {/* ── Overlap warning: allowed, but worth a second look ── */}
         {overlapWith && (
@@ -258,8 +267,7 @@ export function OrderDossierModal({
               <TriangleAlert className="mt-px h-4 w-4 shrink-0 text-red-600" />
               <span>
                 <span className="font-bold">Overlap.</span> {overlapWith.customerName} ({overlapWith.orderNumber}) is on
-                this pump from {clockFromHour(overlapWith.startHour)} to{' '}
-                {clockFromHour(overlapWith.startHour + overlapWith.durationHours)}.
+                this pump {clashTimeLabel(overlapWith)}.
               </span>
             </div>
             {onOpenOrder && (
@@ -318,6 +326,12 @@ export function OrderDossierModal({
               contentClassName="max-h-64"
             />
           </div>
+          {booking.endsNextDay && (
+            <div className="col-span-2 flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+              <Moon className="h-3.5 w-3.5 shrink-0" />
+              Overnight · ends {booking.endsNextDay}
+            </div>
+          )}
         </div>
 
         {/* ── Operator and dispatch ── */}
@@ -375,10 +389,19 @@ export function OrderDossierModal({
             {isDispatched ? (
               <div className="flex items-center justify-between p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs">
                 <div className="flex items-center gap-2">
-                  <Check className="h-4 w-4 text-emerald-600 shrink-0" />
-                  <span className="font-bold text-emerald-900">
-                    Dispatched to {operatorFirstName} {booking.dispatchedAt ? `• ${booking.dispatchedAt}` : ''}
-                  </span>
+                  {booking.acknowledgedAt ? (
+                    <CheckCheck className="h-4 w-4 text-emerald-600 shrink-0" />
+                  ) : (
+                    <Check className="h-4 w-4 text-emerald-600 shrink-0" />
+                  )}
+                  <div className="min-w-0">
+                    <p className="font-bold text-emerald-900">
+                      Dispatched to {operatorFirstName} {booking.dispatchedAt ? `• ${booking.dispatchedAt}` : ''}
+                    </p>
+                    <p className="text-emerald-800">
+                      {booking.acknowledgedAt ? `Acknowledged ${booking.acknowledgedAt}` : 'Not acknowledged yet'}
+                    </p>
+                  </div>
                 </div>
                 <button
                   type="button"
@@ -451,6 +474,15 @@ export function OrderDossierModal({
           </div>
         )}
 
+        {notConfirmed && isUpcoming && booking.jobId && booking.orderNumber && (
+          <SendConfirmationButton
+            jobId={booking.jobId}
+            orderNumber={booking.orderNumber}
+            timezone={orderTz}
+            className="rounded-xl"
+          />
+        )}
+
         {/* ── Footer: Quick edit | Open order ── */}
         <div className="flex items-center justify-between border-t border-slate-100 pt-3">
           <button
@@ -474,7 +506,7 @@ export function OrderDossierModal({
             </button>
           )}
           <Link
-            href={`/orders/${booking.orderNumber}?from=schedule`}
+            href={`/orders/${booking.orderNumber}?${new URLSearchParams(scheduleReturnParams(board)).toString()}`}
             onClick={() => onOpenChange(false)}
             className="inline-flex items-center gap-1 text-sm font-semibold text-brand hover:underline"
           >

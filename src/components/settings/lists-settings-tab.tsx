@@ -177,7 +177,6 @@ export function ListsSettingsTab({ suppliers, inventory, pourTypes, tags, useCou
 
                   <div className="text-xs text-slate-600 space-y-0.5">
                     <div><span className="text-slate-400">Phone:</span> {supplier.phone || '-'}</div>
-                    <div className="truncate"><span className="text-slate-400">Email:</span> {supplier.email || '-'}</div>
                   </div>
 
                   <div className="pt-1 flex items-center justify-end">
@@ -203,7 +202,6 @@ export function ListsSettingsTab({ suppliers, inventory, pourTypes, tags, useCou
                   <tr className="border-b border-slate-200/80 bg-slate-50/60 text-slate-500 font-semibold">
                     <th className="py-3 px-4 sm:px-6">Supplier</th>
                     <th className="py-3 px-4 sm:px-6">Dispatch phone</th>
-                    <th className="py-3 px-4 sm:px-6">Email</th>
                     <th className="py-3 px-4 sm:px-6">Status</th>
                     <th className="py-3 px-4 sm:px-6 text-right">Actions</th>
                   </tr>
@@ -220,9 +218,6 @@ export function ListsSettingsTab({ suppliers, inventory, pourTypes, tags, useCou
                       </td>
                       <td className="py-3.5 px-4 sm:px-6 text-slate-600">
                         {supplier.phone || '-'}
-                      </td>
-                      <td className="py-3.5 px-4 sm:px-6 text-slate-600">
-                        {supplier.email || '-'}
                       </td>
                       <td className="py-3.5 px-4 sm:px-6">
                         <span

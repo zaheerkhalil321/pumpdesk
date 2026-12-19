@@ -13,6 +13,8 @@ interface TicketSignatureProps {
   signedLabel: string | null;
   /** Highlights missing signature in amber when the ticket awaits office review. */
   needsReview?: boolean;
+  /** The customer signs work tickets. When they do not, no signature is expected, so none is flagged. */
+  signatureRequired?: boolean;
 }
 
 /**
@@ -25,12 +27,16 @@ export function TicketSignature({
   hasSignature,
   signedLabel,
   needsReview = false,
+  signatureRequired = true,
 }: TicketSignatureProps) {
   const [url, setUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
 
   if (!hasSignature) {
+    if (!signatureRequired) {
+      return <p className="text-xs text-slate-500">Not needed. This customer does not sign work tickets.</p>;
+    }
     if (needsReview) {
       return (
         <div className="flex items-start gap-2.5 rounded-xl border border-amber-200/90 bg-amber-50/70 px-3.5 py-2.5 text-xs text-amber-900">

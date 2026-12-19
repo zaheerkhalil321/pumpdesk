@@ -90,7 +90,7 @@ select is(pg_temp.q($$select company_id::text from public.employee_time_entries 
   'b0000000-0000-4000-8000-000000000002', 'with his own company on the row');
 set local request.jwt.claims = '{"sub": "c7000000-0000-4000-8000-000000000003", "role": "authenticated"}';
 select throws_ok($$select public.clock_in(now())$$, '42501', 'not_operator', 'an inactive employee is refused');
-set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000003", "role": "authenticated"}';
+set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000003", "aal": "aal2", "role": "authenticated"}';
 select throws_ok($$select public.clock_in(now())$$, '42501', 'not_operator', 'an office user is not an operator');
 
 -- 6. Table access: office reads, operators do not

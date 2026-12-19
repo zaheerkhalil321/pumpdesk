@@ -12,7 +12,7 @@ end $f$;
 
 -- 1. Test Co cannot see, update or link Midcoast data
 set local role authenticated;
-set local request.jwt.claims = '{"sub": "d0000000-0000-4000-8000-000000000001", "role": "authenticated"}';
+set local request.jwt.claims = '{"sub": "d0000000-0000-4000-8000-000000000001", "aal": "aal2", "role": "authenticated"}';
 select is((select count(*) from public.customers), 2::bigint, 'test-co sees only its 2 customers');
 select is((select count(*) from public.contacts), 2::bigint, 'test-co sees only its 2 contacts');
 select is((select count(*) from public.job_sites), 2::bigint, 'test-co sees only its 2 job sites');
@@ -33,14 +33,14 @@ select throws_ok(
   '23503', null, 'job site cannot point at another company''s customer');
 
 -- 3. read_only can read, not write
-set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000006", "role": "authenticated"}';
+set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000006", "aal": "aal2", "role": "authenticated"}';
 select is((select count(*) from public.customers), 8::bigint, 'read_only can read customers');
 select throws_ok($$insert into public.customers (business_name) values ('Nope')$$, '42501', null, 'read_only cannot insert');
 select throws_ok($$update public.customers set tier = 'x' where id = 'e1000000-0000-4000-8000-000000000101'$$,
   '42501', null, 'read_only cannot update');
 
 -- 4. No deletes on core tables, for anyone
-set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000001", "role": "authenticated"}';
+set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000001", "aal": "aal2", "role": "authenticated"}';
 select throws_ok($$delete from public.customers$$, '42501', null, 'owner cannot delete customers');
 select throws_ok($$delete from public.contacts$$, '42501', null, 'owner cannot delete contacts');
 select throws_ok($$delete from public.job_sites$$, '42501', null, 'owner cannot delete job sites');
@@ -48,7 +48,7 @@ select lives_ok($$delete from public.customer_contact_links where contact_id = '
   'owner can unlink a contact');
 
 -- 5. Version check
-set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000003", "role": "authenticated"}';
+set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000003", "aal": "aal2", "role": "authenticated"}';
 select is(pg_temp.rows_affected($q$update public.customers set tier = 'Stale' where id = 'e1000000-0000-4000-8000-000000000101' and version = 99$q$),
   0::bigint, 'stale version updates 0 rows');
 select is(pg_temp.rows_affected($q$update public.customers set tier = 'Gold' where id = 'e1000000-0000-4000-8000-000000000101' and version = 1$q$),

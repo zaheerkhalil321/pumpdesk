@@ -79,6 +79,12 @@ export const updatePumpSchema = z.object({ id: uuid, ...pumpFields }).refine(
 
 export const deletePumpSchema = z.object({ id: uuid });
 
+/** The quick branch editor on a pump: the branch it belongs to. */
+export const setPumpBranchSchema = z.object({
+  id: uuid,
+  branchId: uuid.nullable(),
+});
+
 export const deleteOperatorSchema = z.object({ id: uuid });
 
 /** Most people list one or two; the cap keeps the card short. */

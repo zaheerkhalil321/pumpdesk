@@ -53,7 +53,7 @@ select throws_ok($$ select public.get_confirmation('x') $$, '42501', null, 'the 
 select throws_ok($$ select public.respond_to_confirmation('x', 'confirmed', '', '') $$, '42501', null, 'or answer them');
 reset role;
 set local role authenticated;
-set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000003", "role": "authenticated"}';
+set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000003", "aal": "aal2", "role": "authenticated"}';
 select throws_ok($$ select public.issue_confirmation_link('20000000-0000-4000-8000-000000000001') $$, '42501', null,
   'a signed-in user cannot make links');
 reset role;
@@ -103,13 +103,13 @@ select is((select count(*) from public.notification_deliveries where job_id = '2
 
 -- 8. "Send now" from the dashboard
 set local role authenticated;
-set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000003", "role": "authenticated"}';
+set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000003", "aal": "aal2", "role": "authenticated"}';
 select is((public.request_customer_confirmation('20000000-0000-4000-8000-000000000006') ->> 'queued')::boolean, true,
   'a dispatcher can send the request now');
-set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000005", "role": "authenticated"}';
+set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000005", "aal": "aal2", "role": "authenticated"}';
 select throws_ok($$ select public.request_customer_confirmation('20000000-0000-4000-8000-000000000006') $$, '42501', null,
   'an accountant cannot');
-set local request.jwt.claims = '{"sub": "d0000000-0000-4000-8000-000000000001", "role": "authenticated"}';
+set local request.jwt.claims = '{"sub": "d0000000-0000-4000-8000-000000000001", "aal": "aal2", "role": "authenticated"}';
 select throws_ok($$ select public.request_customer_confirmation('20000000-0000-4000-8000-000000000006') $$, 'P0002', null,
   'another company cannot touch the order');
 reset role;

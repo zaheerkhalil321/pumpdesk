@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import type { NavCounts } from "@/features/orders/types";
 import type { Workspace } from "@/features/branches/types";
 import type { VolumeUnit } from "@/features/company/volume";
+import { TimezoneProvider } from "@/components/providers/timezone-provider";
 import { VolumeUnitProvider } from "@/components/providers/volume-unit-provider";
 import { CompanyBrandThemeSync } from "@/components/providers/brand-theme-provider";
 import type { BrandTheme } from "@/features/company/brand-theme";
@@ -66,6 +67,7 @@ export function AppShell({
   workspace,
   volumeUnit,
   brandTheme,
+  timezone,
 }: {
   children: React.ReactNode;
   navCounts: NavCounts;
@@ -73,14 +75,18 @@ export function AppShell({
   workspace: Workspace;
   volumeUnit: VolumeUnit;
   brandTheme: BrandTheme;
+  /** The company's timezone, from its main branch. */
+  timezone: string;
 }) {
   return (
     <MotionProvider>
       <SettingsProvider>
         <CompanyBrandThemeSync theme={brandTheme} />
-        <VolumeUnitProvider unit={volumeUnit}>
-          <AppShellInner navCounts={navCounts} logoUrl={logoUrl} workspace={workspace}>{children}</AppShellInner>
-        </VolumeUnitProvider>
+        <TimezoneProvider timezone={timezone}>
+          <VolumeUnitProvider unit={volumeUnit}>
+            <AppShellInner navCounts={navCounts} logoUrl={logoUrl} workspace={workspace}>{children}</AppShellInner>
+          </VolumeUnitProvider>
+        </TimezoneProvider>
       </SettingsProvider>
     </MotionProvider>
   );

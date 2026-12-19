@@ -4,6 +4,8 @@
  */
 export type TicketState = 'in_progress' | 'needs_review' | 'reviewed';
 
+export type TicketPaymentMethod = 'none' | 'cash' | 'check';
+
 /** One work ticket with what the office needs to check it. Times are ISO strings (UTC). */
 export interface TicketItem {
   id: string;
@@ -26,14 +28,20 @@ export interface TicketItem {
   pumpId: string | null;
   pumpCode: string;
   state: TicketState;
+  /** The order was cancelled after the ticket came in: there is nothing left to review or reopen. */
+  orderCancelled: boolean;
   arrivedAt: string | null;
   startedPourAt: string | null;
   finishedPourAt: string | null;
   departedAt: string | null;
   /** Start to end of the pour, in hours; null until both are set. */
   pumpHours: number | null;
-  /** Arrived to departed, in hours; null until both are set. */
+  /** When Total on site starts: the arrival, but not before the order's arrive-by time (see onSiteStartOf). */
+  onSiteStartAt: string | null;
+  /** onSiteStartAt to departed, in hours; null until both are set. */
   onSiteHours: number | null;
+  /** The pump's minimum hours (its own, else the company default); null without a pump. */
+  minimumHours: number | null;
   estimatedYards: number;
   yardsPumped: number | null;
   hose3inFt: number | null;
@@ -41,8 +49,16 @@ export interface TicketItem {
   /** Labels of the extras ticked, e.g. "Primer bag". */
   extras: string[];
   comments: string;
+  paymentMethod: TicketPaymentMethod;
+  paymentAmount: number | null;
+  checkNumber: string | null;
+  hasCheckPhoto: boolean;
+  /** Short-lived signed URL (10 min) for the private check-photos bucket. */
+  checkPhotoUrl: string | null;
   signerName: string | null;
   hasSignature: boolean;
+  /** The customer signs work tickets (their "Signature on work tickets" setting). */
+  signatureRequired: boolean;
   signedAt: string | null;
   submittedAt: string | null;
   updatedAt: string;

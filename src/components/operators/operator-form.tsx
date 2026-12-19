@@ -219,7 +219,7 @@ export function OperatorForm({
             type="email"
             value={email}
             onChange={(e) => edit('email', setEmail)(e.target.value)}
-            placeholder="rob@midcoast.example"
+            placeholder="hello@example.com"
             className={inputClass('email')}
           />
           <FieldError message={errors.email} />
@@ -269,10 +269,6 @@ export function OperatorForm({
           }
         />
       )}
-
-      <p className="text-[11px] text-slate-400">
-        Emergency contacts are coming in a later release.
-      </p>
 
       <div className="flex flex-wrap items-center justify-end gap-2.5 pt-4 pb-2 border-t border-slate-100">
         {onDelete && (

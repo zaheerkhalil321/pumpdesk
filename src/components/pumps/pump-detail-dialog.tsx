@@ -37,7 +37,8 @@ import {
 } from '@/features/fleet/format';
 import { pickableBranches } from '@/features/fleet/mappers';
 import type { BranchOption, OperatorItem, PumpItem } from '@/features/fleet/types';
-import { assignPumpOperator, deletePump, updatePump } from '@/features/fleet/server/actions';
+import { assignPumpOperator, deletePump, setPumpBranch, updatePump } from '@/features/fleet/server/actions';
+import { PumpBranchPicker } from '@/components/pumps/pump-branch-picker';
 import { updatePumpSchema } from '@/features/fleet/schemas';
 import { reportAction } from '@/lib/action-feedback';
 import { AddOperatorModal } from '@/components/operators/add-operator-modal';
@@ -112,6 +113,8 @@ export function PumpDetailDialog({
   const [editStatus, setEditStatus] = useState<PumpItem['status']>('available');
   const [editOperatorId, setEditOperatorId] = useState('none');
   const [editBranchId, setEditBranchId] = useState('none');
+  // The quick branch editor's value while its save is on the way, so the row updates at once.
+  const [branchDraft, setBranchDraft] = useState<{ pumpId: string; branchId: string | null } | null>(null);
   const [editMaintenanceNote, setEditMaintenanceNote] = useState('');
   const [editAvailableAgainOn, setEditAvailableAgainOn] = useState('');
   const [editInspectionDate, setEditInspectionDate] = useState('');
@@ -261,6 +264,23 @@ export function PumpDetailDialog({
     });
   };
 
+  // Quick branch edit in view mode: saves as soon as a branch is picked.
+  const handleBranchChange = (branchId: string | null) => {
+    if (!currentPump || branchId === currentPump.branchId) return;
+    const pumpId = currentPump.id;
+    setBranchDraft({ pumpId, branchId });
+    setPumpBranch({ id: pumpId, branchId }).then((result) => {
+      if (!reportAction(result, { entity: 'pump', refresh })) {
+        setBranchDraft(null);
+        return;
+      }
+      const name = branchOptions.find((b) => b.value === branchId)?.label;
+      toast.success('Branch updated', {
+        description: name ? `Unit ${currentPump.unitNumber} now shows on the ${name} board.` : `Unit ${currentPump.unitNumber} has no branch now.`,
+      });
+    });
+  };
+
   // Open Edit Operator modal for current operator
   const handleEditCurrentOperator = () => {
     if (!currentPump) return;
@@ -289,6 +309,10 @@ export function PumpDetailDialog({
   const currentBranch = branchOptions.find((b) => b.value === currentPump.branchId);
   const branchName = currentBranch?.label ?? '';
   const branchSelectOptions = [{ value: 'none', label: 'No branch' }, ...pickableBranches(branchOptions, currentPump.branchId)];
+  const draft = branchDraft?.pumpId === currentPump.id ? branchDraft : null;
+  const shownBranchId = draft ? draft.branchId : currentPump.branchId;
+  const pickerBranches = branchOptions.filter((b) => !b.inactive || b.value === shownBranchId);
+  const shownBranchName = shownBranchId ? branchOptions.find((b) => b.value === shownBranchId)?.label || 'Not set' : 'Not set';
 
   return (
     <>
@@ -681,11 +705,7 @@ export function PumpDetailDialog({
 
                 <div className="space-y-1">
                   <label className="text-xs font-semibold text-slate-700 block">Branch</label>
-                  <AppSelect
-                    value={editBranchId}
-                    onChange={setEditBranchId}
-                    options={branchSelectOptions}
-                  />
+                  <AppSelect value={editBranchId} onChange={setEditBranchId} options={branchSelectOptions} />
                 </div>
 
                 {/* Equipment Status */}
@@ -834,9 +854,17 @@ export function PumpDetailDialog({
                       <span className="text-slate-400 block text-[11px]">Minimum Callout</span>
                       <span className="font-semibold text-slate-800">{formatMinHours(currentPump.minHours)}</span>
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <span className="text-slate-400 block text-[11px]">Branch</span>
-                      <span className="font-semibold text-slate-800">{branchName || 'Not set'}</span>
+                      <PumpBranchPicker
+                        branches={pickerBranches}
+                        branchId={shownBranchId}
+                        onChange={handleBranchChange}
+                        triggerClassName="group -mx-1.5 flex max-w-full items-center gap-1 rounded-md px-1.5 py-0.5 text-left transition-colors hover:bg-slate-100"
+                      >
+                        <span className="min-w-0 truncate font-semibold text-slate-800">{shownBranchName}</span>
+                        <Pencil className="h-3 w-3 shrink-0 text-slate-300 group-hover:text-slate-500" />
+                      </PumpBranchPicker>
                     </div>
                   </div>
                 </div>

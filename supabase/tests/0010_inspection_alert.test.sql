@@ -56,7 +56,7 @@ set local role anon;
 select throws_ok($$ select public.claim_inspection_alert('x') $$, '42501', null, 'the browser key cannot claim alerts');
 reset role;
 set local role authenticated;
-set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000003", "role": "authenticated"}';
+set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000003", "aal": "aal2", "role": "authenticated"}';
 select throws_ok($$ update public.company_settings set dispatch_alert_phone = '+12075550100'
                     where company_id = 'a0000000-0000-4000-8000-000000000001' $$, '42501', null,
   'a dispatcher cannot change the dispatch phone');

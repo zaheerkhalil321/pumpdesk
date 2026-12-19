@@ -8,6 +8,8 @@ export interface BranchItem {
   /** Two-letter code, e.g. "ME". */
   state: string;
   zipCode: string;
+  /** IANA timezone for this branch, e.g. "America/Chicago". */
+  timezone: string;
   /** The map point saved from Google, or null when the address was typed by hand. */
   latitude: number | null;
   longitude: number | null;
@@ -24,7 +26,7 @@ export interface Workspace {
   companyName: string;
   /** Up to 2 letters for the badge when there is no logo. */
   monogram: string;
-  branches: { id: string; name: string; code: string; place: string; isHq: boolean }[];
+  branches: { id: string; name: string; code: string; place: string; timezone: string; isHq: boolean }[];
   /** The signed-in person, for the profile at the bottom of the sidebar. */
   user: { name: string; initials: string; roleLabel: string };
 }

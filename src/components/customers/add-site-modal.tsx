@@ -4,12 +4,15 @@ import React, { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 
+import { AddressAutocomplete } from '@/components/ui/address-autocomplete';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { createJobSite } from '@/features/crm/server/actions';
 import { createJobSiteSchema } from '@/features/crm/schemas';
 import { formatAddress } from '@/features/crm/mappers';
+import { parseUsAddress } from '@/features/orders/address';
+import type { Coords } from '@/features/places/coords';
 import { reportAction } from '@/lib/action-feedback';
 import { cn } from '@/lib/utils';
 
@@ -37,6 +40,8 @@ export function AddSiteModal({ open, onOpenChange, customerId, customerName, onC
   const [city, setCity] = useState('');
   const [state, setState] = useState('ME');
   const [postalCode, setPostalCode] = useState('');
+  /** The street's map point from a Google pick; any hand edit of the street clears it. */
+  const [coords, setCoords] = useState<Coords | null>(null);
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
 
   const edit = (field: Field, setter: (value: string) => void) => (value: string) => {
@@ -44,9 +49,32 @@ export function AddSiteModal({ open, onOpenChange, customerId, customerName, onC
     if (errors[field]) setErrors((prev) => ({ ...prev, [field]: undefined }));
   };
 
+  /** A Google pick fills the street, town, state and ZIP (a typed ZIP stays when Google leaves it out). */
+  const fillFromGoogle = (text: string) => {
+    const parsed = parseUsAddress(text);
+    if (!parsed) {
+      edit('addressLine1', setAddressLine1)(text);
+      return;
+    }
+    if (parsed.addressLine1) edit('addressLine1', setAddressLine1)(parsed.addressLine1);
+    edit('city', setCity)(parsed.city);
+    edit('state', setState)(parsed.state);
+    if (parsed.postalCode) edit('postalCode', setPostalCode)(parsed.postalCode);
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const payload = { customerId, name, addressLine1, city, state, postalCode, timezone: '' };
+    const payload = {
+      customerId,
+      name,
+      addressLine1,
+      city,
+      state,
+      postalCode,
+      timezone: '',
+      latitude: coords?.latitude ?? null,
+      longitude: coords?.longitude ?? null,
+    };
     const check = createJobSiteSchema.safeParse(payload);
     if (!check.success) {
       const fieldErrors = check.error.flatten().fieldErrors as Partial<Record<Field, string[]>>;
@@ -104,11 +132,14 @@ export function AddSiteModal({ open, onOpenChange, customerId, customerName, onC
             <label className="text-xs font-semibold text-slate-700 block">
               Address or cross streets <span className="font-normal text-slate-400">(optional)</span>
             </label>
-            <Input
+            <AddressAutocomplete
               value={addressLine1}
-              onChange={(e) => edit('addressLine1', setAddressLine1)(e.target.value)}
-              placeholder="Optional: street or cross streets"
-              className={cn(INPUT, errors.addressLine1 && ERROR_INPUT)}
+              onChange={edit('addressLine1', setAddressLine1)}
+              onPick={fillFromGoogle}
+              onCoordsChange={setCoords}
+              placeholder="Start typing, e.g. 24 Main St, Rockland"
+              error={Boolean(errors.addressLine1)}
+              className={INPUT}
             />
             {fieldError('addressLine1')}
           </div>

@@ -54,6 +54,12 @@ describe("branch schemas", () => {
     expect(createBranchSchema.safeParse({ ...valid, state: "" }).success).toBe(false);
   });
 
+  it("takes only a real timezone, old and new names alike", () => {
+    expect(createBranchSchema.parse({ ...valid, timezone: "America/Indiana/Indianapolis" }).timezone).toBe("America/Indiana/Indianapolis");
+    expect(createBranchSchema.parse({ ...valid, timezone: "" }).timezone).toBeNull();
+    expect(createBranchSchema.safeParse({ ...valid, timezone: "Mars/Base" }).success).toBe(false);
+  });
+
   it("rejects a bad code, ZIP or phone", () => {
     expect(createBranchSchema.safeParse({ ...valid, code: "WAR-1" }).success).toBe(false);
     expect(createBranchSchema.safeParse({ ...valid, zipCode: "4864" }).success).toBe(false);

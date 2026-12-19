@@ -116,6 +116,12 @@ Enum booking_status {
   no_show
 }
 
+Enum ticket_payment_method {
+  none
+  cash
+  check
+}
+
 Enum dispatch_status {
   unassigned
   assigned
@@ -131,6 +137,15 @@ Enum field_status {
   washout
   returning
   done
+}
+
+Enum job_step {
+  arrived_shop
+  departed_shop
+  arrived_site
+  started_pumping [note: '0054; sets field_status pumping']
+  finished_pumping [note: '0054; sets field_status washout']
+  departed_site [note: 'sets field_status returning; the pump next linked job becomes en_route (0055)']
 }
 
 Enum assignment_type {
@@ -260,6 +275,8 @@ Table companies {
   city text
   state text
   postal_code text
+  latitude numeric(10,7) [note: 'map point picked from Google; both or neither (0050)']
+  longitude numeric(10,7)
   country_code "char(2)" [not null, note: '\'US\'']
   logo_path text [note: 'storage path']
   address_line_2 text [note: 'suite / unit']
@@ -281,6 +298,7 @@ Table branches {
   city text
   state text
   postal_code text
+  timezone text [note: 'IANA timezone for this branch, e.g. America/Chicago']
   latitude "numeric(10,7)"
   longitude "numeric(10,7)"
   phone text
@@ -303,6 +321,8 @@ Table yards {
   branch_id uuid [ref: > branches.id]
   name text [not null, note: 'e.g. Shop, or an operator\'s home']
   address text [not null, note: 'full address, as Google reads it']
+  latitude numeric(10,7) [note: 'map point picked from Google; both or neither (0050)']
+  longitude numeric(10,7)
   is_active boolean [not null, note: 'default true; soft delete']
   created_at timestamptz [not null, note: 'now()']
   updated_at timestamptz [not null, note: 'now(), trigger']
@@ -397,10 +417,13 @@ Table customers {
   billing_city text
   billing_state text
   billing_postal_code text
+  latitude numeric(10,7) [note: 'map point picked from Google; both or neither (0050)']
+  longitude numeric(10,7)
   payment_terms_days integer
   tax_exempt boolean [not null]
   credit_limit "numeric(12,2)"
   credit_hold boolean [not null]
+  require_signature boolean [not null, note: 'false; true means work tickets for this customer need a signature before they are sent. False: the phone app skips the signature step (0053)']
   requires_po boolean [not null]
   dispatch_note text
   version integer [not null, note: 'optimistic locking']
@@ -467,15 +490,17 @@ Table customer_contact_links {
 }
 
 Table contact_notification_prefs {
-  id uuid [pk, note: 'gen_random_uuid()']
   company_id uuid [not null, ref: > companies.id, note: 'tenant']
   contact_id uuid [not null, ref: > contacts.id]
-  event_type text [not null, note: 'e.g. \'pump_en_route\'']
-  channel contact_channel [not null]
-  created_at timestamptz [not null, note: 'now()']
+  event text [not null, note: 'e.g. \'pump_en_route\'; same list as notification_rules']
+  enabled boolean [not null]
   updated_at timestamptz [not null, note: 'now(), trigger']
 
-  Note: 'Per contact: each message by text, email or off.'
+  indexes {
+    (contact_id, event) [pk]
+  }
+
+  Note: 'Per contact: each customer text on or off (0046). No row = the company rule. Replaces customer_notification_prefs, which is no longer read.'
 }
 
 Table job_sites {
@@ -483,7 +508,7 @@ Table job_sites {
   company_id uuid [not null, ref: > companies.id, note: 'tenant']
   customer_id uuid [ref: > customers.id]
   name text
-  address_line_1 text [not null]
+  address_line_1 text
   city text [not null]
   state text [not null]
   postal_code text
@@ -566,6 +591,7 @@ Table jobs {
   id uuid [pk, note: 'gen_random_uuid()']
   company_id uuid [not null, ref: > companies.id, note: 'tenant']
   job_number text [not null, note: '\'ORD-1525\'']
+  branch_id uuid [ref: > branches.id, note: 'the branch the order is for. The job shows on this branch board and on its truck default branch board. Booking without one takes the truck default branch; null shows on every board. Composite FK (company_id, branch_id) -> branches']
   customer_id uuid [not null, ref: > customers.id]
   job_site_id uuid [ref: > job_sites.id, note: 'optional: the saved site, when the order uses one']
   site_label text [not null, note: 'the site as typed or picked. A town alone is enough']
@@ -580,13 +606,14 @@ Table jobs {
   timezone text [not null, note: 'IANA, copied from site or company']
   service_date date [not null, note: 'local day of scheduled_start, set by trigger']
   travel_minutes integer [not null]
-  linked_to_previous boolean [not null, note: 'crew drives straight from the previous job on the pump; false means from the shop']
+  linked_to_previous boolean [not null, note: 'the admin chose that the crew drives straight from the previous job on the pump; false means from the yard or branch']
   prep_minutes integer [not null]
   pump_minutes integer [not null]
   cleanup_minutes integer [not null]
   estimated_yards "numeric(10,2)" [not null]
   min_pump_size text [note: 'e.g. \'34 m\' or \'Line pump\'']
   lines_on_site boolean [not null]
+  pipe_fitting_size text [note: 'only for a Pipe Fill pour; max 60 chars (0045)']
   purchase_order_number text
   collect_on_delivery boolean [not null]
   booking_status booking_status [not null]
@@ -619,6 +646,7 @@ Table jobs {
     (company_id, service_date, scheduled_start)
     (company_id, booking_status, scheduled_start, id)
     (company_id, customer_id, scheduled_start)
+    (company_id, branch_id, service_date)
   }
 
   Note: 'The order. Times are UTC instants; service_date is the local day.'
@@ -701,6 +729,20 @@ Table job_status_history {
   changed_at timestamptz [not null]
 
   Note: 'Every status change, written by transition_job.'
+}
+
+Table job_step_events {
+  id uuid [pk, note: 'gen_random_uuid()']
+  company_id uuid [not null, ref: > companies.id, note: 'tenant']
+  job_id uuid [not null, ref: > jobs.id]
+  employee_id uuid [not null, ref: > employees.id]
+  step job_step [not null]
+  at timestamptz [not null, note: 'when it happened, as the operator tapped or edited it']
+  recorded_at timestamptz [not null, note: 'now()']
+  edited_at timestamptz
+  undone_at timestamptz [note: 'set by undo_job_step; undone rows are kept']
+
+  Note: 'The operator app steps on a job, in order: at shop, left shop, at site, started pumping, finished pumping, left site. Written only by record_job_step, undo_job_step and edit_job_step_time.'
 }
 
 Table job_notes {
@@ -1045,6 +1087,10 @@ Table work_tickets {
   signature_path text
   signature_sha256 text [note: 'tamper evidence']
   signed_at timestamptz
+  payment_method ticket_payment_method [not null, default: 'none']
+  payment_amount "numeric(12,2)" [note: '0..100000, optional']
+  check_number text [note: 'max 40 chars, check only']
+  check_photo_path text [note: 'private check-photos bucket: <company_id>/<job_id>.jpg']
   submitted_at timestamptz
   approved_at timestamptz
   approved_by uuid [ref: > app_users.id]

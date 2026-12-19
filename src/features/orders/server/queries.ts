@@ -2,6 +2,7 @@ import 'server-only';
 
 import { format, parseISO } from 'date-fns';
 
+import { readAll, readByIds } from '@/server/read-all';
 import { createClient } from '@/server/supabase';
 import { requireSession } from '@/server/session';
 import { formatAddress } from '@/features/crm/mappers';
@@ -15,9 +16,11 @@ import type { OrderFormInventoryItem } from '@/features/inventory/types';
 import { listPourTypes } from '@/features/pour-types/server/queries';
 import { getTicketForJob } from '@/features/tickets/server/queries';
 import { TICKET_STATE_LABEL } from '@/features/tickets/utils';
+import { groupBy } from '@/lib/group-by';
 import { formatE164 } from '@/lib/phone';
 import {
   JOB_COLUMNS,
+  shiftIsoDate,
   toBooking,
   toFullOrder,
   toOrderItem,
@@ -25,7 +28,7 @@ import {
   type JobRow,
 } from '@/features/orders/mappers';
 import type { ScheduleBooking } from '@/components/schedule/schedule-types';
-import { weekRange } from '@/features/orders/week';
+import { dayPartsOf, onBranchBoard } from '@/features/orders/board-day';
 import type {
   DayBlock,
   DayCounts,
@@ -37,6 +40,7 @@ import type {
   OrderFormOptions,
   OrderFormPump,
   OrderItem,
+  OrderFormBranch,
 } from '@/features/orders/types';
 
 // All reads go through the user-scoped client, so RLS applies.
@@ -48,37 +52,51 @@ import type {
 async function loadCustomers(keepIds: readonly string[] = []): Promise<OrderFormCustomer[]> {
   const supabase = await createClient();
   const ids = [...new Set(keepIds)].filter((id) => /^[0-9a-f-]{36}$/i.test(id));
-  let customerQuery = supabase
-    .from('customers')
-    .select('id, business_name, is_active, status')
-    .is('deleted_at', null)
-    .order('business_name');
-  customerQuery = ids.length
-    ? customerQuery.or(`and(is_active.eq.true,status.eq.active),id.in.(${ids.join(',')})`)
-    : customerQuery.eq('is_active', true).eq('status', 'active');
+  const pickable = ['and(is_active.eq.true,status.eq.active)', ...(ids.length ? [`id.in.(${ids.join(',')})`] : [])].join(',');
   const [customers, links, contacts, sites] = await Promise.all([
-    customerQuery,
-    supabase.from('customer_contact_links').select('customer_id, contact_id, is_primary'),
-    supabase
-      .from('contacts')
-      .select('id, first_name, last_name, job_title, phone')
-      .eq('is_active', true),
-    supabase
-      .from('job_sites')
-      .select('id, customer_id, name, address_line_1, city, state, postal_code')
-      .eq('is_active', true)
-      .order('name'),
+    readAll((from, to) =>
+      supabase
+        .from('customers')
+        .select('id, business_name, is_active, status')
+        .is('deleted_at', null)
+        .or(pickable)
+        .order('business_name')
+        .order('id')
+        .range(from, to),
+    ),
+    readAll((from, to) =>
+      supabase
+        .from('customer_contact_links')
+        .select('customer_id, contact_id, is_primary')
+        .order('is_primary', { ascending: false })
+        .order('id')
+        .range(from, to),
+    ),
+    readAll((from, to) =>
+      supabase
+        .from('contacts')
+        .select('id, first_name, last_name, job_title, phone')
+        .eq('is_active', true)
+        .order('id')
+        .range(from, to),
+    ),
+    readAll((from, to) =>
+      supabase
+        .from('job_sites')
+        .select('id, customer_id, name, address_line_1, city, state, postal_code')
+        .eq('is_active', true)
+        .order('name')
+        .order('id')
+        .range(from, to),
+    ),
   ]);
-  for (const result of [customers, links, contacts, sites]) {
-    if (result.error) throw result.error;
-  }
 
-  const contactsById = new Map((contacts.data ?? []).map((c) => [c.id, c]));
+  const contactsById = new Map(contacts.map((c) => [c.id, c]));
+  const linksByCustomer = groupBy(links, (link) => link.customer_id);
+  const sitesByCustomer = groupBy(sites, (site) => site.customer_id);
 
-  return (customers.data ?? []).map((customer) => {
-    const customerLinks = (links.data ?? [])
-      .filter((l) => l.customer_id === customer.id)
-      .sort((a, b) => Number(b.is_primary) - Number(a.is_primary));
+  return customers.map((customer) => {
+    const customerLinks = linksByCustomer.get(customer.id) ?? [];
 
     return {
       id: customer.id,
@@ -96,32 +114,48 @@ async function loadCustomers(keepIds: readonly string[] = []): Promise<OrderForm
           },
         ];
       }),
-      sites: (sites.data ?? [])
-        .filter((s) => s.customer_id === customer.id)
-        .map((s) => {
-          const address = formatAddress({
-            line1: s.address_line_1,
-            city: s.city,
-            state: s.state,
-            postalCode: s.postal_code,
-          });
-          return { id: s.id, label: s.name ? `${s.name} · ${address}` : address, address };
-        }),
+      sites: (sitesByCustomer.get(customer.id) ?? []).map((s) => {
+        const address = formatAddress({
+          line1: s.address_line_1,
+          city: s.city,
+          state: s.state,
+          postalCode: s.postal_code,
+        });
+        return { id: s.id, label: s.name ? `${s.name} · ${address}` : address, address };
+      }),
     };
   });
+}
+
+const activeOperators = (operators: Awaited<ReturnType<typeof listOperators>>): OrderFormOperator[] =>
+  operators.filter((o) => o.status === 'Active').map((o) => ({ id: o.id, name: o.name, phone: o.phone }));
+
+/** The operators a job can be given to. */
+export async function listJobOperators(): Promise<OrderFormOperator[]> {
+  return activeOperators(await listOperators());
 }
 
 /** Everything the order forms need to offer real customers, contacts, sites, pumps and operators. */
 export async function getOrderFormOptions(keepCustomerIds: readonly string[] = []): Promise<OrderFormOptions> {
   await requireSession();
-  const [customers, allPumps, allOperators, allSuppliers, allInventory, pourTypes] = await Promise.all([
+  const supabase = await createClient();
+  const [customers, allPumps, allOperators, allSuppliers, allInventory, pourTypes, branchRows] = await Promise.all([
     loadCustomers(keepCustomerIds),
     listPumps(),
     listOperators(),
     listSuppliers(),
     listInventoryItems(),
     listPourTypes(),
+    supabase
+      .from('branches')
+      .select('id, name')
+      .eq('is_active', true)
+      .is('deleted_at', null)
+      .order('is_hq', { ascending: false })
+      .order('name'),
   ]);
+  if (branchRows.error) throw branchRows.error;
+  const branches: OrderFormBranch[] = branchRows.data ?? [];
 
   const pumps: OrderFormPump[] = allPumps
     .filter((p) => p.status === 'available')
@@ -140,9 +174,7 @@ export async function getOrderFormOptions(keepCustomerIds: readonly string[] = [
       };
     });
 
-  const operators: OrderFormOperator[] = allOperators
-    .filter((o) => o.status === 'Active')
-    .map((o) => ({ id: o.id, name: o.name, phone: o.phone }));
+  const operators = activeOperators(allOperators);
 
   // Inactive suppliers and items come too: the dropdowns show them last, faded and not clickable.
   const suppliers: OrderFormSupplier[] = allSuppliers.map((s) => ({
@@ -159,69 +191,68 @@ export async function getOrderFormOptions(keepCustomerIds: readonly string[] = [
     isActive: item.isActive,
   }));
 
-  return { customers, pumps, operators, suppliers, inventory, pourTypes };
+  return { customers, pumps, operators, suppliers, inventory, pourTypes, branches };
 }
 
 // ── Orders ───────────────────────────────────────────────────────
-
-const unique = <T,>(values: T[]) => [...new Set(values)];
 
 /** Adds customer, contact, pump and operator names to a list of jobs. */
 export async function hydrate(jobs: JobRow[]): Promise<HydratedJob[]> {
   if (jobs.length === 0) return [];
   const supabase = await createClient();
   const jobIds = jobs.map((j) => j.id);
-  const siteIds = unique(jobs.map((j) => j.job_site_id).filter((id): id is string => Boolean(id)));
+  const customerIds = jobs.map((j) => j.customer_id);
+  const siteIds = jobs.flatMap((j) => (j.job_site_id ? [j.job_site_id] : []));
 
-  const [customers, contactLinks, equipment, employees, sites, pumps, operators] = await Promise.all([
-    supabase.from('customers').select('id, business_name').in('id', unique(jobs.map((j) => j.customer_id))),
-    supabase.from('job_contacts').select('job_id, contact_id').in('job_id', jobIds),
-    supabase
-      .from('job_equipment_assignments')
-      .select('job_id, equipment_id')
-      .in('job_id', jobIds)
-      .is('released_at', null),
-    supabase
-      .from('job_employee_assignments')
-      .select('job_id, employee_id, assignment_type')
-      .in('job_id', jobIds)
-      .in('assignment_type', ['primary_operator', 'second_operator'])
-      .is('released_at', null),
-    siteIds.length
-      ? supabase
-          .from('job_sites')
-          .select('id, address_line_1, city, state, postal_code')
-          .in('id', siteIds)
-      : Promise.resolve({ data: [], error: null }),
+  const [customers, contactLinks, equipment, employees, sites, pumps, operators, steps] = await Promise.all([
+    readByIds(customerIds, (ids) => supabase.from('customers').select('id, business_name').in('id', ids)),
+    readByIds(jobIds, (ids) =>
+      supabase.from('job_contacts').select('job_id, contact:contacts(id, first_name, last_name, phone)').in('job_id', ids),
+    ),
+    readByIds(jobIds, (ids) =>
+      supabase.from('job_equipment_assignments').select('job_id, equipment_id').in('job_id', ids).is('released_at', null),
+    ),
+    readByIds(jobIds, (ids) =>
+      supabase
+        .from('job_employee_assignments')
+        .select('job_id, employee_id, assignment_type, acknowledged_at')
+        .in('job_id', ids)
+        .in('assignment_type', ['primary_operator', 'second_operator'])
+        .is('released_at', null),
+    ),
+    readByIds(siteIds, (ids) =>
+      supabase.from('job_sites').select('id, address_line_1, city, state, postal_code').in('id', ids),
+    ),
     listPumps(),
     listOperators(),
+    readByIds(jobIds, (ids) =>
+      supabase.from('job_step_events').select('job_id, step, at').in('job_id', ids).is('undone_at', null),
+    ),
   ]);
-  for (const result of [customers, contactLinks, equipment, employees, sites]) {
-    if (result.error) throw result.error;
-  }
 
-  const contactIds = unique((contactLinks.data ?? []).map((l) => l.contact_id));
-  const contacts = contactIds.length
-    ? await supabase.from('contacts').select('id, first_name, last_name, phone').in('id', contactIds)
-    : { data: [], error: null };
-  if (contacts.error) throw contacts.error;
-
-  const customerById = new Map((customers.data ?? []).map((c) => [c.id, c.business_name]));
-  const contactById = new Map((contacts.data ?? []).map((c) => [c.id, c]));
-  const contactByJob = new Map((contactLinks.data ?? []).map((l) => [l.job_id, l.contact_id]));
-  const pumpByJob = new Map((equipment.data ?? []).map((a) => [a.job_id, a.equipment_id]));
+  const customerById = new Map(customers.map((c) => [c.id, c.business_name]));
+  const contactByJob = new Map(contactLinks.map((l) => [l.job_id, l.contact]));
+  const pumpByJob = new Map(equipment.map((a) => [a.job_id, a.equipment_id]));
   const operatorByJob = new Map(
-    (employees.data ?? []).filter((a) => a.assignment_type === 'primary_operator').map((a) => [a.job_id, a.employee_id]),
+    employees.filter((a) => a.assignment_type === 'primary_operator').map((a) => [a.job_id, a.employee_id]),
+  );
+  const acknowledgedByJob = new Map(
+    employees.filter((a) => a.assignment_type === 'primary_operator').map((a) => [a.job_id, a.acknowledged_at]),
   );
   const secondByJob = new Map(
-    (employees.data ?? []).filter((a) => a.assignment_type === 'second_operator').map((a) => [a.job_id, a.employee_id]),
+    employees.filter((a) => a.assignment_type === 'second_operator').map((a) => [a.job_id, a.employee_id]),
   );
-  const siteById = new Map((sites.data ?? []).map((s) => [s.id, s]));
+  const siteById = new Map(sites.map((s) => [s.id, s]));
   const pumpById = new Map(pumps.map((p) => [p.id, p]));
   const operatorById = new Map(operators.map((o) => [o.id, o]));
+  const lastStepByJob = new Map<string, { step: string; at: string }>();
+  for (const step of steps) {
+    const seen = lastStepByJob.get(step.job_id);
+    if (!seen || new Date(step.at) > new Date(seen.at)) lastStepByJob.set(step.job_id, step);
+  }
 
   return jobs.map((job) => {
-    const contact = contactById.get(contactByJob.get(job.id) ?? '');
+    const contact = contactByJob.get(job.id);
     const pump = pumpById.get(pumpByJob.get(job.id) ?? '');
     const operator = operatorById.get(operatorByJob.get(job.id) ?? '');
     const second = operatorById.get(secondByJob.get(job.id) ?? '');
@@ -249,6 +280,9 @@ export async function hydrate(jobs: JobRow[]): Promise<HydratedJob[]> {
             postalCode: site.postal_code,
           })
         : '',
+      lastStepAt: lastStepByJob.get(job.id)?.at ?? null,
+      isAtShop: lastStepByJob.get(job.id)?.step === 'arrived_shop',
+      acknowledgedAt: acknowledgedByJob.get(job.id) ?? null,
     };
   });
 }
@@ -294,79 +328,58 @@ export async function getOrder(jobNumber: string): Promise<FullOrderData | null>
   return order;
 }
 
-/**
- * What the schedule board shows: the pours on one day (yyyy-MM-dd) and the upcoming orders
- * that still need a pump.
- */
-export async function listSchedule(
-  date: string,
-): Promise<{ bookings: ScheduleBooking[]; unassigned: ScheduleBooking[] }> {
-  const session = await requireSession();
-  const supabase = await createClient();
-  const today = todayIn(session.timezone);
+type Supabase = Awaited<ReturnType<typeof createClient>>;
 
-  const [day, upcoming] = await Promise.all([
-    supabase
-      .from('jobs')
-      .select(JOB_COLUMNS)
-      .eq('service_date', date)
-      .neq('booking_status', 'cancelled')
-      .order('scheduled_start'),
-    supabase
-      .from('jobs')
-      .select(JOB_COLUMNS)
-      .gte('service_date', today)
-      .neq('booking_status', 'cancelled')
-      .order('scheduled_start')
-      .limit(200),
-  ]);
-  if (day.error) throw day.error;
-  if (upcoming.error) throw upcoming.error;
-
-  const dayJobs = await hydrate((day.data ?? []) as JobRow[]);
-  const upcomingJobs = await hydrate((upcoming.data ?? []) as JobRow[]);
-
-  return {
-    bookings: dayJobs.filter((h) => h.pump).map(toBooking),
-    unassigned: upcomingJobs.filter((h) => !h.pump).map(toBooking),
-  };
-}
-
-/**
- * Every order in the week that holds a day (Monday to Sunday, yyyy-MM-dd), cancelled ones left out, on a
- * pump or not, soonest first. For the schedule's week view.
- */
-export async function listWeekSchedule(date: string): Promise<ScheduleBooking[]> {
-  await requireSession();
-  const supabase = await createClient();
-  const { from, to } = weekRange(date);
+/** Every order from `from` to `to` (yyyy-MM-dd, both included) as board bookings, cancelled ones left out, soonest first. */
+async function bookingsBetween(supabase: Supabase, from: string, to: string): Promise<ScheduleBooking[]> {
   const { data, error } = await supabase
     .from('jobs')
     .select(JOB_COLUMNS)
     .gte('service_date', from)
     .lte('service_date', to)
     .neq('booking_status', 'cancelled')
-    .order('scheduled_start')
-    .limit(500);
+    .order('scheduled_start');
   if (error) throw error;
   return (await hydrate((data ?? []) as JobRow[])).map(toBooking);
 }
 
-/** The pours on pumps on one day (yyyy-MM-dd), for the overlap warning in the order form. */
-export async function listDayBlocks(date: string): Promise<DayBlock[]> {
+/**
+ * The orders the schedule board needs to show any day from `from` to `to` (yyyy-MM-dd), on every branch, with
+ * or without a pump. One more day on each side: the night before's overnight orders and the next morning's.
+ */
+export async function listScheduleWindow({ from, to }: { from: string; to: string }): Promise<ScheduleBooking[]> {
   await requireSession();
+  return bookingsBetween(await createClient(), shiftIsoDate(from, -1), shiftIsoDate(to, 1));
+}
+
+/** Upcoming orders that still need a pump. */
+export async function listUnassignedJobs(): Promise<ScheduleBooking[]> {
+  const session = await requireSession();
   const supabase = await createClient();
   const { data, error } = await supabase
     .from('jobs')
-    .select(JOB_COLUMNS)
-    .eq('service_date', date)
+    .select(`${JOB_COLUMNS}, job_equipment_assignments!left(id)`)
+    .is('job_equipment_assignments.released_at', null)
+    // The database leaves out the orders that have a pump, so the limit counts only those still waiting for one.
+    .is('job_equipment_assignments', null)
+    .gte('service_date', todayIn(session.timezone))
     .neq('booking_status', 'cancelled')
-    .order('scheduled_start');
+    .order('scheduled_start')
+    .limit(200);
   if (error) throw error;
-  const jobs = await hydrate((data ?? []) as JobRow[]);
-  return jobs
-    .filter((h) => h.pump)
-    .map(toBooking)
+  return (await hydrate((data ?? []) as unknown as JobRow[])).map(toBooking);
+}
+
+/**
+ * The pours on pumps on one day (yyyy-MM-dd), for the overlap warning and drive time in the order
+ * form: with the after-midnight part of the day before's overnight orders, and the next day's
+ * pours on this day's hours past midnight (24+).
+ */
+export async function listDayBlocks(date: string): Promise<DayBlock[]> {
+  await requireSession();
+  const supabase = await createClient();
+  const around = dayPartsOf(await bookingsBetween(supabase, shiftIsoDate(date, -1), shiftIsoDate(date, 1)), date);
+  return [...around.carriedOver, ...around.day.filter((b) => b.pumpId), ...around.nextDay]
     .map((b) => ({
       id: b.id,
       pumpId: b.pumpId,
@@ -377,6 +390,8 @@ export async function listDayBlocks(date: string): Promise<DayBlock[]> {
       siteAddress: b.address ?? b.jobSiteName,
       customerName: b.customerName,
       orderNumber: b.orderNumber,
+      continuesFromDay: b.continuesFromDay,
+      pourTimeLabel: b.pourTimeLabel,
     }));
 }
 
@@ -388,26 +403,19 @@ export async function listOperatorJobs(employeeId: string): Promise<OperatorJob[
   const session = await requireSession();
   const supabase = await createClient();
 
-  const { data: assignments, error: assignmentError } = await supabase
-    .from('job_employee_assignments')
-    .select('job_id, assignment_type')
-    .eq('employee_id', employeeId)
-    .is('released_at', null);
-  if (assignmentError) throw assignmentError;
-  if (!assignments?.length) return [];
-
   const { data: jobs, error } = await supabase
     .from('jobs')
-    .select(JOB_COLUMNS)
-    .in('id', assignments.map((a) => a.job_id))
+    .select(`${JOB_COLUMNS}, job_employee_assignments!inner(assignment_type)`)
+    .eq('job_employee_assignments.employee_id', employeeId)
+    .is('job_employee_assignments.released_at', null)
     .gte('service_date', todayIn(session.timezone))
     .neq('booking_status', 'cancelled')
     .neq('field_status', 'done')
     .order('scheduled_start');
   if (error) throw error;
 
-  const role = new Map(assignments.map((a) => [a.job_id, a.assignment_type]));
-  const hydrated = await hydrate((jobs ?? []) as JobRow[]);
+  const role = new Map((jobs ?? []).map((job) => [job.id, job.job_employee_assignments[0]?.assignment_type]));
+  const hydrated = await hydrate((jobs ?? []) as unknown as JobRow[]);
   return hydrated.map((h) => {
     const booking = toBooking(h);
     return {
@@ -423,20 +431,60 @@ export async function listOperatorJobs(employeeId: string): Promise<OperatorJob[
   });
 }
 
-/** Orders on each day from `from` to `to` (yyyy-MM-dd, both included), cancelled ones left out. */
-export async function listDayCounts(from: string, to: string): Promise<DayCounts> {
+/**
+ * Orders on each day from `from` to `to` (yyyy-MM-dd, both included), cancelled ones left out.
+ * With `branchId`, only the orders that branch's board shows: those for the branch, those on its
+ * trucks, and those with neither a branch nor a truck.
+ */
+export async function listDayCounts(from: string, to: string, branchId?: string): Promise<DayCounts> {
   await requireSession();
   const supabase = await createClient();
+  // Two weeks at a time, side by side, so a busy company never reaches the limits of one request.
+  const parts: { from: string; to: string }[] = [];
+  for (let start = from; start <= to; start = shiftIsoDate(start, COUNT_DAYS)) {
+    const end = shiftIsoDate(start, COUNT_DAYS - 1);
+    parts.push({ from: start, to: end < to ? end : to });
+  }
+  const counts = await Promise.all(parts.map((part) => countDays(supabase, part, branchId)));
+  return Object.assign({}, ...counts);
+}
+
+const COUNT_DAYS = 14;
+
+async function countDays(supabase: Supabase, { from, to }: { from: string; to: string }, branchId?: string): Promise<DayCounts> {
   const { data, error } = await supabase
     .from('jobs')
-    .select('service_date, booking_status')
+    .select('id, branch_id, service_date, booking_status')
     .gte('service_date', from)
     .lte('service_date', to)
     .neq('booking_status', 'cancelled');
   if (error) throw error;
 
+  let jobs = data ?? [];
+  if (branchId && jobs.length) {
+    const [pumps, assignments] = await Promise.all([
+      listPumps(),
+      supabase
+        .from('job_equipment_assignments')
+        .select('job_id, equipment_id')
+        .in('job_id', jobs.map((j) => j.id))
+        .is('released_at', null),
+    ]);
+    if (assignments.error) throw assignments.error;
+    const homePumpIds = new Set(pumps.filter((p) => p.branchId === branchId).map((p) => p.id));
+    const pumpByJob = new Map((assignments.data ?? []).map((a) => [a.job_id, a.equipment_id]));
+    const visible = new Set(
+      onBranchBoard(
+        jobs.map((job) => ({ id: job.id, branchId: job.branch_id, pumpId: pumpByJob.get(job.id) })),
+        branchId,
+        homePumpIds,
+      ).map((job) => job.id),
+    );
+    jobs = jobs.filter((job) => visible.has(job.id));
+  }
+
   const counts: DayCounts = {};
-  for (const job of data ?? []) {
+  for (const job of jobs) {
     const day = (counts[job.service_date] ??= { total: 0, pending: 0 });
     day.total += 1;
     if (job.booking_status === 'pending') day.pending += 1;

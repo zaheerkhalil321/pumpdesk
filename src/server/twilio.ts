@@ -39,7 +39,8 @@ export async function twilioCreate(
 ): Promise<TwilioOutcome> {
   const config = twilioConfig();
   if (!config) {
-    log('info', 'twilio', 'dry_run', { resource });
+    // On the live site missing keys mean customers get nothing, so it must stand out in the logs.
+    log(process.env.NODE_ENV === 'production' ? 'error' : 'info', 'twilio', 'dry_run', { resource });
     return { status: 'dry_run', providerSid: null, errorCode: null, errorMessage: null };
   }
 

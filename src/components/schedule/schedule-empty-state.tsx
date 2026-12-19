@@ -9,7 +9,8 @@ interface ScheduleEmptyStateProps {
 
 export function ScheduleEmptyState({ onNewBookingClick }: ScheduleEmptyStateProps) {
   return (
-    <div className="w-full rounded-xl border border-slate-200 bg-white p-8 sm:p-10 flex flex-col items-center justify-center text-center shadow-2xs">
+    // Phones skip this card (Jessie, Dec 16): the board above already shows the day is empty.
+    <div className="hidden w-full rounded-xl border border-slate-200 bg-white p-8 sm:p-10 md:flex flex-col items-center justify-center text-center shadow-2xs">
       {/* Pump Icon */}
       <div className="h-13 w-13 rounded-2xl bg-brand-light border border-brand/20 flex items-center justify-center text-brand shadow-2xs mb-3">
         <Truck className="h-6 w-6 stroke-[1.8]" />

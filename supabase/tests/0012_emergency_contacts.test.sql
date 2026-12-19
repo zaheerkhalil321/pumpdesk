@@ -6,7 +6,7 @@ select plan(9);
 -- Rob (a1..01) is a Midcoast operator; Dave (a1..02) another one.
 
 set local role authenticated;
-set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000003", "role": "authenticated"}';
+set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000003", "aal": "aal2", "role": "authenticated"}';
 select lives_ok($$
   insert into public.employee_emergency_contacts (employee_id, name, relationship, phone, sort_order)
   values ('a1000000-0000-4000-8000-000000000001', 'Sarah Black', 'Spouse', '+12075550190', 0)
@@ -20,7 +20,7 @@ select throws_ok($$
   values ('a1000000-0000-4000-8000-000000000001', 'Bad Phone', '207-555-0190')
 $$, '23514', null, 'a phone that is not E.164 is refused');
 
-set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000004", "role": "authenticated"}';
+set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000004", "aal": "aal2", "role": "authenticated"}';
 select is((select count(*) from public.employee_emergency_contacts), 0::bigint,
   'office staff cannot see emergency contacts');
 select throws_ok($$
@@ -28,7 +28,7 @@ select throws_ok($$
   values ('a1000000-0000-4000-8000-000000000002', 'Someone', '+12075550191')
 $$, '42501', null, 'office staff cannot add one');
 
-set local request.jwt.claims = '{"sub": "d0000000-0000-4000-8000-000000000001", "role": "authenticated"}';
+set local request.jwt.claims = '{"sub": "d0000000-0000-4000-8000-000000000001", "aal": "aal2", "role": "authenticated"}';
 select is((select count(*) from public.employee_emergency_contacts), 0::bigint,
   'another company cannot see them');
 
@@ -36,11 +36,11 @@ select is((select count(*) from public.employee_emergency_contacts), 0::bigint,
 reset role;
 update public.employees set user_id = 'c0000000-0000-4000-8000-000000000004' where id = 'a1000000-0000-4000-8000-000000000001';
 set local role authenticated;
-set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000004", "role": "authenticated"}';
+set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000004", "aal": "aal2", "role": "authenticated"}';
 select is((select count(*) from public.employee_emergency_contacts where name = 'Sarah Black'), 1::bigint,
   'an employee can see their own emergency contacts');
 
-set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000003", "role": "authenticated"}';
+set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000003", "aal": "aal2", "role": "authenticated"}';
 select lives_ok($$
   update public.employee_emergency_contacts set phone = '+12075550192' where name = 'Sarah Black'
 $$, 'a dispatcher can edit one');

@@ -12,6 +12,7 @@ import { createClient } from '@/server/supabase';
 import { detectLogoType, LOGO_MAX_BYTES } from '@/features/company/logo';
 import { volumeUnitSchema } from '@/features/company/volume';
 import { brandThemeSchema } from '@/features/company/brand-theme';
+import { coordsColumns } from '@/features/places/coords';
 
 const BUCKET = 'company-logos';
 const LOGO_EDITORS = ['owner', 'admin'] as const;
@@ -118,6 +119,7 @@ export const updateCompanyProfile = authedAction({
         city: input.city,
         state: input.state,
         postal_code: input.zipCode,
+        ...coordsColumns(input.latitude, input.longitude),
       })
       .eq('id', session.companyId);
     if (error) throw error;

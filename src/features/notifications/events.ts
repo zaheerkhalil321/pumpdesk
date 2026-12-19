@@ -17,7 +17,7 @@ export interface NotificationEventInfo {
   info: string;
   /** When it goes out. */
   when: string;
-  /** Sent without anyone pressing a button. The other two are only saved for now. */
+  /** Really sent today. The others have nothing that sends them yet, so their screens say "Coming soon". */
   automatic: boolean;
   /** On when the company has not chosen. */
   defaultEnabled: boolean;
@@ -69,8 +69,8 @@ export const NOTIFICATION_EVENT_INFO: Record<NotificationEvent, NotificationEven
     label: 'Work ticket review',
     info: 'Sends a short summary of the pour after the ticket is submitted.',
     when: 'After ticket submission',
-    automatic: true,
-    defaultEnabled: true,
+    automatic: false,
+    defaultEnabled: false,
   },
   missing_job_details: {
     code: 'missing_job_details',
@@ -91,12 +91,12 @@ export function isNotificationEvent(value: string): value is NotificationEvent {
 }
 
 /** One row on the customer page: what the customer chose, and what actually applies. */
-export interface CustomerNotificationRow extends NotificationEventInfo {
-  /** The company turned this message off, so nothing is sent whatever the customer chose. */
+export interface ContactNotificationRow extends NotificationEventInfo {
+  /** The company turned this message off, so nothing is sent whatever the contact chose. */
   companyEnabled: boolean;
-  /** The customer's own choice, or null when it follows the company. */
-  customerChoice: boolean | null;
-  /** What happens: company on and the customer not off. */
+  /** The contact's own choice, or null when it follows the company. */
+  contactChoice: boolean | null;
+  /** What happens: company on and the contact not off. */
   effective: boolean;
 }
 

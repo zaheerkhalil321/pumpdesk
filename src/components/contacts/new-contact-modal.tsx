@@ -320,7 +320,7 @@ export function NewContactModal({
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="alex@accurate.example"
+              placeholder="hello@example.com"
               className="h-9 text-xs rounded-lg border-slate-200 focus-visible:border-brand transition-colors"
             />
           </div>

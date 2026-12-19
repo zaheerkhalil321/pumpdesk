@@ -16,6 +16,16 @@ interface LogoCropDialogProps {
   onConfirm: (logo: Blob) => void;
 }
 
+const MIN_ZOOM = 0.4;
+const MAX_ZOOM = 4;
+/** How far one press of the zoom buttons moves. */
+const ZOOM_STEP = 0.2;
+
+/** The next zoom after a button press, kept inside the slider's range. */
+function stepZoom(zoom: number, by: number): number {
+  return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round((zoom + by) * 100) / 100));
+}
+
 /** Lets the person frame a logo before it is saved: drag to move, zoom, and turn. */
 export function LogoCropDialog({ src, onCancel, onConfirm }: LogoCropDialogProps) {
   return (
@@ -64,8 +74,8 @@ function CropBody({ src, onCancel, onConfirm }: { src: string; onCancel: () => v
             zoom={zoom}
             rotation={rotation}
             aspect={1}
-            minZoom={0.4}
-            maxZoom={4}
+            minZoom={MIN_ZOOM}
+            maxZoom={MAX_ZOOM}
             objectFit="contain"
             restrictPosition={false}
             showGrid={false}
@@ -77,18 +87,38 @@ function CropBody({ src, onCancel, onConfirm }: { src: string; onCancel: () => v
       </div>
 
       <div className="flex items-center gap-3">
-        <ZoomOut className="h-4 w-4 shrink-0 text-slate-400" />
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Zoom out"
+          disabled={zoom <= MIN_ZOOM}
+          onClick={() => setZoom((z) => stepZoom(z, -ZOOM_STEP))}
+          className="shrink-0 cursor-pointer text-slate-500"
+        >
+          <ZoomOut className="h-4 w-4" />
+        </Button>
         <input
           type="range"
-          min={0.4}
-          max={4}
+          min={MIN_ZOOM}
+          max={MAX_ZOOM}
           step={0.01}
           value={zoom}
           onChange={(e) => setZoom(Number(e.target.value))}
           aria-label="Zoom"
           className="h-1.5 flex-1 cursor-pointer accent-brand"
         />
-        <ZoomIn className="h-4 w-4 shrink-0 text-slate-400" />
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Zoom in"
+          disabled={zoom >= MAX_ZOOM}
+          onClick={() => setZoom((z) => stepZoom(z, ZOOM_STEP))}
+          className="shrink-0 cursor-pointer text-slate-500"
+        >
+          <ZoomIn className="h-4 w-4" />
+        </Button>
         <div className="ml-1 flex items-center gap-1 border-l border-slate-200 pl-3">
           <Button
             type="button"

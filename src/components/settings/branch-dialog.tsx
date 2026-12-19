@@ -21,6 +21,7 @@ import { US_STATES } from '@/features/company/states';
 import { parseUsAddress } from '@/features/orders/address';
 import type { Coords } from '@/features/places/coords';
 import { reportAction } from '@/lib/action-feedback';
+import { timezoneForState, US_TIMEZONE_OPTIONS } from '@/lib/us-timezones';
 
 interface BranchDialogProps {
   open: boolean;
@@ -39,6 +40,7 @@ const valuesOf = (branch: BranchItem | null, isFirst: boolean): BranchFormValues
   city: branch?.city ?? '',
   state: branch?.state ?? 'ME',
   zipCode: branch?.zipCode ?? '',
+  timezone: branch?.timezone ?? timezoneForState(branch?.state ?? 'ME') ?? 'America/New_York',
   latitude: branch?.latitude ?? null,
   longitude: branch?.longitude ?? null,
   phone: branch?.phone ?? '',
@@ -82,6 +84,8 @@ export function BranchDialog({ open, onOpenChange, branch, isFirst, onSaved }: B
     if (parsed.addressLine1) setValue('streetAddress', parsed.addressLine1, set);
     setValue('city', parsed.city, set);
     setValue('state', parsed.state, set);
+    const inferredTz = timezoneForState(parsed.state);
+    if (inferredTz) setValue('timezone', inferredTz, set);
     if (parsed.postalCode) setValue('zipCode', parsed.postalCode, set);
   };
 
@@ -162,6 +166,8 @@ export function BranchDialog({ open, onOpenChange, branch, isFirst, onSaved }: B
                       onChange={(next) => {
                         field.onChange(next);
                         setCoords(null);
+                        const inferredTz = timezoneForState(next);
+                        if (inferredTz) setValue('timezone', inferredTz, { shouldDirty: true });
                       }}
                       options={US_STATES}
                       className="h-10 w-full text-sm"
@@ -175,22 +181,41 @@ export function BranchDialog({ open, onOpenChange, branch, isFirst, onSaved }: B
               </FormField>
             </div>
 
-            <FormField id="branch-phone" label="Phone (optional)" error={errors.phone?.message}>
-              <Controller
-                control={control}
-                name="phone"
-                render={({ field }) => (
-                  <PhoneInput
-                    id="branch-phone"
-                    value={field.value}
-                    onValueChange={field.onChange}
-                    onBlur={field.onBlur}
-                    error={errors.phone?.message}
-                    className="h-10 text-sm"
-                  />
-                )}
-              />
-            </FormField>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <FormField id="branch-timezone" label="Time zone" error={errors.timezone?.message}>
+                <Controller
+                  control={control}
+                  name="timezone"
+                  render={({ field }) => (
+                    <AppSelect
+                      id="branch-timezone"
+                      value={field.value ?? 'America/New_York'}
+                      onChange={field.onChange}
+                      options={[...US_TIMEZONE_OPTIONS]}
+                      className="h-10 w-full text-sm"
+                      contentClassName="max-h-64"
+                    />
+                  )}
+                />
+              </FormField>
+
+              <FormField id="branch-phone" label="Phone (optional)" error={errors.phone?.message}>
+                <Controller
+                  control={control}
+                  name="phone"
+                  render={({ field }) => (
+                    <PhoneInput
+                      id="branch-phone"
+                      value={field.value}
+                      onValueChange={field.onChange}
+                      onBlur={field.onBlur}
+                      error={errors.phone?.message}
+                      className="h-10 text-sm"
+                    />
+                  )}
+                />
+              </FormField>
+            </div>
 
             <Controller
               control={control}

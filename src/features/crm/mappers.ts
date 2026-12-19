@@ -12,7 +12,7 @@ import type {
 } from '@/features/crm/types';
 
 export const CUSTOMER_COLUMNS =
-  'id, customer_number, business_name, status, phone, email, extra_emails, address_line_1, city, state, postal_code, billing_same_as_address, billing_address_line_1, billing_city, billing_state, billing_postal_code, dispatch_note, version, created_at';
+  'id, customer_number, business_name, status, phone, email, extra_emails, address_line_1, city, state, postal_code, latitude, longitude, billing_same_as_address, billing_address_line_1, billing_city, billing_state, billing_postal_code, dispatch_note, require_signature, version, created_at';
 export const CONTACT_COLUMNS =
   'id, first_name, last_name, job_title, email, phone, phone_type, is_active, created_at';
 export const LINK_COLUMNS =
@@ -33,12 +33,15 @@ export type CustomerRow = Pick<
   | 'city'
   | 'state'
   | 'postal_code'
+  | 'latitude'
+  | 'longitude'
   | 'billing_same_as_address'
   | 'billing_address_line_1'
   | 'billing_city'
   | 'billing_state'
   | 'billing_postal_code'
   | 'dispatch_note'
+  | 'require_signature'
   | 'version'
   | 'created_at'
 >;
@@ -189,6 +192,8 @@ export function mapCustomerDetail(
     city: row.city ?? '',
     state: row.state ?? '',
     postalCode: row.postal_code ?? '',
+    latitude: row.latitude ?? null,
+    longitude: row.longitude ?? null,
     address: formatAddress({
       line1: row.address_line_1,
       city: row.city,
@@ -196,6 +201,7 @@ export function mapCustomerDetail(
       postalCode: row.postal_code,
     }),
     billingSameAsAddress: row.billing_same_as_address,
+    requireSignature: row.require_signature,
     billingAddressLine1: row.billing_address_line_1 ?? '',
     billingCity: row.billing_city ?? '',
     billingState: row.billing_state ?? '',

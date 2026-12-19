@@ -8,6 +8,11 @@ export interface PumpLane {
   name: string;
   boomLength: string;
   operator: string | null;
+  branchId?: string | null;
+  /** In the booking form on a branch board: the default branch of a pump from another branch. */
+  branchName?: string;
+  /** On a branch board, a truck from another branch that carries this branch's jobs: its default branch. */
+  sharedFrom?: string;
   status: "active" | "standby" | "maintenance";
 }
 
@@ -19,6 +24,8 @@ export interface ScheduleBooking {
   jobId?: string;
   version?: number;
   orderNumber: string;
+  /** The branch the order is for, or null when it has none (then every board shows it). */
+  branchId?: string | null;
   pumpId: string;
   /** The customer's id: two customers can share a name. */
   customerId?: string;
@@ -43,6 +50,8 @@ export interface ScheduleBooking {
   operator?: string | null;
   dispatchStatus?: DispatchStatus;
   dispatchedAt?: string;
+  /** When the operator acknowledged the job, e.g. "Dec 19, 11:01 AM". Unset while dispatch still waits for it. */
+  acknowledgedAt?: string;
   pourType?: string;
   /** Pump label saved with the booking, e.g. "01 · 34M". Empty until a pump is assigned. */
   pumpCode?: string;
@@ -50,11 +59,15 @@ export interface ScheduleBooking {
   pumpModel?: string;
   /** Pour date as yyyy-MM-dd. */
   serviceDate?: string;
+  /** IANA timezone saved on the order, e.g. "America/Chicago". */
+  timezone?: string;
   supplierName?: string;
   minPumpSize?: string;
   maxPumpSize?: string;
   /** Which side the boom unfolds on; '' when not set. */
   unfoldSide?: 'passenger' | 'driver' | '';
+  /** Only for a Pipe Fill pour. */
+  pipeFittingSize?: string;
   /** Power lines on site: shown in red wherever the job is. */
   linesOnSite?: boolean;
   /** The order's booking status, e.g. 'pending' until the customer or dispatch confirms it. */
@@ -70,9 +83,23 @@ export interface ScheduleBooking {
   ticketStatus?: string;
   /** Where the crew is, from the operator app's steps. */
   fieldStatus?: FieldStatus;
+  /** When the operator tapped the step that set fieldStatus, in the order's zone, e.g. "9:12 AM". */
+  fieldStatusSince?: string;
+  /** The crew left this site for the pump's next job, which comes straight from this one: its number. */
+  nextJobNumber?: string;
+  /**
+   * Set on the card for the part of an overnight order after midnight: the day (yyyy-MM-dd) the order
+   * starts on. The card is read only; the whole order lives on that day's board.
+   */
+  continuesFromDay?: string;
+  /** On that after-midnight card: the order itself, with its real day and times, for its popup. */
+  wholeOrder?: ScheduleBooking;
+  /** An overnight order (on both its cards): the day and time it ends, e.g. "Tue 1:30 AM". */
+  endsNextDay?: string;
 }
 
-export type FieldStatus = 'scheduled' | 'en_route' | 'on_site' | 'pumping' | 'washout' | 'returning' | 'done';
+/** The order's field status in the database, plus "at_shop": the operator tapped Arrived at shop and has not left. */
+export type FieldStatus = 'scheduled' | 'at_shop' | 'en_route' | 'on_site' | 'pumping' | 'washout' | 'returning' | 'done';
 
 export interface ScheduleFilters {
   searchQuery: string;

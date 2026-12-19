@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  afterMidnightPart,
+  asLaterThanMidnight,
   clockFromHour,
   localHour,
   parseClock,
@@ -8,11 +10,13 @@ import {
   toBooking,
   toFullOrder,
   toInstant,
+  toInstantNextDay,
   toOrderItem,
   type HydratedJob,
   type JobRow,
 } from "@/features/orders/mappers";
 import { bookOrderSchema, cancelOrderSchema, updateOrderSchema } from "@/features/orders/schemas";
+import { findOverlap } from "@/features/orders/conflicts";
 
 const ID = "e1000000-0000-4000-8000-000000000101";
 
@@ -20,6 +24,7 @@ function job(overrides: Partial<JobRow> = {}): JobRow {
   return {
     id: "11111111-1111-4111-8111-111111111111",
     company_id: "a0000000-0000-4000-8000-000000000001",
+    branch_id: null,
     job_number: "ORD-1001",
     customer_id: ID,
     job_site_id: null,
@@ -50,6 +55,7 @@ function job(overrides: Partial<JobRow> = {}): JobRow {
     billing_service: null,
     max_pump_size: null,
     unfold_side: null,
+    pipe_fitting_size: null,
     deleted_at: null,
     deleted_by: null,
     extra_items: [],
@@ -80,6 +86,9 @@ function hydrated(overrides: Partial<JobRow> = {}, extra: Partial<HydratedJob> =
     operator: null,
     secondOperator: null,
     siteAddress: "",
+    lastStepAt: null,
+    isAtShop: false,
+    acknowledgedAt: null,
     ...extra,
   };
 }
@@ -113,9 +122,10 @@ describe("clock helpers", () => {
 });
 
 describe("order view models", () => {
-  it("shows Pending, Inspection Pending, Confirmed, Turned In, Reviewed and Cancelled", () => {
+  it("shows Pending, Confirmed, Turned In, Reviewed and Cancelled", () => {
     expect(toOrderItem(hydrated()).status).toBe("Pending");
-    expect(toOrderItem(hydrated({ booking_status: "inspection_pending" })).status).toBe("Inspection Pending");
+    // "Waiting for inspection" was taken out: old orders with it read as Pending.
+    expect(toOrderItem(hydrated({ booking_status: "inspection_pending" })).status).toBe("Pending");
     expect(toOrderItem(hydrated({ booking_status: "confirmed" })).status).toBe("Confirmed");
     expect(toOrderItem(hydrated({ booking_status: "turned_in" })).status).toBe("Turned In");
     expect(toOrderItem(hydrated({ booking_status: "reviewed" })).status).toBe("Reviewed");
@@ -156,6 +166,22 @@ describe("order view models", () => {
     expect(booking.dispatchStatus).toBe("draft");
     expect(toBooking(hydrated({ dispatch_status: "dispatched" }, { operator: { id: "o1", name: "Rob", phone: "" } })).dispatchStatus).toBe("dispatched");
     expect(toBooking(hydrated()).dispatchStatus).toBe("unassigned");
+  });
+
+  it("shows the operator at the shop until the order itself moves on", () => {
+    expect(toBooking(hydrated({ field_status: "scheduled" }, { isAtShop: true })).fieldStatus).toBe("at_shop");
+    expect(toBooking(hydrated({ field_status: "scheduled" })).fieldStatus).toBe("scheduled");
+    expect(toBooking(hydrated({ field_status: "en_route" }, { isAtShop: true })).fieldStatus).toBe("en_route");
+  });
+
+  it("says when the operator acknowledged a job, and stops saying it once dispatch waits again", () => {
+    const acknowledgedAt = "2026-12-19T16:01:20Z";
+    const label = (dispatch_status: "dispatched" | "acknowledged", at: string | null = acknowledgedAt) =>
+      toBooking(hydrated({ dispatch_status, timezone: "America/New_York" }, { acknowledgedAt: at }));
+    expect(label("acknowledged").acknowledgedAt).toBe("Dec 19, 11:01 AM");
+    expect(label("acknowledged").dispatchStatus).toBe("dispatched");
+    expect(label("dispatched").acknowledgedAt).toBeUndefined();
+    expect(label("dispatched", null).acknowledgedAt).toBeUndefined();
   });
 });
 
@@ -252,5 +278,76 @@ describe("order validation", () => {
   it("cancel needs the version and keeps the reason optional", () => {
     expect(cancelOrderSchema.safeParse({ id: ID, version: 3 }).success).toBe(true);
     expect(cancelOrderSchema.safeParse({ id: ID }).success).toBe(false);
+  });
+});
+
+describe("overnight orders", () => {
+  const pump = { id: "p1", code: "01 · 34M", model: "Putzmeister 34Z" };
+  // 10 PM to 1 AM in Maine (Eastern), no prep before the pour.
+  const overnight = () =>
+    toBooking(
+      hydrated(
+        {
+          scheduled_start: "2026-12-22T03:00:00Z",
+          scheduled_end: "2026-12-22T06:00:00Z",
+          arrive_by: null,
+          prep_minutes: 0,
+          cleanup_minutes: 30,
+          service_date: "2026-12-21",
+          timezone: "America/New_York",
+        },
+        { pump },
+      ),
+    );
+
+  it("puts the part after midnight on the next day's board, from 12 AM to the end", () => {
+    const b = overnight();
+    expect(b.serviceDate).toBe("2026-12-21");
+    expect(b.startHour + b.durationHours).toBe(25);
+    const next = afterMidnightPart(b, "2026-12-22");
+    expect(next).toMatchObject({
+      startHour: 0,
+      durationHours: 1,
+      continuesFromDay: "2026-12-21",
+      serviceDate: "2026-12-22",
+      pourTimeLabel: "10:00 PM",
+      travelMinutes: 0,
+      jobId: b.jobId,
+    });
+    // Its own id, so moving or editing never picks it instead of the order.
+    expect(next?.id).not.toBe(b.id);
+  });
+
+  it("keeps the whole order on that card, so its popup opens without leaving the day", () => {
+    const b = overnight();
+    expect(afterMidnightPart(b, "2026-12-22")?.wholeOrder).toEqual(b);
+  });
+
+  it("carries nothing over when the order ends by midnight", () => {
+    const b = toBooking(
+      hydrated(
+        { scheduled_start: "2026-12-22T02:00:00Z", scheduled_end: "2026-12-22T05:00:00Z", prep_minutes: 0, timezone: "America/New_York" },
+        { pump },
+      ),
+    );
+    expect(afterMidnightPart(b, "2026-12-22")).toBeNull();
+  });
+
+  it("warns about a next-morning pour that the late order runs into", () => {
+    const late = overnight();
+    const nextMorning = { ...late, id: "next", startHour: 0.5, pourHour: 0.5, durationHours: 2 };
+    expect(findOverlap([asLaterThanMidnight(nextMorning)], { pumpId: "p1", startHour: late.startHour, durationHours: late.durationHours })?.id).toBe("next");
+    // And from the next morning's side, against the late order's after-midnight card.
+    const carried = afterMidnightPart(late, "2026-12-22");
+    expect(carried && findOverlap([carried], { pumpId: "p1", startHour: 0.5, durationHours: 2 })).toBeTruthy();
+  });
+
+  it("finishes on the next calendar day even on the night the clocks go back", () => {
+    // Nov 1, 2026: at 2 AM Eastern the clocks go back to 1 AM, so 10 PM to 3 AM is 6 real hours.
+    // Adding 24 hours to "3 AM on Oct 31" would land on 2 AM instead.
+    const start = toInstant("2026-10-31", "10:00 PM", "America/New_York");
+    const end = toInstantNextDay("2026-10-31", "3:00 AM", "America/New_York");
+    expect(end.toISOString()).toBe("2026-11-01T08:00:00.000Z");
+    expect((end.getTime() - start.getTime()) / 3_600_000).toBe(6);
   });
 });

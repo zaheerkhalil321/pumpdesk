@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { guardRoute, hasFullSession, mfaReturnPath, mfaStep } from '@/lib/auth/guard';
+import { guardRoute, hasFullSession, hasPasskeyAmr, mfaReturnPath, mfaStep } from '@/lib/auth/guard';
+import { biometricName, defaultDeviceLabel } from '@/lib/auth/passkey-service';
 
 const USER = '0b0f3f5e-2f1a-4a43-9a43-6f7f7e2b2a11';
-const passwordOnly = { sub: USER, aal: 'aal1' };
+const passwordOnly = { sub: USER, aal: 'aal1', amr: [{ method: 'password', timestamp: 1 }] };
 const withCode = { sub: USER, aal: 'aal2' };
+const withPasskey = { sub: USER, aal: 'aal1', amr: [{ method: 'passkey', timestamp: 1 }] };
+const withWebAuthn = { sub: USER, aal: 'aal1', amr: [{ method: 'webauthn', timestamp: 1 }] };
 
 describe('guardRoute', () => {
   it('lets anyone reach the sign-in and password reset pages', () => {
@@ -42,14 +45,57 @@ describe('guardRoute', () => {
     expect(guardRoute('/schedule', withCode)).toBe('allow');
     expect(guardRoute('/mfa', withCode)).toBe('allow');
   });
+
+  it('lets a verified Face ID / Touch ID passkey session through without asking for TOTP', () => {
+    expect(guardRoute('/schedule', withPasskey)).toBe('allow');
+    expect(guardRoute('/settings', withWebAuthn)).toBe('allow');
+  });
 });
 
 describe('hasFullSession', () => {
-  it('needs both a user and aal2', () => {
+  it('needs a user plus either aal2 or a verified passkey', () => {
     expect(hasFullSession(withCode)).toBe(true);
+    expect(hasFullSession(withPasskey)).toBe(true);
+    expect(hasFullSession(withWebAuthn)).toBe(true);
     expect(hasFullSession(passwordOnly)).toBe(false);
     expect(hasFullSession({ aal: 'aal2' })).toBe(false);
+    expect(hasFullSession({ amr: [{ method: 'passkey' }] })).toBe(false);
     expect(hasFullSession(null)).toBe(false);
+  });
+});
+
+describe('hasPasskeyAmr', () => {
+  it('matches passkey and webauthn AMR entries only', () => {
+    expect(hasPasskeyAmr([{ method: 'passkey' }])).toBe(true);
+    expect(hasPasskeyAmr([{ method: 'mfa/webauthn' }])).toBe(true);
+    expect(hasPasskeyAmr(['webauthn'])).toBe(true);
+    expect(hasPasskeyAmr([{ method: 'password' }])).toBe(false);
+    expect(hasPasskeyAmr(null)).toBe(false);
+  });
+});
+
+describe('defaultDeviceLabel', () => {
+  it('creates a readable label from common user agents', () => {
+    expect(
+      defaultDeviceLabel(
+        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15',
+      ),
+    ).toBe('Mac (Safari)');
+    expect(
+      defaultDeviceLabel(
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
+      ),
+    ).toBe('iPhone (Safari)');
+    expect(defaultDeviceLabel('')).toBe('This device');
+  });
+});
+
+describe('biometricName', () => {
+  it('names the unlock each device uses', () => {
+    expect(biometricName('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)')).toBe('Face ID');
+    expect(biometricName('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)')).toBe('Touch ID');
+    expect(biometricName('Mozilla/5.0 (Windows NT 10.0; Win64; x64)')).toBe('Windows Hello');
+    expect(biometricName('Mozilla/5.0 (X11; Linux x86_64)')).toBe('Face ID / Touch ID');
   });
 });
 

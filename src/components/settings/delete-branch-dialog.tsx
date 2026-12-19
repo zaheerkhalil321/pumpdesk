@@ -53,7 +53,7 @@ export function DeleteBranchDialog({ branch, yardCount, onOpenChange, onDeleted 
             The branch will be removed from PumpDesk.
             {yardCount > 0 &&
               ` Its ${yardCount === 1 ? 'yard' : `${yardCount} yards`} will be marked inactive, and drive time for those operators will start from the main branch.`}{' '}
-            Old orders keep their history. This can&apos;t be undone here.
+            Old orders keep their history. This can&apos;t be undone.
           </p>
         )}
         <div className="pt-1 flex items-center justify-end gap-2.5">

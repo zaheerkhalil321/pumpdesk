@@ -12,13 +12,17 @@ import {
 } from 'lucide-react';
 import { SettingsMainTab } from './settings-theme-bar';
 import { AppearanceCard } from './appearance-card';
+import { PasskeyCard } from './passkey-card';
 import { TwoStepCard } from './two-step-card';
+import { YourAccountCard } from './your-account-card';
+import type { MyAccount } from '@/features/account/types';
 
 interface SettingsHubProps {
   onSelectTab: (tab: SettingsMainTab) => void;
+  account: MyAccount;
 }
 
-export function SettingsHub({ onSelectTab }: SettingsHubProps) {
+export function SettingsHub({ onSelectTab, account }: SettingsHubProps) {
   const [searchQuery, setSearchQuery] = useState('');
 
   const hubItems = [
@@ -133,7 +137,9 @@ export function SettingsHub({ onSelectTab }: SettingsHubProps) {
         })}
       </div>
 
+      <YourAccountCard account={account} />
       <AppearanceCard />
+      <PasskeyCard />
       <TwoStepCard />
     </div>
   );

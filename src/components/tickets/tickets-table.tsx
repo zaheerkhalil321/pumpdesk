@@ -1,7 +1,7 @@
 'use client';
 
 import { format, parseISO } from 'date-fns';
-import { AlertTriangle, ChevronRight, PenLine } from 'lucide-react';
+import { AlertTriangle, Banknote, ChevronRight, FileCheck, PenLine } from 'lucide-react';
 
 import { useVolumeUnit } from '@/components/providers/volume-unit-provider';
 import { TicketStatusBadge } from '@/components/tickets/ticket-status-badge';
@@ -43,7 +43,7 @@ export function TicketsTable({ tickets, onOpen }: TicketsTableProps) {
                       {t.orderNumber} · {day(t.serviceDate)}
                     </p>
                   </div>
-                  <TicketStatusBadge state={t.state} />
+                  <TicketStatusBadge state={t.state} cancelled={t.orderCancelled} />
                 </div>
                 <div className="mt-2.5 grid grid-cols-3 gap-2 border-t border-slate-100 pt-2.5 text-xs">
                   <span className="min-w-0">
@@ -78,6 +78,7 @@ export function TicketsTable({ tickets, onOpen }: TicketsTableProps) {
               <th className="px-4 py-3">Operator &amp; pump</th>
               <th className="px-4 py-3 text-right">{volumeHeading}</th>
               <th className="px-4 py-3 text-right">Pump hrs</th>
+              <th className="px-4 py-3 text-center">Payment</th>
               <th className="px-4 py-3 text-center">Signed</th>
               <th className="px-4 py-3">Status</th>
               <th className="w-8 px-2 py-3" aria-label="Open" />
@@ -121,8 +122,25 @@ export function TicketsTable({ tickets, onOpen }: TicketsTableProps) {
                     {t.pumpHours ?? '—'}
                   </td>
                   <td className="px-4 py-3 text-center">
+                    {t.paymentMethod === 'cash' ? (
+                      <span title="Cash payment" className="inline-flex justify-center">
+                        <Banknote className="h-3.5 w-3.5 text-emerald-600" aria-label="Cash payment" />
+                      </span>
+                    ) : t.paymentMethod === 'check' ? (
+                      <span title={t.checkNumber ? `Check #${t.checkNumber}` : 'Check payment'} className="inline-flex justify-center">
+                        <FileCheck className="h-3.5 w-3.5 text-brand" aria-label="Check payment" />
+                      </span>
+                    ) : (
+                      <span className="text-slate-300">—</span>
+                    )}
+                  </td>
+                  <td className="px-4 py-3 text-center">
                     {t.hasSignature ? (
                       <PenLine className="mx-auto h-3.5 w-3.5 text-emerald-600" aria-label="Signed" />
+                    ) : !t.signatureRequired ? (
+                      <span title="This customer does not sign work tickets" className="text-slate-300">
+                        —
+                      </span>
                     ) : t.state === 'needs_review' ? (
                       <span title="Not signed by customer" className="inline-flex justify-center">
                         <AlertTriangle className="h-3.5 w-3.5 text-amber-500" aria-label="Unsigned" />
@@ -132,7 +150,7 @@ export function TicketsTable({ tickets, onOpen }: TicketsTableProps) {
                     )}
                   </td>
                   <td className="px-4 py-3">
-                    <TicketStatusBadge state={t.state} />
+                    <TicketStatusBadge state={t.state} cancelled={t.orderCancelled} />
                   </td>
                   <td className="px-2 py-3 text-slate-300 transition-colors group-hover:text-brand">
                     <ChevronRight className="h-4 w-4" />

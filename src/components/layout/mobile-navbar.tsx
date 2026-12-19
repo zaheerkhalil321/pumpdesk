@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { LiveTime } from '@/components/layout/branch-clock';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -27,7 +28,7 @@ import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu
 import { PumpDeskLogo } from '@/components/ui/pumpdesk-logo';
 import type { NavCounts } from '@/features/orders/types';
 import type { Workspace } from '@/features/branches/types';
-import { WorkspaceMenuContent, mainBranchLabel } from '@/components/layout/workspace-menu';
+import { ActiveBranchLine, WorkspaceMenuContent } from '@/components/layout/workspace-menu';
 
 interface NavItem {
   title: string;
@@ -140,8 +141,10 @@ export function MobileNavbar({ navCounts, workspace }: { navCounts: NavCounts; w
           </Link>
         </div>
 
-        {/* Right: Yard Badge & User Avatar */}
+        {/* Right: Clock, Yard Badge & User Avatar */}
         <div className="flex items-center gap-2">
+          <LiveTime className="text-[11px] font-medium text-slate-500" />
+
           {/* Quick Yard Pill */}
           <button
             type="button"
@@ -208,7 +211,7 @@ export function MobileNavbar({ navCounts, workspace }: { navCounts: NavCounts; w
                       </p>
                       <p className="text-[10px] text-slate-500 truncate flex items-center gap-1">
                         <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 shrink-0" />
-                        {mainBranchLabel(workspace)}
+                        <ActiveBranchLine workspace={workspace} />
                       </p>
                     </div>
                   </div>

@@ -21,17 +21,21 @@ import { countsRangeFor } from "@/features/orders/day-counts-range";
 import { getDayCounts } from "@/features/orders/server/actions";
 import type { DayCounts } from "@/features/orders/types";
 import { cn } from "@/lib/utils";
+import { useCompanyTimezone } from "@/components/providers/timezone-provider";
 
-const TIMEZONE = "America/Chicago";
 const ISO = "yyyy-MM-dd";
 /** Weeks on each side of the open week that the row can roll through. */
 const WEEKS_EACH_SIDE = 26;
+/** Weeks drawn on each side of the one in view. The others keep only their place in the row. */
+const WEEKS_DRAWN = 2;
 
 interface ScheduleDateHeaderProps {
   currentDate: Date;
   onDateChange: (date: Date) => void;
   /** Orders per day around the open day, from the server. */
   dayCounts: DayCounts;
+  /** The branch the board shows ("all" or none for every branch), so fetched counts match it. */
+  branchId?: string;
   className?: string;
 }
 
@@ -40,7 +44,8 @@ interface ScheduleDateHeaderProps {
  * that rolls a week at a time with the arrows or a swipe, and on the right a calendar button that
  * opens the whole month, also with job counts. Rolling only browses; clicking a day opens it.
  */
-export function ScheduleDateHeader({ currentDate, onDateChange, dayCounts, className }: ScheduleDateHeaderProps) {
+export function ScheduleDateHeader({ currentDate, onDateChange, dayCounts, branchId, className }: ScheduleDateHeaderProps) {
+  const timezone = useCompanyTimezone();
   const [isOpen, setIsOpen] = useState(false);
   // Counts for months browsed in the calendar, fetched on demand. The server's counts win.
   const [browsedCounts, setBrowsedCounts] = useState<DayCounts>({});
@@ -56,7 +61,7 @@ export function ScheduleDateHeader({ currentDate, onDateChange, dayCounts, class
   };
   const calendarCounts = Object.fromEntries(Object.entries(counts).map(([iso, c]) => [iso, c.total]));
 
-  const todayIso = formatInTimeZone(new Date(), TIMEZONE, ISO);
+  const todayIso = formatInTimeZone(new Date(), timezone, ISO);
   const isToday = format(currentDate, ISO) === todayIso;
 
 
@@ -77,6 +82,10 @@ export function ScheduleDateHeader({ currentDate, onDateChange, dayCounts, class
   const visibleIndex = useRef(selectedIndex);
   // The week in view while rolling, for the month label. Starts on the chosen week.
   const [viewIndex, setViewIndex] = useState(selectedIndex);
+
+  // A year of days is over a thousand buttons; only those about to be seen are worth drawing.
+  const isDrawn = (index: number) =>
+    Math.abs(index - viewIndex) <= WEEKS_DRAWN || Math.abs(index - selectedIndex) <= 1;
 
   const viewMonday = weeks[Math.min(Math.max(viewIndex, 0), weeks.length - 1)];
   const viewSunday = addDays(viewMonday, 6);
@@ -115,7 +124,7 @@ export function ScheduleDateHeader({ currentDate, onDateChange, dayCounts, class
     const key = `${from}/${to}`;
     if (fetchedRanges.current.has(key)) return;
     fetchedRanges.current.add(key);
-    const result = await getDayCounts({ from, to });
+    const result = await getDayCounts({ from, to, branchId: branchId && branchId !== "all" ? branchId : undefined });
     if (!result.ok) {
       fetchedRanges.current.delete(key);
       return;
@@ -209,17 +218,21 @@ export function ScheduleDateHeader({ currentDate, onDateChange, dayCounts, class
         aria-label="Days of this week"
         className="no-scrollbar flex min-w-0 flex-1 snap-x snap-mandatory overflow-x-auto overscroll-x-contain sm:w-[24rem] sm:flex-none"
       >
-        {weeks.map((week) => (
-          <WeekDayGroup
-            key={format(week, ISO)}
-            weekStart={week}
-            selectedIso={selectedIso}
-            onDateChange={onDateChange}
-            counts={counts}
-            countsKnown={isWeekKnown(week)}
-            className="w-full shrink-0 snap-start"
-          />
-        ))}
+        {weeks.map((week, index) =>
+          isDrawn(index) ? (
+            <WeekDayGroup
+              key={format(week, ISO)}
+              weekStart={week}
+              selectedIso={selectedIso}
+              onDateChange={onDateChange}
+              counts={counts}
+              countsKnown={isWeekKnown(week)}
+              className="w-full shrink-0 snap-start"
+            />
+          ) : (
+            <div key={format(week, ISO)} className="w-full shrink-0 snap-start" />
+          ),
+        )}
       </div>
 
       <button

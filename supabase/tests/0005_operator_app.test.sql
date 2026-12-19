@@ -136,10 +136,11 @@ select is(public.operator_jobs(null, null) -> 0 ->> 'jobNumber', 'ORD-1524', 'or
 select is(public.operator_jobs(null, null) -> 5 ->> 'jobNumber', 'ORD-1534', 'ordered by start time: last');
 select is(
   (select array_agg(k order by k) from jsonb_object_keys(public.operator_job(current_setting('app.j2')::uuid)) k),
-  array['acknowledgedAt', 'arriveShopBy', 'changedSinceSeen', 'customerName', 'equipment', 'estimatedYards', 'id',
+  array['acknowledgedAt', 'arriveShopBy', 'askForSignature', 'changedSinceSeen', 'customerName', 'equipment',
+        'estimatedYards', 'fromPreviousJob', 'id',
         'isCancelled', 'jobName', 'jobNumber', 'leaveBy', 'notesForOperator', 'onSiteBy', 'pourStartsAt', 'powerLines',
         'pump', 'shop', 'site', 'siteContact', 'steps', 'ticketStatus', 'timezone', 'unfoldSide'],
-  'an OperatorJob has exactly the app''s 23 fields');
+  'an OperatorJob has exactly the app''s 25 fields');
 select ok(public.operator_jobs(null, null)::text not like '%SECRET%', 'no internal notes, customer notes, PO or billing text reaches the phone');
 select is(public.operator_job(current_setting('app.j2')::uuid) ->> 'notesForOperator',
   'Call Dave 30 mins before arrival. Soft shoulder near the driveway entrance.', 'notes for the operator are the site instructions');
@@ -147,7 +148,7 @@ select is(public.operator_job(current_setting('app.j2')::uuid) -> 'pump', '{"uni
 select is(public.operator_job(current_setting('app.j2')::uuid) -> 'siteContact' ->> 'name', 'Dave Stevens', 'site contact name');
 select is(public.operator_job(current_setting('app.j2')::uuid) -> 'siteContact' ->> 'role', 'Job Lead', 'site contact role');
 select is(public.operator_job(current_setting('app.j2')::uuid) -> 'site' ->> 'town', 'Rockport', 'site town from the job site');
-select is(public.operator_job(current_setting('app.j2')::uuid) -> 'shop' ->> 'name', 'Midcoast Concrete Pumping', 'shop is the branch yard');
+select is(public.operator_job(current_setting('app.j2')::uuid) -> 'shop' ->> 'name', 'Warren HQ', 'shop is the branch yard');
 select is((public.operator_job(current_setting('app.j2')::uuid) -> 'shop' ->> 'lat')::numeric, 44.1181, 'shop coordinates come from the branch');
 select is(public.operator_job(current_setting('app.j1524')::uuid) ->> 'ticketStatus', 'submitted', 'finished job shows a submitted ticket');
 select isnt(public.operator_job(current_setting('app.j1524')::uuid) -> 'steps' ->> 'departed_site', null, 'and its steps');
@@ -291,12 +292,12 @@ select public.mark_job_seen(current_setting('app.j3')::uuid);
 
 reset role;
 set local role authenticated;
-set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000003", "role": "authenticated"}';
+set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000003", "aal": "aal2", "role": "authenticated"}';
 select public.update_job(jsonb_build_object('id', current_setting('app.j3'),
   'version', (select version from public.jobs where id = current_setting('app.j3')::uuid), 'internal_note', 'only internal'));
 set local request.jwt.claims = '{"sub": "c5000000-0000-4000-8000-000000000001", "role": "authenticated"}';
 select is(public.operator_job(current_setting('app.j3')::uuid) ->> 'changedSinceSeen', 'false', 'an internal note change is not reported to the operator');
-set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000003", "role": "authenticated"}';
+set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000003", "aal": "aal2", "role": "authenticated"}';
 select public.update_job(jsonb_build_object('id', current_setting('app.j3'),
   'version', (select version from public.jobs where id = current_setting('app.j3')::uuid),
   'scheduled_start', now() + interval '3 hours', 'scheduled_end', now() + interval '6 hours'));
@@ -326,7 +327,7 @@ select throws_ok(format($j$select public.undo_job_step('%s', 'departed_site')$j$
   'but it cannot be undone once the ticket is in');
 
 -- 10. Dispatcher cancels ORD-1530: the operator still sees it, as cancelled, and can change nothing
-set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000003", "role": "authenticated"}';
+set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000003", "aal": "aal2", "role": "authenticated"}';
 select public.cancel_job(current_setting('app.j5')::uuid, 'Customer called',
   (select version from public.jobs where id = current_setting('app.j5')::uuid));
 set local request.jwt.claims = '{"sub": "c5000000-0000-4000-8000-000000000001", "role": "authenticated"}';
@@ -362,7 +363,7 @@ set local request.jwt.claims = '{"sub": "c5000000-0000-4000-8000-000000000001", 
 select throws_ok(format($j$select public.operator_job('%s')$j$, current_setting('app.omar')), '42501', 'not_assigned', 'and Rob cannot read Omar''s job');
 
 -- 12. Office users are unaffected, and operator functions are not for them
-set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000003", "role": "authenticated"}';
+set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000003", "aal": "aal2", "role": "authenticated"}';
 select ok((select count(*) from public.jobs) >= 7, 'the dispatcher still sees all orders');
 select is((select count(*) from public.work_tickets), 3::bigint, 'the dispatcher reads all three tickets (seeded, phone test, turned in on site)');
 select is((select count(*) from public.work_ticket_extras), 3::bigint, 'with its extras (2 from the phone test, 1 seeded)');
@@ -371,7 +372,7 @@ select lives_ok($$insert into public.ticket_extras (code, label) values ('rental
 select throws_ok($$select public.operator_me()$$, '42501', 'not_operator', 'a dispatcher is not an operator');
 select throws_ok($$select public.operator_jobs(null, null)$$, '42501', 'not_operator', 'and gets no operator job list');
 select throws_ok($$select public.link_operator_login()$$, 'P0001', 'phone_not_found', 'and cannot link (no phone login)');
-set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000005", "role": "authenticated"}';
+set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000005", "aal": "aal2", "role": "authenticated"}';
 select throws_ok($$insert into public.ticket_extras (code, label) values ('x_extra', 'X')$$, '42501', null, 'an accountant cannot add extras');
 select throws_ok($$update public.work_tickets set comments = 'edited'$$, '42501', null, 'office cannot edit tickets directly (yet)');
 

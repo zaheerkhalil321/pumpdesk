@@ -12,6 +12,7 @@ import { FormField } from '@/components/ui/form-field';
 import { Textarea } from '@/components/ui/textarea';
 import { SMS_MAX_LENGTH, sendTextSchema } from '@/features/sms/schemas';
 import { sendOrderText } from '@/features/sms/server/actions';
+import { useHoldLiveUpdates } from '@/components/providers/live-updates';
 import { reportAction } from '@/lib/action-feedback';
 
 export interface TextTarget {
@@ -36,6 +37,7 @@ interface TextFormValues {
 
 /** Writes and sends a text to a customer contact or an operator from an order. */
 export function SendTextDialog({ target, jobId, onClose }: SendTextDialogProps) {
+  useHoldLiveUpdates(target !== null);
   const {
     register,
     handleSubmit,

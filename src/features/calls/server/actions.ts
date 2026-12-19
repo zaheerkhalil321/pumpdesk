@@ -1,7 +1,7 @@
 'use server';
 
 import { authedAction } from '@/server/action';
-import { NotFoundError } from '@/server/errors';
+import { FieldConflictError, NotFoundError } from '@/server/errors';
 import { assertUnderLimit, CALL_LIMIT } from '@/server/rate-limit';
 import { callerPhoneSchema, placeCallSchema } from '@/features/calls/schemas';
 import { placeBridgedCall } from '@/features/calls/server/twilio';
@@ -39,10 +39,11 @@ export const placeCall = authedAction({
       .maybeSingle();
     if (lookupError) throw lookupError;
     if (!person) throw new NotFoundError();
-    if (!person.phone) throw new Error('This person has no phone number saved.');
+    const otherPhone = toDialable(person.phone ?? '');
+    if (!otherPhone) throw new FieldConflictError({ recipientId: ['This person has no valid phone number saved.'] });
 
     const dispatcherPhone = toDialable(input.yourPhone);
-    if (!dispatcherPhone) throw new Error('Invalid phone number.');
+    if (!dispatcherPhone) throw new FieldConflictError({ yourPhone: ['Enter a valid phone number'] });
 
     const { error: saveError } = await supabase
       .from('app_users')
@@ -50,7 +51,7 @@ export const placeCall = authedAction({
       .eq('id', session.userId);
     if (saveError) throw saveError;
 
-    const outcome = await placeBridgedCall(dispatcherPhone, person.phone);
+    const outcome = await placeBridgedCall(dispatcherPhone, otherPhone);
 
     const { error } = await supabase.from('call_logs').insert({
       job_id: input.jobId ?? null,
@@ -59,7 +60,7 @@ export const placeCall = authedAction({
       employee_id: input.recipient === 'operator' ? input.recipientId : null,
       recipient_kind: input.recipient,
       from_phone: dispatcherPhone,
-      to_phone: person.phone,
+      to_phone: otherPhone,
       status: outcome.status,
       provider_sid: outcome.providerSid,
       error_code: outcome.errorCode,

@@ -19,14 +19,15 @@ import {
 import { Button } from '@/components/ui/button';
 import { MFA_PATH } from '@/lib/auth/guard';
 import { getVerifiedFactor, resetAuthenticator, type VerifiedFactor } from '@/lib/auth/mfa-service';
+import { useCompanyTimezone } from '@/components/providers/timezone-provider';
 
-const TIME_ZONE = 'America/Chicago';
 
 /**
  * The signed-in user's own two-step sign-in. It is always on, so the only action is
  * moving it to a new phone: remove the app, then set up a new one straight away.
  */
 export function TwoStepCard() {
+  const timeZone = useCompanyTimezone();
   const [factor, setFactor] = useState<VerifiedFactor | null>(null);
   const [open, setOpen] = useState(false);
   const [isResetting, startResetting] = useTransition();
@@ -60,7 +61,7 @@ export function TwoStepCard() {
             <h3 className="text-sm font-bold text-foreground sm:text-base">Two-step sign-in</h3>
             <p className="mt-1 text-xs text-muted-foreground">
               On for your account. You enter a code from your authenticator app each time you sign in.
-              {factor && ` Set up ${formatInTimeZone(factor.createdAt, TIME_ZONE, 'MMM d, yyyy')}.`}
+              {factor && ` Set up ${formatInTimeZone(factor.createdAt, timeZone, 'MMM d, yyyy')}.`}
             </p>
           </div>
         </div>

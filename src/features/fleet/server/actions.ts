@@ -19,6 +19,7 @@ import {
   deleteOperatorSchema,
   updateOperatorSchema,
   updatePumpSchema,
+  setPumpBranchSchema,
 } from '@/features/fleet/schemas';
 
 const FLEET_EDITORS = ['owner', 'admin', 'dispatcher', 'mechanic'] as const;
@@ -27,6 +28,7 @@ const CREW_EDITORS = ['owner', 'admin', 'dispatcher'] as const;
 function revalidateFleet() {
   revalidatePath('/pumps');
   revalidatePath('/operators');
+  revalidatePath('/schedule');
 }
 
 type PumpInput = {
@@ -91,6 +93,23 @@ export const updatePump = authedAction({
     const { data, error } = await supabase
       .from('equipment')
       .update(pumpRecord(input))
+      .eq('id', input.id)
+      .select('id');
+    if (error) throw error;
+    if (!data || data.length === 0) throw new NotFoundError();
+    revalidateFleet();
+    return { id: input.id };
+  },
+});
+
+/** The quick branch editor on a pump: moves it to another branch, whose board then shows it. */
+export const setPumpBranch = authedAction({
+  schema: setPumpBranchSchema,
+  roles: FLEET_EDITORS,
+  run: async ({ input, supabase }) => {
+    const { data, error } = await supabase
+      .from('equipment')
+      .update({ branch_id: input.branchId })
       .eq('id', input.id)
       .select('id');
     if (error) throw error;

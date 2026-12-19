@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { getDriveTime } from '@/features/orders/server/actions';
 
@@ -10,10 +10,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export type DriveTimeStatus =
   | { state: 'idle' }
   | { state: 'loading' }
+  /** Google gave no answer, so there is no number to show. */
+  | { state: 'failed' }
   | { state: 'ready'; from: 'shop' | 'yard' | 'job'; yardName: string | null; minutes: number };
 
 interface UseDriveTimeOptions {
-  /** Off while editing a saved order, which keeps the drive time it has. */
   enabled: boolean;
   date: string;
   pumpId: string | null;
@@ -25,42 +26,49 @@ interface UseDriveTimeOptions {
   linked: boolean;
   /** The operator on the order, whose home yard is where an unlinked drive starts. */
   operatorId?: string;
-  /** Called with Google's answer. The form decides whether to use it. */
-  onEstimate: (minutes: number) => void;
 }
 
 /**
- * Asks Google how long the drive into this job takes, from the pump's previous job or the shop,
- * once the pump, time and address are known. If Google can't say, the status stays idle and the
- * dispatcher's own value stands.
+ * Asks Google how long the drive into this job takes, from the pump's previous job or the yard, once the
+ * pump, time and address are known. An answer only counts for the trip it was asked about: as soon as
+ * anything changes the status is loading again, so a number on screen is never for another trip.
  */
-export function useDriveTime({ enabled, date, pumpId, startHour, destination, ignoreId, linked, operatorId, onEstimate }: UseDriveTimeOptions) {
-  const [status, setStatus] = useState<DriveTimeStatus>({ state: 'idle' });
-  const onEstimateRef = useRef(onEstimate);
-  useEffect(() => {
-    onEstimateRef.current = onEstimate;
-  });
+export function useDriveTime({ enabled, date, pumpId, startHour, destination, ignoreId, linked, operatorId }: UseDriveTimeOptions): DriveTimeStatus {
+  const [answer, setAnswer] = useState<{ trip: string; status: DriveTimeStatus } | null>(null);
 
-  const ready = enabled && Boolean(pumpId && UUID.test(pumpId)) && destination.trim().length >= 5 && Boolean(date);
+  const address = destination.trim();
+  const ready = enabled && Boolean(pumpId && UUID.test(pumpId)) && address.length >= 5 && Boolean(date);
+  const trip = [date, pumpId, startHour, address, ignoreId, linked, operatorId].join('|');
+
   useEffect(() => {
     if (!ready || !pumpId) return;
     let cancelled = false;
     const timer = setTimeout(async () => {
-      setStatus({ state: 'loading' });
-      const result = await getDriveTime({ date, pumpId, startHour, destination: destination.trim(), linked, ...(operatorId ? { operatorId } : {}), ...(ignoreId ? { ignoreId } : {}) });
+      const result = await getDriveTime({
+        date,
+        pumpId,
+        // Prep for a pour just after midnight starts the evening before.
+        startHour: Math.max(0, startHour),
+        destination: address,
+        linked,
+        ...(operatorId ? { operatorId } : {}),
+        ...(ignoreId ? { ignoreId } : {}),
+      }).catch(() => null);
       if (cancelled) return;
-      if (result.ok && result.data.minutes !== null) {
-        setStatus({ state: 'ready', from: result.data.from, yardName: result.data.yardName, minutes: result.data.minutes });
-        onEstimateRef.current(result.data.minutes);
-      } else {
-        setStatus({ state: 'idle' });
-      }
+      setAnswer({
+        trip,
+        status:
+          result?.ok && result.data.minutes !== null
+            ? { state: 'ready', from: result.data.from, yardName: result.data.yardName, minutes: result.data.minutes }
+            : { state: 'failed' },
+      });
     }, DEBOUNCE_MS);
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [ready, date, pumpId, startHour, destination, ignoreId, linked, operatorId]);
+  }, [ready, trip, date, pumpId, startHour, address, ignoreId, linked, operatorId]);
 
-  return ready ? status : ({ state: 'idle' } as DriveTimeStatus);
+  if (!ready) return { state: 'idle' };
+  return answer?.trip === trip ? answer.status : { state: 'loading' };
 }

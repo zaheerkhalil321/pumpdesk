@@ -1,7 +1,7 @@
 'use server';
 
 import { authedAction } from '@/server/action';
-import { NotFoundError } from '@/server/errors';
+import { FieldConflictError, NotFoundError } from '@/server/errors';
 import { assertUnderLimit, TEXT_LIMIT } from '@/server/rate-limit';
 import { sendTextSchema } from '@/features/sms/schemas';
 import { sendSms } from '@/features/sms/server/twilio';
@@ -26,7 +26,7 @@ export const sendOrderText = authedAction({
       .maybeSingle();
     if (lookupError) throw lookupError;
     if (!person) throw new NotFoundError();
-    if (!person.phone) throw new Error('This person has no phone number saved.');
+    if (!person.phone) throw new FieldConflictError({ recipientId: ['This person has no phone number saved.'] });
 
     const outcome = await sendSms(person.phone, input.body);
 

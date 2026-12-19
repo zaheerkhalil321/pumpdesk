@@ -1,19 +1,21 @@
 'use client';
 
-import { Truck, Clock, MapPin, Plus, CheckCircle2, AlertCircle, HardHat, Zap, Route } from 'lucide-react';
+import { Truck, Clock, MapPin, Plus, CheckCheck, CheckCircle2, AlertCircle, HardHat, Zap } from 'lucide-react';
 import * as m from 'motion/react-m';
 import { listItemMotion } from '@/lib/motion';
 import { cn } from '@/lib/utils';
 import { PumpLane, ScheduleBooking } from './schedule-types';
 import { clockFromHour } from '@/features/orders/mappers';
 import { useVolumeUnit } from '@/components/providers/volume-unit-provider';
-import { formatDuration } from '@/features/orders/duration';
+import { BookingLiveBadge } from './booking-live-badge';
 
 interface MobileRigCardViewProps {
   pumps: PumpLane[];
   bookings: ScheduleBooking[];
   onBookingClick: (booking: ScheduleBooking) => void;
   onSlotClick: (pumpId: string, hour: number) => void;
+  /** The board's timezone, for the crew's live stage on each card. */
+  timezone: string;
 }
 
 export function MobileRigCardView({
@@ -21,6 +23,7 @@ export function MobileRigCardView({
   bookings,
   onBookingClick,
   onSlotClick,
+  timezone,
 }: MobileRigCardViewProps) {
   const volume = useVolumeUnit();
   return (
@@ -51,6 +54,7 @@ export function MobileRigCardView({
                   </div>
                   <p className="text-xs text-slate-500 truncate leading-tight mt-0.5">
                     {pump.name}
+                    {pump.sharedFrom && <span className="text-slate-400"> · From {pump.sharedFrom}</span>}
                   </p>
                 </div>
               </div>
@@ -72,7 +76,7 @@ export function MobileRigCardView({
               className={cn(
                 'p-3.5',
                 hasBookings
-                  ? 'flex items-stretch gap-3 overflow-x-auto scrollbar-thin snap-x snap-mandatory'
+                  ? 'flex items-stretch gap-3 overflow-x-auto scrollbar-thin snap-x snap-mandatory scroll-px-3.5'
                   : 'space-y-2.5',
               )}
             >
@@ -101,85 +105,71 @@ export function MobileRigCardView({
                             : 'border-rose-200/80 bg-rose-50/20 hover:border-rose-300',
                       )}
                     >
+                      {/* Customer & status. Only these two lines share their width with the pills on the right. */}
                       <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0 flex-1">
-                          {/* Customer Name & Order # */}
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="font-bold text-base text-slate-900 group-hover:text-brand transition-colors">
-                              {booking.customerName}
-                            </span>
-                            <span className="text-sm font-mono text-slate-500">
-                              {booking.orderNumber}
-                            </span>
-                          </div>
+                        <span className="min-w-0 break-words text-base font-bold leading-snug text-slate-900 transition-colors group-hover:text-brand">
+                          {booking.customerName}
+                        </span>
+                        {isDispatched ? (
+                          <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-emerald-200 bg-emerald-100/70 px-2 py-0.5 text-xs font-semibold text-emerald-700">
+                            {booking.acknowledgedAt ? <CheckCheck className="h-3 w-3" /> : <CheckCircle2 className="h-3 w-3" />}
+                            <span>{booking.acknowledgedAt ? 'Acknowledged' : 'Dispatched'}</span>
+                          </span>
+                        ) : isDraft ? (
+                          <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-amber-200 bg-amber-100/70 px-2 py-0.5 text-xs font-semibold text-amber-700">
+                            <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+                            <span>Draft</span>
+                          </span>
+                        ) : (
+                          <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-rose-200 bg-rose-100/70 px-2 py-0.5 text-xs font-semibold text-rose-700">
+                            <AlertCircle className="h-3 w-3" />
+                            <span>Operator Needed</span>
+                          </span>
+                        )}
+                      </div>
 
-                          {/* Time & Duration */}
-                          <div className="flex items-center gap-1 text-sm text-slate-700 mt-1 flex-wrap">
-                            <Clock className="h-3 w-3 text-slate-400 shrink-0" />
-                            <span className="font-semibold text-slate-800 whitespace-nowrap">
-                              {startFormatted} – {endFormatted}
-                            </span>
-                            <span className="text-slate-400 whitespace-nowrap">
-                              ({booking.pourHours} hrs)
-                            </span>
-                          </div>
+                      {/* Order # & volume */}
+                      <div className="mt-0.5 flex items-center justify-between gap-2">
+                        <span className="font-mono text-sm text-slate-500">{booking.orderNumber}</span>
+                        {booking.volumeYards > 0 && (
+                          <span className="shrink-0 whitespace-nowrap text-sm font-bold text-slate-800">
+                            {volume.format(booking.volumeYards)}
+                          </span>
+                        )}
+                      </div>
 
-                          {/* Location & Job Site */}
-                          <div className="flex items-center gap-1 text-sm text-slate-600 mt-1 truncate">
-                            <MapPin className="h-3 w-3 text-slate-400 shrink-0" />
-                            <span className="truncate">
-                              {booking.address || booking.jobSiteName}
-                            </span>
-                          </div>
-
-                          {booking.linesOnSite && (
-                            <div className="flex items-center gap-1 text-sm font-bold text-red-600 mt-1">
-                              <Zap className="h-3.5 w-3.5 shrink-0" />
-                              <span>Power lines on site</span>
-                            </div>
-                          )}
-
-                          {booking.travelMinutes > 0 && (
-                            <div className="flex items-center gap-1 text-sm text-slate-600 mt-1">
-                              <Route className="h-3 w-3 text-slate-400 shrink-0" />
-                              <span>Travel {formatDuration(booking.travelMinutes)}</span>
-                            </div>
-                          )}
-
-                          {/* Assigned Operator for this Pour (matches desktop) */}
-                          {booking.operator && (
-                            <div className="flex items-center gap-1 text-sm text-slate-800 font-medium mt-1">
-                              <HardHat className="h-3 w-3 text-brand shrink-0" />
-                              <span>{booking.operator}</span>
-                            </div>
-                          )}
+                      {/* Time, site, power lines and operator, each across the whole card */}
+                      <div className="mt-2 space-y-1.5 text-sm">
+                        <div className="flex items-center gap-2">
+                          <Clock className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                          <span className="whitespace-nowrap font-semibold text-slate-800">
+                            {startFormatted} – {endFormatted}
+                          </span>
                         </div>
 
-                        {/* Right Pill: Volume & Status */}
-                        <div className="flex flex-col items-end gap-1.5 shrink-0">
-                          {booking.volumeYards > 0 && (
-                            <span className="text-sm font-bold px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-800 shadow-2xs">
-                              {volume.format(booking.volumeYards)}
-                            </span>
-                          )}
-
-                          {isDispatched ? (
-                            <span className="inline-flex items-center gap-1 text-sm font-semibold text-emerald-700 bg-emerald-100/70 border border-emerald-200 px-2 py-0.5 rounded-full">
-                              <CheckCircle2 className="h-2.5 w-2.5" />
-                              <span>Dispatched</span>
-                            </span>
-                          ) : isDraft ? (
-                            <span className="inline-flex items-center gap-1 text-sm font-semibold text-amber-700 bg-amber-100/70 border border-amber-200 px-2 py-0.5 rounded-full">
-                              <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
-                              <span>Draft</span>
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 text-sm font-semibold text-rose-700 bg-rose-100/70 border border-rose-200 px-2 py-0.5 rounded-full">
-                              <AlertCircle className="h-2.5 w-2.5" />
-                              <span>Operator Needed</span>
-                            </span>
-                          )}
+                        {/* The whole job site address, wrapped rather than cut off */}
+                        <div className="flex items-start gap-2 text-slate-600">
+                          <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
+                          <span className="min-w-0 break-words">{booking.address || booking.jobSiteName}</span>
                         </div>
+
+                        {booking.linesOnSite && (
+                          <div className="flex items-center gap-2 font-bold text-red-600">
+                            <Zap className="h-3.5 w-3.5 shrink-0" />
+                            <span>Power lines on site</span>
+                          </div>
+                        )}
+
+                        {/* Assigned operator for this pour, with the crew's live stage */}
+                        {booking.operator && (
+                          <div className="flex items-center gap-2 font-medium text-slate-800">
+                            <HardHat className="h-3.5 w-3.5 shrink-0 text-brand" />
+                            <span className="min-w-0 break-words">{booking.operator}</span>
+                            <span className="shrink-0">
+                              <BookingLiveBadge booking={booking} timezone={timezone} />
+                            </span>
+                          </div>
+                        )}
                       </div>
                     </m.div>
                   );

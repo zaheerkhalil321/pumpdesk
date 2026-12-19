@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Input } from '@/components/ui/input';
 import { PhoneInput, phoneProblem } from '@/components/ui/phone-input';
 import { StatusSwitch } from '@/components/ui/status-switch';
+import { CustomerSignatureSwitch } from '@/components/customers/customer-signature-switch';
 import { CustomerAddressFields, type AddressValue } from '@/components/customers/customer-address-fields';
 import { DuplicateCustomerAlert } from '@/components/customers/duplicate-customer-alert';
 import { EmailListField } from '@/components/customers/email-list-field';
@@ -22,6 +23,7 @@ import { findSameNameCustomer } from '@/features/crm/duplicates';
 import { addressProblems, repeatedEmails } from '@/features/crm/form-checks';
 import type { CustomerDetail } from '@/features/crm/types';
 import { reportAction } from '@/lib/action-feedback';
+import { useHoldLiveUpdates } from '@/components/providers/live-updates';
 import { cn } from '@/lib/utils';
 
 const validEmail = (value: string) => value.trim() === '' || z.email().safeParse(value.trim()).success;
@@ -32,8 +34,16 @@ const formSchema = z.object({
   phone: z.string(),
   active: z.boolean(),
   emails: z.array(z.string().refine(validEmail, 'Enter a valid email address')),
-  address: z.object({ line1: z.string(), city: z.string(), state: z.string(), postalCode: z.string() }),
+  address: z.object({
+    line1: z.string(),
+    city: z.string(),
+    state: z.string(),
+    postalCode: z.string(),
+    latitude: z.number().nullable().optional(),
+    longitude: z.number().nullable().optional(),
+  }),
   billingSameAsAddress: z.boolean(),
+  requireSignature: z.boolean(),
   billing: z.object({ line1: z.string(), city: z.string(), state: z.string(), postalCode: z.string() }),
 }).superRefine((v, ctx) => {
   for (const i of repeatedEmails(v.emails)) {
@@ -61,6 +71,7 @@ function startValues(customer?: CustomerDetail): FormValues {
       emails: [''],
       address: EMPTY_ADDRESS,
       billingSameAsAddress: true,
+      requireSignature: false,
       billing: EMPTY_ADDRESS,
     };
   }
@@ -70,8 +81,16 @@ function startValues(customer?: CustomerDetail): FormValues {
     phone: customer.phone,
     active: customer.status === 'Active',
     emails: [customer.email, ...customer.extraEmails].filter((e, i) => i === 0 || e),
-    address: { line1: customer.addressLine1, city: customer.city, state: customer.state, postalCode: customer.postalCode },
+    address: {
+      line1: customer.addressLine1,
+      city: customer.city,
+      state: customer.state,
+      postalCode: customer.postalCode,
+      latitude: customer.latitude,
+      longitude: customer.longitude,
+    },
     billingSameAsAddress: customer.billingSameAsAddress,
+    requireSignature: customer.requireSignature,
     billing: {
       line1: customer.billingAddressLine1,
       city: customer.billingCity,
@@ -121,6 +140,8 @@ function CustomerForm({
   existingCustomers: readonly { id: string; name: string }[];
   onDone: () => void;
 }) {
+  // A live update would pair the typed values with a newer version and save over someone else's change.
+  useHoldLiveUpdates();
   const router = useRouter();
   const [isSaving, startSaving] = useTransition();
   // Set once the dispatcher has seen the "name already used" warning and chosen to go ahead.
@@ -175,12 +196,15 @@ function CustomerForm({
       city: values.address.city,
       state: values.address.state,
       postalCode: values.address.postalCode,
+      latitude: values.address.latitude ?? null,
+      longitude: values.address.longitude ?? null,
       billingSameAsAddress: values.billingSameAsAddress,
       billingAddressLine1: values.billing.line1,
       billingCity: values.billing.city,
       billingState: values.billing.state,
       billingPostalCode: values.billing.postalCode,
       status: values.active ? ('active' as const) : ('inactive' as const),
+      requireSignature: values.requireSignature,
     };
 
     startSaving(async () => {
@@ -311,6 +335,11 @@ function CustomerForm({
           </div>
         )}
       </div>
+
+      <CustomerSignatureSwitch
+        checked={watch('requireSignature')}
+        onCheckedChange={(on) => setValue('requireSignature', on)}
+      />
 
       <div className="pt-2 flex items-center justify-end gap-2.5">
         <Button

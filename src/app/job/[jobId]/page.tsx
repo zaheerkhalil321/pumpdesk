@@ -4,6 +4,8 @@ import { OpenJobRedirect } from '@/components/deep-link/open-job-redirect';
 export const metadata: Metadata = {
   title: 'Open Job — PumpDesk',
   description: 'Open your assigned job in the PumpDesk Operator app.',
+  robots: { index: false, follow: false, nocache: true },
+  referrer: 'no-referrer',
 };
 
 interface JobDeepLinkPageProps {

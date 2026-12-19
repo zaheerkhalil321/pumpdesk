@@ -13,7 +13,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { createYard, updateYard } from '@/features/yards/server/actions';
-import { createYardSchema, type YardFormValues } from '@/features/yards/schemas';
+import type { Coords } from '@/features/places/coords';
+import { yardFormSchema, type YardFormValues } from '@/features/yards/schemas';
 import type { YardItem } from '@/features/yards/types';
 import { reportAction } from '@/lib/action-feedback';
 
@@ -36,11 +37,18 @@ export function YardDialog({ open, onOpenChange, yard, defaultBranchId, branches
     handleSubmit,
     reset,
     control,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<YardFormValues>({
-    resolver: zodResolver(createYardSchema),
-    defaultValues: { branchId: '', name: '', address: '' },
+    resolver: zodResolver(yardFormSchema),
+    defaultValues: { branchId: '', name: '', address: '', latitude: null, longitude: null },
   });
+
+  /** The address's map point: set by a Google pick, cleared by any hand edit, so it always matches the text. */
+  const setCoords = (coords: Coords | null) => {
+    setValue('latitude', coords?.latitude ?? null, { shouldDirty: true });
+    setValue('longitude', coords?.longitude ?? null, { shouldDirty: true, shouldValidate: coords != null });
+  };
 
   useEffect(() => {
     if (open) {
@@ -48,6 +56,8 @@ export function YardDialog({ open, onOpenChange, yard, defaultBranchId, branches
         branchId: yard?.branchId ?? defaultBranchId ?? '',
         name: yard?.name ?? '',
         address: yard?.address ?? '',
+        latitude: yard?.latitude ?? null,
+        longitude: yard?.longitude ?? null,
       });
     }
   }, [open, yard, defaultBranchId, reset]);
@@ -107,6 +117,7 @@ export function YardDialog({ open, onOpenChange, yard, defaultBranchId, branches
                     onChange={field.onChange}
                     onBlur={field.onBlur}
                     onPick={(text) => field.onChange(text)}
+                    onCoordsChange={setCoords}
                     placeholder="Start typing, e.g. 54 Montgomery Ave, Warren"
                     error={Boolean(errors.address)}
                     className="h-10 text-sm"

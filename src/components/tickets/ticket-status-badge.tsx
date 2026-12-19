@@ -3,8 +3,16 @@ import { TICKET_STATE_LABEL } from '@/features/tickets/utils';
 import type { TicketState } from '@/features/tickets/types';
 import { cn } from '@/lib/utils';
 
-/** "Needs review", "Reviewed" or "In progress", in the state's colour. */
-export function TicketStatusBadge({ state, className }: { state: TicketState; className?: string }) {
+/** "Needs review", "Reviewed" or "In progress", in the state's colour; "Order cancelled" when it was. */
+export function TicketStatusBadge({
+  state,
+  cancelled = false,
+  className,
+}: {
+  state: TicketState;
+  cancelled?: boolean;
+  className?: string;
+}) {
   const style = TICKET_STATE_STYLE[state];
   return (
     <span
@@ -15,7 +23,7 @@ export function TicketStatusBadge({ state, className }: { state: TicketState; cl
       )}
     >
       <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', style.dot)} />
-      {TICKET_STATE_LABEL[state]}
+      {cancelled ? 'Order cancelled' : TICKET_STATE_LABEL[state]}
     </span>
   );
 }

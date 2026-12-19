@@ -66,6 +66,13 @@ export interface OrderFormOptions {
   inventory: OrderFormInventoryItem[];
   /** Every pour type: the forms offer the active ones and show inactive ones greyed out at the end. */
   pourTypes: OrderFormPourType[];
+  /** The company's active branches, HQ first, for the order's Branch field. */
+  branches: OrderFormBranch[];
+}
+
+export interface OrderFormBranch {
+  id: string;
+  name: string;
 }
 
 /** Orders on each day, keyed by yyyy-MM-dd. Days with no orders are left out. */
@@ -86,6 +93,10 @@ export interface DayBlock {
   siteAddress: string;
   customerName: string;
   orderNumber: string;
+  /** The after-midnight part of an overnight order from the day before: the day it starts. */
+  continuesFromDay?: string;
+  /** The real pour start, e.g. "10:00 PM", for the overlap warning. */
+  pourTimeLabel?: string;
 }
 
 /** An open job an operator is on, listed before they are deleted. */
@@ -147,6 +158,8 @@ export interface FullOrderData {
   version: number;
   customerId: string;
   contactId: string | null;
+  /** The branch the order is for, or null when it has none. */
+  branchId: string | null;
   pumpId: string | null;
   operatorId: string | null;
   secondOperatorId: string | null;
@@ -154,8 +167,12 @@ export interface FullOrderData {
   maxPumpSize: string;
   /** '' when not set. */
   unfoldSide: UnfoldSide | '';
+  /** Only for a Pipe Fill pour; '' when not set. */
+  pipeFittingSize: string;
   /** Drive time into the job, worked out from Google when the order is saved. */
   travelMinutes: number;
+  /** The operator comes straight from the pump's previous job, not from the yard or branch. */
+  linkedToPrevious: boolean;
   /** Who booked the order (the person logged in). Empty when not known. */
   createdByName: string;
   supplierName: string;
@@ -165,6 +182,8 @@ export interface FullOrderData {
   billingService: string;
   extraItems: ExtraItem[];
   dispatchStatus: 'unassigned' | 'assigned' | 'dispatched' | 'acknowledged';
+  /** When the operator acknowledged the job, e.g. "Dec 19, 11:01 AM". */
+  acknowledgedAt?: string;
   customer: string;
   customerPhone: string;
   customerContact: string;
@@ -178,6 +197,10 @@ export interface FullOrderData {
   arriveBy: string;
   pourTime: string;
   estimatedEnd: string;
+  /** An overnight order: the day and time it ends, e.g. "Tue 1:30 AM". */
+  endsNextDay?: string;
+  /** The order's own IANA timezone; every time above is in it. */
+  timezone: string;
   volumeYards: number;
   jobSiteAddress: string;
   jobSiteCityZip: string;

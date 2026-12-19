@@ -10,7 +10,7 @@ import { BranchDialog } from '@/components/settings/branch-dialog';
 import { BranchYardsList } from '@/components/settings/branch-yards-list';
 import { DeleteBranchDialog } from '@/components/settings/delete-branch-dialog';
 import { YardDialog } from '@/components/settings/yard-dialog';
-import { updateBranch } from '@/features/branches/server/actions';
+import { setBranchActive } from '@/features/branches/server/actions';
 import type { BranchItem } from '@/features/branches/types';
 import { updateYard } from '@/features/yards/server/actions';
 import type { YardItem } from '@/features/yards/types';
@@ -52,7 +52,15 @@ export function BranchesCard({ branches, yards, canEdit }: BranchesCardProps) {
       setYardDialog({ yard, branchId: null });
       return;
     }
-    const result = await updateYard({ id: yard.id, branchId: yard.branchId, name: yard.name, address: yard.address, isActive });
+    const result = await updateYard({
+      id: yard.id,
+      branchId: yard.branchId,
+      name: yard.name,
+      address: yard.address,
+      latitude: yard.latitude,
+      longitude: yard.longitude,
+      isActive,
+    });
     reportAction(result, { entity: 'yard', refresh });
   };
 
@@ -62,20 +70,7 @@ export function BranchesCard({ branches, yards, canEdit }: BranchesCardProps) {
   };
 
   const setActive = async (b: BranchItem, isActive: boolean) => {
-    const result = await updateBranch({
-      id: b.id,
-      name: b.name,
-      code: b.code,
-      streetAddress: b.streetAddress,
-      city: b.city,
-      state: b.state,
-      zipCode: b.zipCode,
-      latitude: b.latitude,
-      longitude: b.longitude,
-      phone: b.phone,
-      isHq: b.isHq,
-      isActive,
-    });
+    const result = await setBranchActive({ id: b.id, isActive });
     reportAction(result, { entity: 'branch', refresh });
   };
 

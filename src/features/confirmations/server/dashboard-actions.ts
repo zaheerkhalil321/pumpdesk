@@ -5,8 +5,16 @@ import { after } from 'next/server';
 import { z } from 'zod';
 
 import { authedAction } from '@/server/action';
+import { getOrderConfirmation } from '@/features/confirmations/server/queries';
 import { processNotificationDeliveries } from '@/features/notifications/server/process-deliveries';
 import { errorFields, log } from '@/server/log';
+
+/** Checks whether a confirmation text was already sent for this order, so dispatch is warned before resending. */
+export const getOrderConfirmationStatus = authedAction({
+  schema: z.object({ jobId: z.string().uuid() }),
+  roles: ['owner', 'admin', 'dispatcher', 'office'],
+  run: async ({ input }) => getOrderConfirmation(input.jobId),
+});
 
 /**
  * Dispatch's "Send confirmation request": for an order booked after 8 AM the day before, a same-day

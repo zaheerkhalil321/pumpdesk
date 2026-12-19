@@ -1,9 +1,11 @@
+'use client';
+
 import { ShieldCheck } from 'lucide-react';
 import { formatInTimeZone } from 'date-fns-tz';
 import { cn } from '@/lib/utils';
 import { CREDENTIAL_ALERT_DAYS, daysUntil, todayIn } from '@/features/fleet/mappers';
+import { useCompanyTimezone } from '@/components/providers/timezone-provider';
 
-const COMPANY_TIMEZONE = 'America/Chicago';
 
 interface OperatorCredentialsCardProps {
   cdlExpiresOn: string;
@@ -54,7 +56,8 @@ function CredentialRow({ label, expiresOn, today }: CredentialRowProps) {
 }
 
 export function OperatorCredentialsCard({ cdlExpiresOn, medicalCertExpiresOn }: OperatorCredentialsCardProps) {
-  const today = todayIn(COMPANY_TIMEZONE);
+  const timezone = useCompanyTimezone();
+  const today = todayIn(timezone);
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6 shadow-2xs space-y-4 max-w-2xl">

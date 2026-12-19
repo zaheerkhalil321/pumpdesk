@@ -10,7 +10,6 @@ import { SettingsHub } from '@/components/settings/settings-hub';
 import { CompanySettingsTab, type CompanySubTab } from '@/components/settings/company-settings-tab';
 import { PricingSettingsTab } from '@/components/settings/pricing-settings-tab';
 import type { NotificationRuleRow } from '@/features/notifications/events';
-import type { InspectionAlertSetting } from '@/features/notifications/server/queries';
 import { NotificationsSettingsTab } from '@/components/settings/notifications-settings-tab';
 import { ListsSettingsTab } from '@/components/settings/lists-settings-tab';
 import { IntegrationsSettingsTab } from '@/components/settings/integrations-settings-tab';
@@ -18,6 +17,7 @@ import type { SupplierItem } from '@/features/suppliers/types';
 import type { InventoryItem } from '@/features/inventory/types';
 import type { PourType } from '@/features/pour-types/types';
 import type { Tag } from '@/features/tags/types';
+import type { MyAccount } from '@/features/account/types';
 import type { ListKind, ListUseCounts } from '@/features/lists/types';
 import type { YardItem } from '@/features/yards/types';
 import type { CompanyProfile } from '@/features/company/types';
@@ -38,9 +38,9 @@ interface SettingsPageProps {
   canEditBranches: boolean;
   profile: CompanyProfile;
   notificationRules: NotificationRuleRow[];
-  inspectionAlert: InspectionAlertSetting;
   /** Owners and admins only. */
   canEditNotifications: boolean;
+  account: MyAccount;
 }
 
 function SettingsContent({
@@ -56,8 +56,8 @@ function SettingsContent({
   canEditBranches,
   profile,
   notificationRules,
-  inspectionAlert,
   canEditNotifications,
+  account,
 }: SettingsPageProps) {
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -92,7 +92,7 @@ function SettingsContent({
       {/* ── Tab Content Container ── */}
       <div className="flex-1 pb-16">
         {currentTab === 'overview' && (
-          <SettingsHub onSelectTab={handleTabChange} />
+          <SettingsHub onSelectTab={handleTabChange} account={account} />
         )}
 
         {currentTab === 'company' && (
@@ -113,7 +113,6 @@ function SettingsContent({
         {currentTab === 'notifications' && (
           <NotificationsSettingsTab
             notificationRules={notificationRules}
-            inspectionAlert={inspectionAlert}
             canEditNotifications={canEditNotifications}
           />
         )}
@@ -139,8 +138,8 @@ export function SettingsPage({
   canEditBranches,
   profile,
   notificationRules,
-  inspectionAlert,
   canEditNotifications,
+  account,
 }: SettingsPageProps) {
   return (
     <Suspense
@@ -158,13 +157,13 @@ export function SettingsPage({
         listUseCounts={listUseCounts}
         canEditLists={canEditLists}
         notificationRules={notificationRules}
-        inspectionAlert={inspectionAlert}
         canEditNotifications={canEditNotifications}
         logoUrl={logoUrl}
         yards={yards}
         branches={branches}
         canEditBranches={canEditBranches}
         profile={profile}
+        account={account}
       />
     </Suspense>
   );

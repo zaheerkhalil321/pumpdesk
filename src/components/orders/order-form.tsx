@@ -1,7 +1,7 @@
 "use client";
 /* eslint-disable react-hooks/incompatible-library */
 
-import { useEffect, useState, useMemo, useTransition } from "react";
+import { useState, useMemo, useTransition } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
@@ -20,10 +20,11 @@ import {
 import { Button } from "@/components/ui/button";
 import { AppSelect } from "@/components/ui/app-select";
 import { toast } from "sonner";
+import { readScheduleReturn, scheduleHref } from "@/lib/schedule-return";
 import { cn } from "@/lib/utils";
-import { createOrder, getDayBlocks, updateOrder } from "@/features/orders/server/actions";
-import { findOverlap } from "@/features/orders/conflicts";
-import { DEFAULT_TRAVEL_MINUTES, findTravelClash } from "@/features/orders/travel";
+import { createOrder, updateOrder } from "@/features/orders/server/actions";
+import { clashTimeLabel, findOverlap } from "@/features/orders/conflicts";
+import { findTravelClash, keepsTravelPlacement } from "@/features/orders/travel";
 import { TravelClashDialog, type PendingTravelClash } from "@/components/schedule/travel-clash-dialog";
 import { EquipmentSuppliesCard } from "@/components/orders/equipment-supplies-card";
 import { rowsFromItems, rowsToItems, type ExtraItemRow } from "@/features/orders/extra-items";
@@ -32,12 +33,13 @@ import { UnfoldSideSelect } from "@/components/orders/unfold-side-select";
 import { OrderNotesCard } from "@/components/orders/order-notes-card";
 import { useVolumeUnit } from "@/components/providers/volume-unit-provider";
 import { useDriveTime } from "@/components/orders/use-drive-time";
+import { useStartingPoint } from "@/components/orders/use-starting-point";
+import { StartingPointField } from "@/components/orders/starting-point-field";
 import { clockFromHour } from "@/features/orders/mappers";
 import { CLEANUP_MINUTES, PREP_MINUTES, formatDuration, pumpMinutesFor } from "@/features/orders/duration";
 import { reportAction } from "@/lib/action-feedback";
 import { DatePicker } from "@/components/ui/date-picker";
 import type {
-  DayBlock,
   FullOrderData,
   OrderFormContact,
   OrderFormCustomer,
@@ -46,7 +48,8 @@ import type {
   UnfoldSide,
 } from "@/features/orders/types";
 import { NO_MAX_PUMP_SIZE } from "@/features/orders/constants";
-import { pourTypeSelectOptions } from "@/features/pour-types/options";
+import { isPipeFill, pourTypeSelectOptions } from "@/features/pour-types/options";
+import { PipeFittingSizeField } from "@/components/orders/pipe-fitting-size-field";
 import { QuickCustomerDialog } from "@/components/schedule/quick-customer-dialog";
 import { customerChoices } from "@/features/crm/duplicates";
 
@@ -59,12 +62,15 @@ function customerIdFromParam(param: string | null, customers: readonly { id: str
   return customers.find((c) => c.id === param)?.id ?? customers.find((c) => c.name === param)?.id ?? "";
 }
 const NEW_CONTACT = "__new_contact__";
+/** Leaves the order without a job contact, even when the customer has some. */
+const NO_CONTACT = "__no_contact__";
 import { AddSiteModal } from "@/components/customers/add-site-modal";
 import { SiteCombobox } from "@/components/orders/site-combobox";
 import { siteCoordsPayload, type Coords } from "@/features/places/coords";
 import { SupplierCombobox } from "@/components/orders/supplier-combobox";
 import { ensureSupplier } from "@/features/suppliers/ensure";
 import { QuickContactDialog } from "@/components/schedule/quick-contact-dialog";
+import { useHoldLiveUpdates } from "@/components/providers/live-updates";
 import { EDITABLE_ORDER_STATUSES, toBookingStatus, type EditableOrderStatus } from "@/features/orders/statuses";
 
 const newOrderSchema = z.object({
@@ -99,7 +105,7 @@ const newOrderSchema = z.object({
   linesOnSite: z.boolean(),
   customerDetails: z.string().optional(),
 
-  minPumpSize: z.string().min(1, "Minimum pump size is required"),
+  minPumpSize: z.string(),
   billingService: z.string().optional(),
   assignedPump: z.string(),
   assignedOperator: z.string(),
@@ -157,6 +163,9 @@ function generateTimeOptions(startHour = 0, endHour = 24, stepMinutes = 15): { v
 
 const ALL_TIME_OPTIONS = generateTimeOptions(0, 24, 15);
 
+/** The Branch field's value when the order takes its truck's default branch. */
+const TRUCK_BRANCH = "truck";
+
 type NewOrderFormValues = z.infer<typeof newOrderSchema>;
 
 interface OrderFormProps {
@@ -181,6 +190,8 @@ const durationOf = (hours: number) => formatDuration(Math.round(hours * 60));
  * New orders read their starting values from the link (schedule slot, quick form); an edit from the order.
  */
 export function OrderForm({ options, todayIso, order, onClose }: OrderFormProps) {
+  // A live update while typing would start this form over, or save old values over a newer order.
+  useHoldLiveUpdates();
   const router = useRouter();
   const searchParams = useSearchParams();
   const isEdit = Boolean(order);
@@ -190,6 +201,19 @@ export function OrderForm({ options, todayIso, order, onClose }: OrderFormProps)
   const rawStatus = searchParams.get("status");
   const paramStatus = EDITABLE_ORDER_STATUSES.find((status) => status === rawStatus) ?? null;
   const paramVolume = searchParams.get("volume");
+  const paramPourTime = searchParams.get("pourTime");
+  const paramHour = searchParams.get("hour");
+  const paramDate = searchParams.get("date");
+  const paramPump = searchParams.get("pumpId");
+  const paramSite = searchParams.get("site");
+  const paramTown = searchParams.get("town");
+  const paramOperator = searchParams.get("operator");
+  const paramBranch = options.branches.find((b) => b.id === searchParams.get("branch"))?.id ?? null;
+
+  // Back to the board the form was opened from, not the day typed in the form.
+  const board = readScheduleReturn(searchParams);
+  const scheduleBackHref = board ? scheduleHref(board) : "/schedule";
+
   // Where the dispatcher came from: the Orders page sends ?from=orders, a customer's page ?from=customer,
   // everything else comes from the schedule.
   const fromOrders = searchParams.get("from") === "orders";
@@ -201,16 +225,9 @@ export function OrderForm({ options, todayIso, order, onClose }: OrderFormProps)
       ? `/customers/${paramCustomerId}`
       : fromOrders
         ? "/orders"
-        : "/schedule";
+        : scheduleBackHref;
   const backLabel = order ? order.id : fromCustomer ? "Customer" : fromOrders ? "Orders" : "Schedule";
   const leave = () => (onClose ? onClose() : router.push(backHref));
-  const paramPourTime = searchParams.get("pourTime");
-  const paramHour = searchParams.get("hour");
-  const paramDate = searchParams.get("date");
-  const paramPump = searchParams.get("pumpId");
-  const paramSite = searchParams.get("site");
-  const paramTown = searchParams.get("town");
-  const paramOperator = searchParams.get("operator");
 
   // Determine initial pour time based on clicked time slot
   const initialPourTime = useMemo(() => {
@@ -322,11 +339,7 @@ export function OrderForm({ options, todayIso, order, onClose }: OrderFormProps)
   });
 
   const [linesOnSite, setLinesOnSite] = useState(order?.linesOnSite ?? false);
-  // Drive time into this job, from Google. Not in the form: it is saved with the order and shown on the
-  // schedule. Here it only feeds the "not enough time to drive there" check.
-  const [travelMinutes, setTravelMinutes] = useState(order?.travelMinutes ?? DEFAULT_TRAVEL_MINUTES);
-  // A new order's crew drives from the operator's yard or the pump's branch, not from another job.
-  const linkedToPrevious = false;
+  const [startingPointMissing, setStartingPointMissing] = useState(false);
   const [pendingTravel, setPendingTravel] = useState<{
     clash: PendingTravelClash;
     suggestedPour: string | null;
@@ -387,8 +400,12 @@ export function OrderForm({ options, todayIso, order, onClose }: OrderFormProps)
   // Pump section extras.
   const [maxPumpSize, setMaxPumpSize] = useState(order?.maxPumpSize ?? "");
   const [unfoldSide, setUnfoldSide] = useState<UnfoldSide | "">(order?.unfoldSide ?? "");
+  const [pipeFittingSize, setPipeFittingSize] = useState(order?.pipeFittingSize ?? "");
   const [showSecondOperator, setShowSecondOperator] = useState(Boolean(order?.secondOperatorId));
   const [secondOperatorId, setSecondOperatorId] = useState(order?.secondOperatorId ?? "unassigned");
+  // The branch the order is for: its own when editing, else the one the link names, else its truck's.
+  const savedBranchId = order?.branchId ?? null;
+  const [branchId, setBranchId] = useState(savedBranchId ?? paramBranch ?? TRUCK_BRANCH);
 
   const [isAddSiteOpen, setIsAddSiteOpen] = useState(false);
   const [addedSites, setAddedSites] = useState<{ customerId: string; site: OrderFormSite }[]>([]);
@@ -451,19 +468,7 @@ export function OrderForm({ options, todayIso, order, onClose }: OrderFormProps)
 
   const [isSaving, startSaving] = useTransition();
 
-  // Pours already on pumps for the chosen day, fetched once per day, to warn about an overlap.
-  const [dayBlocks, setDayBlocks] = useState<Record<string, DayBlock[]>>({});
   const chosenDate = watch("date");
-  useEffect(() => {
-    if (!chosenDate || dayBlocks[chosenDate]) return;
-    let cancelled = false;
-    getDayBlocks({ date: chosenDate }).then((result) => {
-      if (!cancelled && result.ok) setDayBlocks((prev) => ({ ...prev, [chosenDate]: result.data }));
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [chosenDate, dayBlocks]);
 
   // Only a warning: a dispatcher can still save a time that overlaps another pour.
   const chosenPump = watch("assignedPump");
@@ -471,9 +476,17 @@ export function OrderForm({ options, todayIso, order, onClose }: OrderFormProps)
   const startMinutes = parseTimeToMinutes(watch("arriveBy") || watch("pourTime"));
   let endMinutes = parseTimeToMinutes(watch("estimatedFinish") || "");
   if (endMinutes <= startMinutes) endMinutes += 1440;
+  // With an earlier job on the pump that day, the admin says whether the operator comes straight from it.
+  const startingPoint = useStartingPoint({
+    date: chosenDate,
+    pumpId: chosenPump && chosenPump !== "unassigned" ? chosenPump : null,
+    startHour: startMinutes / 60,
+    ignoreId: order?.jobId,
+    saved: order && { date: order.serviceDateIso, pumpId: order.pumpId, linkedToPrevious: order.linkedToPrevious },
+  });
   const clash =
     chosenPump && chosenPump !== "unassigned"
-      ? findOverlap(dayBlocks[chosenDate] ?? [], {
+      ? findOverlap(startingPoint.blocks, {
           pumpId: chosenPump,
           startHour: startMinutes / 60,
           durationHours: Math.max(0.25, (endMinutes - startMinutes) / 60),
@@ -483,19 +496,32 @@ export function OrderForm({ options, todayIso, order, onClose }: OrderFormProps)
   const clashPump = options.pumps.find((p) => p.id === chosenPump);
 
   // The drive time from Google, once the pump, time and address are known.
-  useDriveTime({
+  const drive = useDriveTime({
     enabled: true,
     date: chosenDate,
     pumpId: chosenPump && chosenPump !== "unassigned" ? chosenPump : null,
     startHour: startMinutes / 60,
     destination: watch("jobSite") ?? "",
-    linked: linkedToPrevious,
+    linked: startingPoint.isLinked,
     ignoreId: order?.jobId,
     operatorId: watch("assignedOperator") !== "unassigned" ? watch("assignedOperator") : undefined,
-    onEstimate: setTravelMinutes,
   });
 
   const handleCreateOrder = (data: NewOrderFormValues) => {
+    if (startingPoint.isLoading) {
+      toast.info("Checking the pump's other jobs", { description: "Try again in a moment." });
+      return;
+    }
+    if (startingPoint.previous && !startingPoint.value) {
+      setStartingPointMissing(true);
+      toast.error("One more answer needed", { description: "Choose where the operator starts from." });
+      return;
+    }
+    // The warning about too little time to drive from that job needs Google's answer first.
+    if (startingPoint.isLinked && drive.state === "loading") {
+      toast.info("Getting the drive time from Google", { description: "Try again in a moment." });
+      return;
+    }
     const pumpId = data.assignedPump !== "unassigned" ? data.assignedPump : null;
     const operatorId = data.assignedOperator !== "unassigned" ? data.assignedOperator : null;
     const contact = contactChoices.find((c) => c.name === data.jobContact);
@@ -531,10 +557,14 @@ export function OrderForm({ options, todayIso, order, onClose }: OrderFormProps)
       contactId,
       equipmentId: pumpId,
       employeeId: operatorId,
+      linkedToPrevious: startingPoint.linkedToPrevious,
       maxPumpSize,
       unfoldSide,
+      pipeFittingSize: isPipeFill(data.pourType) ? pipeFittingSize.trim() : "",
       extraItems: rowsToItems(extraItems),
       secondEmployeeId: showSecondOperator && secondOperatorId !== "unassigned" ? secondOperatorId : null,
+      // A new order without a branch takes its truck's; an edit sends one only when it changed.
+      ...(branchId !== TRUCK_BRANCH && branchId !== savedBranchId ? { branchId } : {}),
     };
 
     const save = (times?: { pourTime: string; arriveBy: string; estimatedFinish: string }) =>
@@ -557,14 +587,26 @@ export function OrderForm({ options, todayIso, order, onClose }: OrderFormProps)
 
     // Too little drive time from the pump's other job: ask before saving.
     const prepMins = parseMinutes(data.prepDuration);
-    const travel = pumpId
-      ? findTravelClash(dayBlocks[data.date] ?? [], {
+    const leftInPlace =
+      !!order &&
+      keepsTravelPlacement(
+        {
+          pumpId: order.pumpId,
+          date: order.serviceDateIso,
+          pour: order.pourTime,
+          site: order.jobSiteAddress,
+          totalMinutes: Math.round((order.adjustedPrep + order.adjustedPour + order.adjustedCleanup) * 60),
+        },
+        { pumpId, date: data.date, pour: data.pourTime, site: data.jobSite, totalMinutes: endMinutes - startMinutes },
+      );
+    const travel = pumpId && !leftInPlace
+      ? findTravelClash(startingPoint.blocks, {
           pumpId,
           startHour: startMinutes / 60,
           durationHours: Math.max(0.25, (endMinutes - startMinutes) / 60),
           prepHours: prepMins / 60,
-          travelMinutes,
-          linked: linkedToPrevious,
+          travelMinutes: drive.state === "ready" ? drive.minutes : 0,
+          linked: startingPoint.isLinked,
           ignoreId: order?.jobId,
         })
       : null;
@@ -634,7 +676,7 @@ export function OrderForm({ options, todayIso, order, onClose }: OrderFormProps)
       </nav>
 
       {/* ── Top Header Bar ── */}
-      {/* Phone: title and status on one line, the two buttons side by side under them. Wider: all on one line. */}
+      {/* Phone: title and status only, the buttons are at the end of the form. Wider: the buttons are here too. */}
       <div className="flex flex-wrap items-center gap-3 sm:gap-4">
         <h1 className="flex-1 min-w-0 text-xl sm:text-2xl font-bold tracking-tight text-slate-900 truncate">
           {order ? `Edit order · ${order.id}` : "New order"}
@@ -654,12 +696,12 @@ export function OrderForm({ options, todayIso, order, onClose }: OrderFormProps)
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2 basis-full sm:flex sm:basis-auto sm:items-center shrink-0">
+          <div className="hidden gap-2 sm:flex sm:items-center shrink-0">
             <Button
               type="button"
               variant="outline"
               onClick={leave}
-              className="h-9 px-3 sm:px-4 rounded-lg border-slate-200 text-xs sm:text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer shrink-0"
+              className="h-9 px-4 rounded-lg border-slate-200 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer shrink-0"
             >
               Cancel
             </Button>
@@ -668,7 +710,7 @@ export function OrderForm({ options, todayIso, order, onClose }: OrderFormProps)
               form="full-order-form"
               type="submit"
               disabled={isSaving}
-              className="h-9 px-4 sm:px-5 rounded-lg bg-brand hover:bg-brand-hover text-white text-xs sm:text-sm font-semibold shadow-2xs transition-all cursor-pointer active:scale-98 shrink-0 whitespace-nowrap"
+              className="h-9 px-5 rounded-lg bg-brand hover:bg-brand-hover text-white text-sm font-semibold shadow-2xs transition-all cursor-pointer active:scale-98 shrink-0 whitespace-nowrap"
             >
               {isSaving ? "Saving..." : isEdit ? "Save changes" : "Create order"}
             </Button>
@@ -743,11 +785,12 @@ export function OrderForm({ options, todayIso, order, onClose }: OrderFormProps)
                         setIsAddContactOpen(true);
                         return;
                       }
-                      setValue("jobContact", val);
+                      setValue("jobContact", val === NO_CONTACT ? "" : val);
                     }}
-                    placeholder={selectedCustomer ? "Select contact" : "Pick a customer first"}
+                    placeholder={selectedCustomer ? "No contact" : "Pick a customer first"}
                     disabled={!selectedCustomer}
                     options={[
+                      ...(selectedCustomer ? [{ value: NO_CONTACT, label: "No contact" }] : []),
                       ...contactChoices.map((c) => ({
                         value: c.name,
                         label: c.name,
@@ -908,6 +951,10 @@ export function OrderForm({ options, todayIso, order, onClose }: OrderFormProps)
                     </p>
                   )}
                 </div>
+
+                {isPipeFill(watch("pourType")) && (
+                  <PipeFittingSizeField value={pipeFittingSize} onChange={setPipeFittingSize} />
+                )}
               </div>
 
             </div>
@@ -1088,7 +1135,7 @@ export function OrderForm({ options, todayIso, order, onClose }: OrderFormProps)
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
                   <label className="text-xs font-semibold text-slate-700 block mb-1">
-                    Minimum pump size <span className="text-red-500">*</span>
+                    Minimum pump size
                   </label>
                   <AppSelect
                     value={watch("minPumpSize")}
@@ -1170,11 +1217,21 @@ export function OrderForm({ options, todayIso, order, onClose }: OrderFormProps)
                   <p className="sm:col-span-2 flex items-start gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-medium text-amber-800">
                     <AlertCircle className="mt-px h-3.5 w-3.5 shrink-0" />
                     <span>
-                      {clashPump?.code ?? "This pump"} already has {clash.customerName} ({clash.orderNumber}) from{" "}
-                      {formatMinutesToTime(clash.startHour * 60)} to{" "}
-                      {formatMinutesToTime((clash.startHour + clash.durationHours) * 60)}. You can still save this order.
+                      {clashPump?.code ?? "This pump"} already has {clash.customerName} ({clash.orderNumber}){" "}
+                      {clashTimeLabel(clash)}. You can still save this order.
                     </span>
                   </p>
+                )}
+
+                {startingPoint.previous && (
+                  <StartingPointField
+                    previous={startingPoint.previous}
+                    value={startingPoint.value}
+                    onChange={startingPoint.choose}
+                    drive={drive}
+                    showError={startingPointMissing}
+                    className="sm:col-span-2"
+                  />
                 )}
 
                 <div>
@@ -1213,6 +1270,24 @@ export function OrderForm({ options, todayIso, order, onClose }: OrderFormProps)
                     </div>
                   )}
                 </div>
+
+                {/* The branch the order is for: it shows on that branch's board and on its truck's */}
+                {options.branches.length > 1 && (
+                  <div>
+                    <label className="text-xs font-semibold text-slate-700 block mb-1">Branch</label>
+                    <AppSelect
+                      value={branchId}
+                      onChange={setBranchId}
+                      options={[
+                        ...(branchId === TRUCK_BRANCH ? [{ value: TRUCK_BRANCH, label: "Truck's branch" }] : []),
+                        ...options.branches.map((b) => ({ value: b.id, label: b.name })),
+                      ]}
+                    />
+                    <p className="text-[10.5px] text-slate-400 mt-1 leading-tight">
+                      Shows on this branch&apos;s schedule and on its truck&apos;s.
+                    </p>
+                  </div>
+                )}
               </div>
 
             </div>
@@ -1277,12 +1352,13 @@ export function OrderForm({ options, todayIso, order, onClose }: OrderFormProps)
           </span>
         </div>
 
-        <div className="flex items-center gap-2 w-full sm:w-auto justify-end shrink-0">
+        {/* On a phone the buttons stack full width, the main one on top, as on the quick order form. */}
+        <div className="flex w-full flex-col-reverse gap-2 sm:w-auto sm:flex-row sm:items-center sm:justify-end shrink-0">
           <Button
             type="button"
             variant="outline"
             onClick={leave}
-            className="flex-1 sm:flex-none h-9 px-4 rounded-lg border-slate-200 text-xs sm:text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer shrink-0"
+            className="h-11 w-full px-4 sm:h-9 sm:w-auto rounded-lg border-slate-200 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer shrink-0"
           >
             Cancel
           </Button>
@@ -1291,7 +1367,7 @@ export function OrderForm({ options, todayIso, order, onClose }: OrderFormProps)
             form="full-order-form"
             type="submit"
             disabled={isSaving}
-            className="flex-1 sm:flex-none h-9 px-5 rounded-lg bg-brand hover:bg-brand-hover text-white text-xs sm:text-sm font-semibold shadow-2xs transition-all cursor-pointer active:scale-98 shrink-0 whitespace-nowrap"
+            className="h-11 w-full px-5 sm:h-9 sm:w-auto rounded-lg bg-brand hover:bg-brand-hover text-white text-sm font-semibold shadow-2xs transition-all cursor-pointer active:scale-98 shrink-0 whitespace-nowrap"
           >
             {isSaving ? "Saving..." : isEdit ? "Save changes" : "Create order"}
           </Button>

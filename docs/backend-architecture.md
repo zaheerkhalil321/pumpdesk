@@ -331,7 +331,7 @@ Small lists (pumps, operators, pour types) are loaded with the page.
   - Passwords are never written in the code. Local-only test users with test passwords live in `supabase/seed.sql`.
   - Don't hard-code an email and password check in app code. The database couldn't tell users apart, RLS, the activity log and Realtime authorization would all break, and it would have to be ripped out later.
   - The invite flow (`inviteMember` / `acceptInvite`) comes later and only adds screens.
-- **MFA (TOTP) is required** for `owner`, `admin` and `accountant`. Enforce it in RLS for money-sensitive tables by checking `auth.jwt()->>'aal' = 'aal2'`.
+- **The second sign-in step is required for every office role,** in the dashboard (`src/lib/auth/guard.ts`) and in the database (migration 0058). `private.company_id()` finds an office user's company only when `private.passed_two_step()` is true: `aal2` (authenticator code) or a passkey sign-in. With the password alone a user reads only their own membership row, which the sign-in form needs. Operators sign in with a texted code and are not asked for a second step. pgTAP tests must put `"aal": "aal2"` in an office user's claims.
 - Use `@supabase/ssr` for cookie sessions (needs approval). **`proxy.ts`** (Next 16's rename of middleware) only refreshes the session and applies the cache headers it is given. Authorization happens in every page and Server Action through `getClaims()`. Never trust `getSession()` on the server.
 - Use the **new API keys** and **asymmetric JWT signing keys**. The env names are `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (browser) and `SUPABASE_SECRET_KEY` (server only). Rename today's `NEXT_PUBLIC_SUPABASE_ANON_KEY` and rotate the legacy anon and service_role keys out.
 - **Allow redirects only** to PumpDesk's own URLs in the Auth settings, so reset and magic links can't send users to another site.
@@ -724,6 +724,10 @@ using ( realtime.topic() like 'company:' || (select private.company_id())::text 
 | `company:{id}:schedule` | Schedule board |
 | `company:{id}:user:{userId}` | In-app alerts |
 | `company:{id}:order:{orderId}` | Order dossier refresh + presence ("Jessie is editing") |
+
+**Built so far (migration 0056):** one channel for the whole dashboard, `company:{id}:live`, with the event `changed`. `private.announce_change()` runs on `jobs`, the two assignment tables, `job_step_events`, `work_tickets`, `work_ticket_extras`, `job_confirmation_links` and `notification_deliveries`. The select policy matches that one topic exactly and leaves operators out. `LiveUpdates` (`src/components/providers/live-updates.tsx`, in the app layout) listens and calls `router.refresh()` on whatever page is open. Forms call `useHoldLiveUpdates()` so a refresh waits until they close. While the connection is down the page is re-read once a minute. The same listener shows crew pop-ups and rings a bell (job acknowledged, every step, ticket turned in): on such a signal it asks the `getCrewNews` action for what is new since its last read, under RLS. The per-user and per-order channels above are not built yet; each needs its own select policy.
+
+**Migration 0057 (review fixes):** operators are closed out of the last nine tables they could still read; branch timezones can be saved and are checked; leaving a site for a linked job queues that customer's "pump is on the way" text. Long id lists are read in batches of 150 and long tables in pages of 1,000 (`src/server/read-all.ts`).
 
 ### 9.1 How one change reaches every screen
 

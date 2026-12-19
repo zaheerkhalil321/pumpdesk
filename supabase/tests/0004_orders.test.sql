@@ -7,7 +7,7 @@ select plan(39);
 
 -- 1. A dispatcher books two orders; numbers come from the company counter
 set local role authenticated;
-set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000003", "role": "authenticated"}';
+set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000003", "aal": "aal2", "role": "authenticated"}';
 
 select set_config('app.job1', (public.book_job($j$
   {"customer_id": "e1000000-0000-4000-8000-000000000101", "site_label": "Rockland", "estimated_yards": 60,
@@ -108,19 +108,19 @@ select throws_ok(format($j$select public.update_job('{"id": "%s", "version": %s,
   'P0001', null, 'a cancelled order cannot be edited');
 
 -- 7. Roles: office books, accountant and read_only cannot
-set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000004", "role": "authenticated"}';
+set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000004", "aal": "aal2", "role": "authenticated"}';
 select lives_ok($j$select public.book_job('{"customer_id": "e1000000-0000-4000-8000-000000000101", "site_label": "Bath", "estimated_yards": 5,
   "scheduled_start": "2026-09-12T11:00:00Z", "scheduled_end": "2026-09-12T15:00:00Z"}'::jsonb)$j$, 'office can book an order');
-set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000005", "role": "authenticated"}';
+set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000005", "aal": "aal2", "role": "authenticated"}';
 select throws_ok($j$select public.book_job('{"customer_id": "e1000000-0000-4000-8000-000000000101", "site_label": "x", "estimated_yards": 5,
   "scheduled_start": "2026-09-12T11:00:00Z", "scheduled_end": "2026-09-12T15:00:00Z"}'::jsonb)$j$, '42501', null, 'accountant cannot book');
-set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000006", "role": "authenticated"}';
+set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000006", "aal": "aal2", "role": "authenticated"}';
 select throws_ok($j$select public.book_job('{"customer_id": "e1000000-0000-4000-8000-000000000101", "site_label": "x", "estimated_yards": 5,
   "scheduled_start": "2026-09-12T11:00:00Z", "scheduled_end": "2026-09-12T15:00:00Z"}'::jsonb)$j$, '42501', null, 'read_only cannot book');
 select ok((select count(*) from public.jobs) >= 3, 'read_only can read orders');
 
 -- 8. Tenant isolation
-set local request.jwt.claims = '{"sub": "d0000000-0000-4000-8000-000000000001", "role": "authenticated"}';
+set local request.jwt.claims = '{"sub": "d0000000-0000-4000-8000-000000000001", "aal": "aal2", "role": "authenticated"}';
 select is((select count(*) from public.jobs), 0::bigint, 'test-co sees none of midcoast''s orders');
 select throws_ok(format($j$select public.cancel_job('%s', 'x', 1)$j$, current_setting('app.job2')),
   'P0002', null, 'test-co cannot cancel a midcoast order');

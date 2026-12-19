@@ -5,54 +5,66 @@ import Link from 'next/link';
 import {
   Plus,
   Search,
-  Info,
-  ArrowRight,
   Receipt,
   CreditCard,
   Check,
   Loader2,
+  Trash2,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { AppSelect } from '@/components/ui/app-select';
 import { ModalCloseButton } from '@/components/ui/modal-close-button';
 import {
   useSettingsStore,
   PricingService,
   AdditionalCharge,
+  InvoiceSettings,
+  PaymentSettings,
   addPricingService,
   updatePricingService,
+  removePricingService,
   addAdditionalCharge,
   updateAdditionalCharge,
+  removeAdditionalCharge,
   updateInvoiceSettings,
   updatePaymentSettings,
+  DEFAULT_PAYMENT_TERMS,
+  PAYMENT_TERMS,
 } from '@/lib/settings-store';
 import { toast } from 'sonner';
+import { PriceDeleteConfirm } from './price-delete-confirm';
+
+const PAYMENT_TERMS_OPTIONS = PAYMENT_TERMS.map((terms) => ({
+  value: terms,
+  label: terms,
+  ...(terms === DEFAULT_PAYMENT_TERMS ? { badge: 'Default', badgeClassName: 'bg-emerald-50 text-emerald-700 border border-emerald-200/60' } : {}),
+}));
 
 export function PricingSettingsTab() {
   const { services, charges, invoiceSettings, paymentSettings } = useSettingsStore();
   const [activeSubTab, setActiveSubTab] = useState<'services' | 'invoice' | 'payment'>('services');
   const [searchQuery, setSearchQuery] = useState('');
 
-  const [invoiceForm, setInvoiceForm] = useState({
-    paymentTerms: invoiceSettings?.paymentTerms || 'Net 30',
-    stateTaxRate: invoiceSettings?.stateTaxRate || '5.5%',
-    invoiceNumberPrefix: invoiceSettings?.invoiceNumberPrefix || 'INV-',
-    billingContactEmail: invoiceSettings?.billingContactEmail || 'billing@midcoast.example',
-  });
+  // Only what was typed is kept here, on top of the saved values. Copying the saved values into state
+  // would keep the defaults: on a page load the saved ones arrive just after the first render.
+  const [invoiceEdits, setInvoiceEdits] = useState<Partial<InvoiceSettings>>({});
+  const invoiceForm: InvoiceSettings = { ...invoiceSettings, ...invoiceEdits };
+  // This used to be free text, so a saved value may not be one of the choices.
+  const paymentTerms = PAYMENT_TERMS.find((terms) => terms === invoiceForm.paymentTerms) ?? DEFAULT_PAYMENT_TERMS;
   const [isSavingInvoice, setIsSavingInvoice] = useState(false);
 
-  const [paymentForm, setPaymentForm] = useState({
-    remitChecksTo: paymentSettings?.remitChecksTo || 'Midcoast Concrete Pumping LLC, PO Box 412, Warren, ME 04864',
-    acceptedPaymentMethods: paymentSettings?.acceptedPaymentMethods || 'ACH Direct Deposit, Check, Wire Transfer',
-  });
+  const [paymentEdits, setPaymentEdits] = useState<Partial<PaymentSettings>>({});
+  const paymentForm: PaymentSettings = { ...paymentSettings, ...paymentEdits };
   const [isSavingPayment, setIsSavingPayment] = useState(false);
 
   const handleSaveInvoiceSettings = () => {
     setIsSavingInvoice(true);
-    updateInvoiceSettings(invoiceForm);
+    updateInvoiceSettings({ ...invoiceForm, paymentTerms });
+    setInvoiceEdits({});
     setTimeout(() => {
       setIsSavingInvoice(false);
       toast.success('Invoice settings saved', {
-        description: 'Default billing terms, tax rates, and prefix updated successfully.',
+        description: 'Payment terms, invoice prefix and billing contact updated.',
       });
     }, 350);
   };
@@ -60,10 +72,11 @@ export function PricingSettingsTab() {
   const handleSavePaymentSettings = () => {
     setIsSavingPayment(true);
     updatePaymentSettings(paymentForm);
+    setPaymentEdits({});
     setTimeout(() => {
       setIsSavingPayment(false);
       toast.success('Payment settings saved', {
-        description: 'Remittance instructions and payment methods updated successfully.',
+        description: 'Remittance instructions updated.',
       });
     }, 350);
   };
@@ -101,7 +114,8 @@ export function PricingSettingsTab() {
   const [isAddChargeOpen, setIsAddChargeOpen] = useState(false);
   const [newChargeName, setNewChargeName] = useState('');
   const [newChargeRate, setNewChargeRate] = useState('50');
-  const [newChargeUnit, setNewChargeUnit] = useState('Per hour');
+  // The open Manage popup has turned into its "Delete ...?" box.
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   const filteredServices = services.filter((s) => {
     if (!searchQuery.trim()) return true;
@@ -126,6 +140,18 @@ export function PricingSettingsTab() {
     setEditingService(null);
   };
 
+  const closeServiceDialog = () => {
+    setEditingService(null);
+    setConfirmingDelete(false);
+  };
+
+  const handleDeleteService = () => {
+    if (!editingService) return;
+    removePricingService(editingService.id);
+    toast.success(`Deleted ${editingService.name}`);
+    closeServiceDialog();
+  };
+
   const handleCreateService = () => {
     if (!newServiceName.trim()) return;
     addPricingService({
@@ -145,7 +171,6 @@ export function PricingSettingsTab() {
     updateAdditionalCharge(editingCharge.id, {
       name: editingCharge.name,
       rate: Number(editingCharge.rate),
-      unit: editingCharge.unit,
     });
     toast.success(`Updated charge for ${editingCharge.name}`);
     setEditingCharge(null);
@@ -156,12 +181,23 @@ export function PricingSettingsTab() {
     addAdditionalCharge({
       name: newChargeName.trim(),
       rate: Number(newChargeRate) || 50,
-      unit: newChargeUnit || 'Per job',
       status: 'Active',
     });
     toast.success(`Additional charge added: ${newChargeName}`);
     setIsAddChargeOpen(false);
     setNewChargeName('');
+  };
+
+  const closeChargeDialog = () => {
+    setEditingCharge(null);
+    setConfirmingDelete(false);
+  };
+
+  const handleDeleteCharge = () => {
+    if (!editingCharge) return;
+    removeAdditionalCharge(editingCharge.id);
+    toast.success(`Deleted ${editingCharge.name}`);
+    closeChargeDialog();
   };
 
   return (
@@ -432,8 +468,7 @@ export function PricingSettingsTab() {
                     </span>
                   </div>
 
-                  <div className="flex items-center justify-between text-xs text-slate-500">
-                    <span>{charge.unit}</span>
+                  <div className="flex items-center justify-end text-xs text-slate-500">
                     <button
                       type="button"
                       onClick={(e) => {
@@ -456,7 +491,6 @@ export function PricingSettingsTab() {
                   <tr className="border-b border-slate-200/80 bg-slate-50/60 text-slate-500 font-semibold">
                     <th className="py-3 px-4 sm:px-5">Charge</th>
                     <th className="py-3 px-4 sm:px-5">Rate</th>
-                    <th className="py-3 px-4 sm:px-5">Unit</th>
                     <th className="py-3 px-4 sm:px-5 text-right">Actions</th>
                   </tr>
                 </thead>
@@ -472,9 +506,6 @@ export function PricingSettingsTab() {
                       </td>
                       <td className="py-3.5 px-4 sm:px-5 font-medium text-slate-800">
                         ${charge.rate}
-                      </td>
-                      <td className="py-3.5 px-4 sm:px-5 text-slate-600">
-                        {charge.unit}
                       </td>
                       <td className="py-3.5 px-4 sm:px-5 text-right">
                         <button
@@ -493,21 +524,6 @@ export function PricingSettingsTab() {
                 </tbody>
               </table>
             </div>
-
-            {/* Bottom Alert Callout (matches settings-pricing 1.png) */}
-            <div className="p-4 bg-slate-50/70 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs">
-              <div className="flex items-center gap-2 text-slate-600">
-                <Info className="h-4 w-4 text-slate-400 shrink-0" />
-                <span>Customer-specific rates are managed on the customer account.</span>
-              </div>
-              <Link
-                href="/customers"
-                className="text-brand font-semibold hover:underline inline-flex items-center gap-1"
-              >
-                <span>Open Customers</span>
-                <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
-            </div>
           </div>
         </div>
       )}
@@ -525,29 +541,16 @@ export function PricingSettingsTab() {
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              <label htmlFor="payment-terms" className="block text-xs font-semibold text-slate-700 mb-1.5">
                 Default Payment Terms
               </label>
-              <input
-                type="text"
-                value={invoiceForm.paymentTerms}
-                onChange={(e) =>
-                  setInvoiceForm({ ...invoiceForm, paymentTerms: e.target.value })
-                }
-                className="w-full h-10 px-3.5 rounded-lg border border-slate-300 bg-white text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-brand shadow-2xs"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Default State Tax Rate (%)
-              </label>
-              <input
-                type="text"
-                value={invoiceForm.stateTaxRate}
-                onChange={(e) =>
-                  setInvoiceForm({ ...invoiceForm, stateTaxRate: e.target.value })
-                }
-                className="w-full h-10 px-3.5 rounded-lg border border-slate-300 bg-white text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-brand shadow-2xs"
+              <AppSelect
+                id="payment-terms"
+                value={paymentTerms}
+                onChange={(terms) => setInvoiceEdits((edits) => ({ ...edits, paymentTerms: terms }))}
+                options={PAYMENT_TERMS_OPTIONS}
+                className="h-10 px-3.5 rounded-lg border-slate-300 bg-white text-xs sm:text-sm shadow-2xs"
+                contentClassName="max-h-80"
               />
             </div>
             <div>
@@ -558,7 +561,7 @@ export function PricingSettingsTab() {
                 type="text"
                 value={invoiceForm.invoiceNumberPrefix}
                 onChange={(e) =>
-                  setInvoiceForm({ ...invoiceForm, invoiceNumberPrefix: e.target.value })
+                  setInvoiceEdits({ ...invoiceEdits, invoiceNumberPrefix: e.target.value })
                 }
                 className="w-full h-10 px-3.5 rounded-lg border border-slate-300 bg-white text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-brand shadow-2xs"
               />
@@ -570,8 +573,9 @@ export function PricingSettingsTab() {
               <input
                 type="email"
                 value={invoiceForm.billingContactEmail}
+                placeholder="hello@example.com"
                 onChange={(e) =>
-                  setInvoiceForm({ ...invoiceForm, billingContactEmail: e.target.value })
+                  setInvoiceEdits({ ...invoiceEdits, billingContactEmail: e.target.value })
                 }
                 className="w-full h-10 px-3.5 rounded-lg border border-slate-300 bg-white text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-brand shadow-2xs"
               />
@@ -608,9 +612,6 @@ export function PricingSettingsTab() {
               Payment & Remittance
             </h3>
           </div>
-          <p className="text-xs text-slate-500">
-            Remittance instructions printed on customer invoices and statement summaries.
-          </p>
           <div className="space-y-4">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1.5">
@@ -619,21 +620,9 @@ export function PricingSettingsTab() {
               <input
                 type="text"
                 value={paymentForm.remitChecksTo}
+                placeholder="Company name, PO Box or street, City, State ZIP"
                 onChange={(e) =>
-                  setPaymentForm({ ...paymentForm, remitChecksTo: e.target.value })
-                }
-                className="w-full h-10 px-3.5 rounded-lg border border-slate-300 bg-white text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-brand shadow-2xs"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Accepted Payment Methods
-              </label>
-              <input
-                type="text"
-                value={paymentForm.acceptedPaymentMethods}
-                onChange={(e) =>
-                  setPaymentForm({ ...paymentForm, acceptedPaymentMethods: e.target.value })
+                  setPaymentEdits({ ...paymentEdits, remitChecksTo: e.target.value })
                 }
                 className="w-full h-10 px-3.5 rounded-lg border border-slate-300 bg-white text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-brand shadow-2xs"
               />
@@ -668,7 +657,7 @@ export function PricingSettingsTab() {
                 Manage Service Rate
               </h3>
               <ModalCloseButton
-                onClick={() => setEditingService(null)}
+                onClick={closeServiceDialog}
                 size="sm"
               />
             </div>
@@ -721,10 +710,26 @@ export function PricingSettingsTab() {
                 </div>
               </div>
             </div>
-            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+            {confirmingDelete ? (
+              <PriceDeleteConfirm
+                name={editingService.name}
+                kind="service"
+                onKeep={() => setConfirmingDelete(false)}
+                onDelete={handleDeleteService}
+              />
+            ) : (
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-100">
               <button
                 type="button"
-                onClick={() => setEditingService(null)}
+                onClick={() => setConfirmingDelete(true)}
+                className="mr-auto inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-red-600 hover:bg-red-50 hover:text-red-700 cursor-pointer"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Delete
+              </button>
+              <button
+                type="button"
+                onClick={closeServiceDialog}
                 className="px-3.5 py-1.5 rounded-lg border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
               >
                 Cancel
@@ -737,6 +742,7 @@ export function PricingSettingsTab() {
                 Save Rate
               </button>
             </div>
+            )}
           </div>
         </div>
       )}
@@ -821,7 +827,7 @@ export function PricingSettingsTab() {
                 Manage Additional Charge
               </h3>
               <ModalCloseButton
-                onClick={() => setEditingCharge(null)}
+                onClick={closeChargeDialog}
                 size="sm"
               />
             </div>
@@ -839,45 +845,43 @@ export function PricingSettingsTab() {
                   className="w-full h-9 px-3 rounded-lg border border-slate-300 text-xs sm:text-sm text-slate-900"
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Rate ($)
-                  </label>
-                  <input
-                    type="number"
-                    value={editingCharge.rate}
-                    onChange={(e) =>
-                      setEditingCharge({
-                        ...editingCharge,
-                        rate: Number(e.target.value),
-                      })
-                    }
-                    className="w-full h-9 px-3 rounded-lg border border-slate-300 text-xs sm:text-sm text-slate-900"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Unit
-                  </label>
-                  <input
-                    type="text"
-                    value={editingCharge.unit}
-                    onChange={(e) =>
-                      setEditingCharge({
-                        ...editingCharge,
-                        unit: e.target.value,
-                      })
-                    }
-                    className="w-full h-9 px-3 rounded-lg border border-slate-300 text-xs sm:text-sm text-slate-900"
-                  />
-                </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Rate ($)
+                </label>
+                <input
+                  type="number"
+                  value={editingCharge.rate}
+                  onChange={(e) =>
+                    setEditingCharge({
+                      ...editingCharge,
+                      rate: Number(e.target.value),
+                    })
+                  }
+                  className="w-full h-9 px-3 rounded-lg border border-slate-300 text-xs sm:text-sm text-slate-900"
+                />
               </div>
             </div>
-            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+            {confirmingDelete ? (
+              <PriceDeleteConfirm
+                name={editingCharge.name}
+                kind="charge"
+                onKeep={() => setConfirmingDelete(false)}
+                onDelete={handleDeleteCharge}
+              />
+            ) : (
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-100">
               <button
                 type="button"
-                onClick={() => setEditingCharge(null)}
+                onClick={() => setConfirmingDelete(true)}
+                className="mr-auto inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-red-600 hover:bg-red-50 hover:text-red-700 cursor-pointer"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Delete
+              </button>
+              <button
+                type="button"
+                onClick={closeChargeDialog}
                 className="px-3.5 py-1.5 rounded-lg border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
               >
                 Cancel
@@ -890,6 +894,7 @@ export function PricingSettingsTab() {
                 Save Charge
               </button>
             </div>
+            )}
           </div>
         </div>
       )}
@@ -920,29 +925,16 @@ export function PricingSettingsTab() {
                   className="w-full h-9 px-3 rounded-lg border border-slate-300 text-xs sm:text-sm text-slate-900"
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Rate ($)
-                  </label>
-                  <input
-                    type="number"
-                    value={newChargeRate}
-                    onChange={(e) => setNewChargeRate(e.target.value)}
-                    className="w-full h-9 px-3 rounded-lg border border-slate-300 text-xs sm:text-sm text-slate-900"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Unit
-                  </label>
-                  <input
-                    type="text"
-                    value={newChargeUnit}
-                    onChange={(e) => setNewChargeUnit(e.target.value)}
-                    className="w-full h-9 px-3 rounded-lg border border-slate-300 text-xs sm:text-sm text-slate-900"
-                  />
-                </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Rate ($)
+                </label>
+                <input
+                  type="number"
+                  value={newChargeRate}
+                  onChange={(e) => setNewChargeRate(e.target.value)}
+                  className="w-full h-9 px-3 rounded-lg border border-slate-300 text-xs sm:text-sm text-slate-900"
+                />
               </div>
             </div>
             <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">

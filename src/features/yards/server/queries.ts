@@ -10,7 +10,7 @@ export async function listYards(): Promise<YardItem[]> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from('yards')
-    .select('id, branch_id, name, address, is_active')
+    .select('id, branch_id, name, address, latitude, longitude, is_active')
     .order('is_active', { ascending: false })
     .order('name');
   if (error) throw error;
@@ -19,12 +19,16 @@ export async function listYards(): Promise<YardItem[]> {
     branchId: y.branch_id,
     name: y.name,
     address: y.address,
+    latitude: y.latitude,
+    longitude: y.longitude,
     isActive: y.is_active,
   }));
 }
 
 /** The home yard of an operator, or null when they have none. */
-export async function getOperatorYard(employeeId: string): Promise<{ name: string; address: string } | null> {
+export async function getOperatorYard(
+  employeeId: string,
+): Promise<{ name: string; address: string; latitude: number | null; longitude: number | null } | null> {
   await requireSession();
   const supabase = await createClient();
   const { data: employee, error } = await supabase
@@ -36,7 +40,7 @@ export async function getOperatorYard(employeeId: string): Promise<{ name: strin
   if (!employee?.home_yard_id) return null;
   const { data: yard, error: yardError } = await supabase
     .from('yards')
-    .select('name, address, branch_id')
+    .select('name, address, latitude, longitude, branch_id')
     .eq('id', employee.home_yard_id)
     .eq('is_active', true)
     .maybeSingle();
@@ -44,7 +48,7 @@ export async function getOperatorYard(employeeId: string): Promise<{ name: strin
   if (!yard) return null;
   // A yard under an inactive or deleted branch is not used: drive time then starts from a working branch.
   if (yard.branch_id && !(await openBranchIds(supabase)).has(yard.branch_id)) return null;
-  return { name: yard.name, address: yard.address };
+  return { name: yard.name, address: yard.address, latitude: yard.latitude, longitude: yard.longitude };
 }
 
 /** Ids of the branches that are active and not deleted. */

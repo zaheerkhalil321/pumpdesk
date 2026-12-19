@@ -14,7 +14,6 @@ import {
   MoreHorizontal,
   Plus,
   Copy,
-  Info,
   Trash2,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -42,15 +41,24 @@ import { EditContactModal } from '@/components/contacts/edit-contact-modal';
 import { LinkAccountModal } from '@/components/contacts/link-account-modal';
 import { DeleteContactDialog } from '@/components/contacts/delete-contact-dialog';
 import { CopyButton } from '@/components/ui/copy-button';
+import { ContactNotificationPreferences } from '@/components/contacts/contact-notification-preferences';
+import type { ContactNotificationRow } from '@/features/notifications/events';
 
 interface ContactDetailViewProps {
   contact: ContactItem;
   customerOptions: CustomerOption[];
+  notificationRows: ContactNotificationRow[];
+  canEditNotifications: boolean;
 }
 
 type TabMode = 'overview' | 'assigned_orders';
 
-export function ContactDetailView({ contact, customerOptions }: ContactDetailViewProps) {
+export function ContactDetailView({
+  contact,
+  customerOptions,
+  notificationRows,
+  canEditNotifications,
+}: ContactDetailViewProps) {
   const router = useRouter();
   const [isSaving, startSaving] = useTransition();
   const refresh = () => router.refresh();
@@ -447,22 +455,13 @@ export function ContactDetailView({ contact, customerOptions }: ContactDetailVie
 
           {/* ── Right Column ── */}
           <div className="space-y-5">
-            {/* 1. Notification preferences (not saved in V1) */}
-            <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-2xs space-y-3">
-              <div>
-                <h3 className="text-sm font-bold text-slate-900">Notification preferences</h3>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  For orders where {contact.firstName} is selected as a recipient.
-                </p>
-              </div>
-              <p className="text-xs text-slate-400 italic py-1">
-                Notification preferences are coming with dispatch messaging.
-              </p>
-              <div className="flex items-center gap-1.5 text-[11px] text-slate-400 pt-1">
-                <Info className="h-3.5 w-3.5 shrink-0" />
-                <span>Preferences do not automatically add this contact to every order.</span>
-              </div>
-            </div>
+            {/* 1. Text alerts: this contact's own on / off per customer text */}
+            <ContactNotificationPreferences
+              contactId={contact.id}
+              firstName={contact.firstName}
+              rows={notificationRows}
+              canEdit={canEditNotifications}
+            />
           </div>
         </div>
       ) : (

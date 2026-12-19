@@ -18,7 +18,7 @@ select is(
 
 -- 2. Midcoast dispatcher sees only Midcoast
 set local role authenticated;
-set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000003", "role": "authenticated"}';
+set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000003", "aal": "aal2", "role": "authenticated"}';
 select is((select count(*) from public.companies), 1::bigint, 'dispatcher sees 1 company');
 select is((select slug from public.companies), 'midcoast', 'that company is midcoast');
 select is((select count(*) from public.branches), 3::bigint, 'dispatcher sees 3 midcoast branches');
@@ -28,14 +28,14 @@ select is((select count(*) from public.company_memberships where company_id <> '
 select is((select count(*) from public.app_users), 7::bigint, 'dispatcher sees only co-members as users');
 
 -- Test Co owner sees only Test Co
-set local request.jwt.claims = '{"sub": "d0000000-0000-4000-8000-000000000001", "role": "authenticated"}';
+set local request.jwt.claims = '{"sub": "d0000000-0000-4000-8000-000000000001", "aal": "aal2", "role": "authenticated"}';
 select is((select slug from public.companies), 'test-co', 'test-co owner sees test-co');
 select is((select count(*) from public.companies), 1::bigint, 'test-co owner sees 1 company');
 select is((select count(*) from public.branches), 1::bigint, 'test-co owner sees 1 branch');
 select is((select count(*) from public.company_memberships), 1::bigint, 'test-co owner sees 1 membership');
 
 -- 3. Midcoast admin cannot touch Test Co rows
-set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000002", "role": "authenticated"}';
+set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000002", "aal": "aal2", "role": "authenticated"}';
 select is(pg_temp.rows_affected($q$update public.companies set display_name = 'hacked' where slug = 'test-co'$q$),
   0::bigint, 'admin cannot update test-co company');
 select is(pg_temp.rows_affected($q$update public.branches set name = 'hacked' where company_id = 'b0000000-0000-4000-8000-000000000002'$q$),
@@ -46,7 +46,7 @@ select is(pg_temp.rows_affected($q$update public.companies set display_name = 'M
   1::bigint, 'admin can update own company');
 
 -- 4. Suspended dispatcher sees nothing
-set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000007", "role": "authenticated"}';
+set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000007", "aal": "aal2", "role": "authenticated"}';
 select is((select count(*) from public.companies), 0::bigint, 'suspended: 0 companies');
 select is((select count(*) from public.branches), 0::bigint, 'suspended: 0 branches');
 select is((select count(*) from public.company_memberships), 0::bigint, 'suspended: 0 memberships');
@@ -64,7 +64,7 @@ select throws_ok('select * from public.activity_log', '42501', null, 'anon canno
 -- 6. Guard trigger
 reset role;
 set local role authenticated;
-set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000002", "role": "authenticated"}';
+set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000002", "aal": "aal2", "role": "authenticated"}';
 select throws_ok(
   $$update public.company_memberships set role = 'dispatcher' where user_id = 'c0000000-0000-4000-8000-000000000002'$$,
   'P0001', null, 'admin cannot change own role');
@@ -83,9 +83,9 @@ select throws_ok(
 -- 7. Function privileges
 select is(
   (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-   where n.nspname = 'private' and p.proname not in ('company_id', 'has_role')
+   where n.nspname = 'private' and p.proname not in ('company_id', 'has_role', 'passed_two_step')
      and (has_function_privilege('authenticated', p.oid, 'execute') or has_function_privilege('anon', p.oid, 'execute'))),
-  0::bigint, 'authenticated/anon cannot execute private functions except company_id and has_role');
+  0::bigint, 'authenticated/anon cannot execute private functions except company_id, has_role and passed_two_step');
 select is(
   (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
    where n.nspname = 'private' and p.proname in ('company_id', 'has_role')
@@ -94,7 +94,7 @@ select is(
 
 -- 8. activity_log is append-only and trigger-written
 set local role authenticated;
-set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000001", "role": "authenticated"}';
+set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000001", "aal": "aal2", "role": "authenticated"}';
 select throws_ok(
   $$insert into public.activity_log (company_id, entity_type, entity_id, action) values ('a0000000-0000-4000-8000-000000000001', 'x', gen_random_uuid(), 'created')$$,
   '42501', null, 'authenticated cannot insert into activity_log');

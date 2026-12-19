@@ -1,8 +1,5 @@
 import type { DayBlock } from '@/features/orders/types';
 
-/** Drive time from the shop, or from the pump's previous job, to a new job. */
-export const DEFAULT_TRAVEL_MINUTES = 30;
-
 type TravelBlock = Pick<DayBlock, 'id' | 'pumpId' | 'startHour' | 'durationHours'> & {
   /** Drive time into this job. */
   travelMinutes?: number;
@@ -19,8 +16,8 @@ interface TravelSlot {
   prepHours: number;
   /** Drive time into this job. */
   travelMinutes: number;
-  /** Linked to the job before it. Not linked means the crew starts from the shop, so nothing to check. */
-  linked: boolean;
+  /** Whether the crew drives straight from the job before (kept for callers; clashes are checked either way). */
+  linked?: boolean;
   ignoreId?: string;
 }
 
@@ -43,6 +40,33 @@ const roundUpToQuarter = (hours: number) => Math.ceil(hours / QUARTER - 1e-9) * 
  * and from this one to the job after it. Returns the first problem, or null.
  * A clash is a warning only: dispatchers can still keep the times they chose.
  */
+/** Where and when an order sits on the board, as far as drive time between jobs goes. */
+export interface TravelPlacement {
+  pumpId: string | null;
+  /** yyyy-MM-dd */
+  date: string;
+  /** The pour time, e.g. "9:00 AM" or an hour as a number. */
+  pour: string | number;
+  site: string;
+  /** Prep through clean-up, in minutes. */
+  totalMinutes: number;
+}
+
+/**
+ * True when an edit leaves the order where it was: same pump, day, pour time and site, and no longer
+ * than before. Then a short drive to the next job is the one dispatch already saw, so changing only
+ * the yards or a note doesn't ask about it again.
+ */
+export function keepsTravelPlacement(saved: TravelPlacement, next: TravelPlacement): boolean {
+  return (
+    saved.pumpId === next.pumpId &&
+    saved.date === next.date &&
+    saved.pour === next.pour &&
+    saved.site.trim() === next.site.trim() &&
+    next.totalMinutes <= saved.totalMinutes
+  );
+}
+
 export function findTravelClash<T extends TravelBlock>(bookings: T[], slot: TravelSlot): TravelClash<T> | null {
   const others = bookings
     .filter((b) => b.pumpId === slot.pumpId && b.id !== slot.ignoreId)
@@ -50,7 +74,7 @@ export function findTravelClash<T extends TravelBlock>(bookings: T[], slot: Trav
   const slotEnd = slot.startHour + slot.durationHours;
 
   const previous = others.filter((b) => b.startHour <= slot.startHour).pop();
-  if (previous && slot.linked) {
+  if (previous) {
     const gapMinutes = Math.round((slot.startHour - (previous.startHour + previous.durationHours)) * 60);
     if (gapMinutes < slot.travelMinutes) {
       const earliestBlockStart = previous.startHour + previous.durationHours + slot.travelMinutes / 60;
@@ -65,7 +89,7 @@ export function findTravelClash<T extends TravelBlock>(bookings: T[], slot: Trav
   }
 
   const next = others.find((b) => b.startHour > slot.startHour);
-  if (next?.linkedToPrevious) {
+  if (next) {
     const travelMinutes = next.travelMinutes ?? 0;
     const gapMinutes = Math.round((next.startHour - slotEnd) * 60);
     if (gapMinutes < travelMinutes) {
@@ -85,10 +109,57 @@ export function previousBlock<T extends Pick<DayBlock, 'id' | 'pumpId' | 'startH
 ): T | null {
   return (
     bookings
-      .filter((b) => b.pumpId === pumpId && b.id !== ignoreId && b.startHour <= startHour)
+      .filter((b) => b.pumpId === pumpId && b.id !== ignoreId && b.startHour < startHour)
       .sort((a, b) => a.startHour - b.startHour)
       .pop() ?? null
   );
+}
+
+/**
+ * The longest gap, in hours, between the end of the pump's job before and the start of this one for
+ * the crew to drive straight between them. A longer gap means the truck goes back to the yard.
+ */
+export const LINK_WINDOW_HOURS = 2;
+
+/**
+ * The job before this one that the crew could drive straight from: the pump's previous job on the
+ * day, when it ends no more than LINK_WINDOW_HOURS before this one starts. Null means the crew
+ * starts from the yard or branch, so there is nothing to ask.
+ */
+export function linkablePreviousBlock<T extends Pick<DayBlock, 'id' | 'pumpId' | 'startHour' | 'durationHours'>>(
+  bookings: T[],
+  pumpId: string,
+  startHour: number,
+  ignoreId?: string,
+): T | null {
+  const previous = previousBlock(bookings, pumpId, startHour, ignoreId);
+  if (!previous) return null;
+  const gapHours = startHour - (previous.startHour + previous.durationHours);
+  return gapHours <= LINK_WINDOW_HOURS ? previous : null;
+}
+
+/** Where the operator drives from into a job: the pump's job before it, or the yard or branch. */
+export type StartingPoint = 'previous' | 'yard';
+
+/**
+ * The admin's answer for the job that comes before this one now. An answer about another job does not count,
+ * so a new pump, day or time that brings a different previous job asks again. An order being edited starts
+ * from what was saved. Null means not answered yet (or no job comes before, so there is nothing to ask).
+ */
+export function resolveStartingPoint({
+  previousId,
+  answer,
+  saved,
+}: {
+  previousId: string | null;
+  answer: { previousId: string; value: StartingPoint } | null;
+  /** The order's saved answer, while it is still on the same pump and day. */
+  saved: { linkedToPrevious: boolean } | null;
+}): StartingPoint | null {
+  if (!previousId) return null;
+  if (answer?.previousId === previousId) return answer.value;
+  if (saved) return saved.linkedToPrevious ? 'previous' : 'yard';
+  return null;
 }
 
 /** A job as far as "which job comes before this one on the pump" is concerned. */

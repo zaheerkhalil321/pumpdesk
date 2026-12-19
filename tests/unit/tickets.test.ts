@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import type { TicketItem } from "@/features/tickets/types";
 import {
+  hoursOverMinimum,
+  onSiteStartOf,
+  setupMinutes,
   EMPTY_TICKET_FILTERS,
   dateRangeFor,
   filterTickets,
@@ -30,20 +33,29 @@ function ticket(overrides: Partial<TicketItem> = {}): TicketItem {
     pumpId: "p1",
     pumpCode: "02",
     state: "needs_review",
+    orderCancelled: false,
     arrivedAt: null,
     startedPourAt: null,
     finishedPourAt: null,
     departedAt: null,
     pumpHours: 2,
+    onSiteStartAt: null,
     onSiteHours: 3,
+    minimumHours: 4,
     estimatedYards: 40,
     yardsPumped: 36.5,
     hose3inFt: 50,
     hose4inFt: null,
     extras: ["Primer bag"],
     comments: "",
+    paymentMethod: "none",
+    paymentAmount: null,
+    checkNumber: null,
+    hasCheckPhoto: false,
+    checkPhotoUrl: null,
     signerName: "Dave",
     hasSignature: true,
+    signatureRequired: true,
     signedAt: null,
     submittedAt: "2026-11-18T15:00:00Z",
     updatedAt: "2026-11-18T15:00:00Z",
@@ -69,6 +81,7 @@ describe("ticketStateOf", () => {
     expect(ticketStateOf("submitted", "turned_in")).toBe("needs_review");
     expect(ticketStateOf("submitted", "confirmed")).toBe("needs_review");
     expect(ticketStateOf("submitted", "reviewed")).toBe("reviewed");
+    expect(ticketStateOf("submitted", "cancelled")).toBe("reviewed");
   });
 });
 
@@ -138,5 +151,59 @@ describe("ticketsToCsv", () => {
     expect(csv[1]).toContain('"24 Bay View St, Camden, ME"');
     expect(csv[1]).toContain('"Late truck, ""cold"" day"');
     expect(csv[1]).toContain("Needs review");
+  });
+});
+
+describe("onSiteStartOf", () => {
+  it("does not count an early arrival before the arrive-by time", () => {
+    expect(onSiteStartOf("2026-12-16T13:00:00Z", "2026-12-16T13:30:00Z")).toBe("2026-12-16T13:30:00Z");
+  });
+
+  it("counts a late operator from when they got there", () => {
+    expect(onSiteStartOf("2026-12-16T13:45:00Z", "2026-12-16T13:30:00Z")).toBe("2026-12-16T13:45:00Z");
+  });
+
+  it("uses the arrival when there is no arrive-by time, and null before arrival", () => {
+    expect(onSiteStartOf("2026-12-16T13:00:00Z", null)).toBe("2026-12-16T13:00:00Z");
+    expect(onSiteStartOf(null, "2026-12-16T13:30:00Z")).toBeNull();
+  });
+});
+
+describe("hoursOverMinimum", () => {
+  it("gives the hours past the minimum to the quarter hour", () => {
+    expect(hoursOverMinimum(5.6, 4)).toBe(1.5);
+    expect(hoursOverMinimum(4.2, 4)).toBe(0.25);
+  });
+
+  it("is null at or under the minimum, or when a value is missing", () => {
+    expect(hoursOverMinimum(4, 4)).toBeNull();
+    expect(hoursOverMinimum(4.1, 4)).toBeNull();
+    expect(hoursOverMinimum(3, 4)).toBeNull();
+    expect(hoursOverMinimum(null, 4)).toBeNull();
+    expect(hoursOverMinimum(6, null)).toBeNull();
+  });
+});
+
+describe("setupMinutes", () => {
+  const arriveBy = "2026-12-15T20:30:00Z";
+  const pour = "2026-12-15T21:00:00Z";
+  const wait = (arrived: string, startedPour: string | null = pour) =>
+    setupMinutes(arrived, onSiteStartOf(arrived, arriveBy), startedPour);
+
+  it("counts an early operator from the arrive-by time", () => {
+    expect(wait("2026-12-15T14:58:00Z")).toBe(30);
+  });
+
+  it("counts a late operator from when they got there", () => {
+    expect(wait("2026-12-15T20:50:00Z")).toBe(10);
+  });
+
+  it("is 0 when the pour began before the arrive-by time", () => {
+    expect(wait("2026-12-15T19:00:00Z", "2026-12-15T20:00:00Z")).toBe(0);
+  });
+
+  it("is null with no pour time, or a pour recorded before the arrival", () => {
+    expect(wait("2026-12-15T20:00:00Z", null)).toBeNull();
+    expect(wait("2026-12-15T22:00:00Z")).toBeNull();
   });
 });

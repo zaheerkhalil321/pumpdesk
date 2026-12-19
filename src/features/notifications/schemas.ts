@@ -7,8 +7,8 @@ const event = z.enum(NOTIFICATION_EVENTS);
 
 export const setNotificationRuleSchema = z.object({ event, enabled: z.boolean() });
 
-export const setCustomerNotificationPrefSchema = z.object({
-  customerId: z.string().uuid(),
+export const setContactNotificationPrefSchema = z.object({
+  contactId: z.string().uuid(),
   event,
   enabled: z.boolean(),
 });

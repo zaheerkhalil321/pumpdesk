@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { OrderForm } from '@/components/orders/order-form';
 import { todayIn } from '@/features/fleet/mappers';
 import { getOrderFormOptions } from '@/features/orders/server/queries';
+import { readScheduleReturn, scheduleReturnParams } from '@/lib/schedule-return';
 import { requireSession } from '@/server/session';
 
 export default async function NewOrderPage({
@@ -14,7 +15,15 @@ export default async function NewOrderPage({
   const params = await searchParams;
   // Editing an existing order happens on its own page.
   const existing = params.orderId ?? params.id;
-  if (typeof existing === 'string' && /^ORD-\d+$/.test(existing)) redirect(`/orders/${existing}`);
+  if (typeof existing === 'string' && /^ORD-\d+$/.test(existing)) {
+    const board = readScheduleReturn({
+      get: (name) => {
+        const value = params[name];
+        return typeof value === 'string' ? value : null;
+      },
+    });
+    redirect(`/orders/${existing}${board ? `?${new URLSearchParams(scheduleReturnParams(board)).toString()}` : ''}`);
+  }
 
   const [session, options] = await Promise.all([requireSession(), getOrderFormOptions()]);
   return (

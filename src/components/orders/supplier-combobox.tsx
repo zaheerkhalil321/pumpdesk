@@ -118,7 +118,6 @@ export function SupplierCombobox({ value, onChange, suppliers, placeholder, clas
                   )}
                 >
                   <span className="font-semibold">{s.name}</span>
-                  {s.phone && <span className="ml-2 text-slate-400">{s.phone}</span>}
                 </li>
               ) : (
                 <li
@@ -131,7 +130,6 @@ export function SupplierCombobox({ value, onChange, suppliers, placeholder, clas
                 >
                   <span className="truncate">
                     <span className="font-semibold">{s.name}</span>
-                    {s.phone && <span className="ml-2 text-slate-400">{s.phone}</span>}
                   </span>
                   <span
                     className={cn('px-1.5 py-0.5 rounded-md text-[10px] font-semibold shrink-0', INACTIVE_BADGE_CLASS)}

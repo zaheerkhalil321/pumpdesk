@@ -16,9 +16,21 @@ describe("estimateDriveMinutes", () => {
     vi.unstubAllGlobals();
   });
 
-  it("rounds Google's drive time up to the next 5 minutes", async () => {
+  it("gives Google's drive time to the nearest minute", async () => {
     vi.stubGlobal("fetch", vi.fn(() => reply({ routes: [{ duration: "1081s" }] })));
-    expect(await estimateDriveMinutes("1 Shop Rd, Warren, ME", "2 Site St, Camden, ME")).toBe(20);
+    expect(await estimateDriveMinutes("1 Shop Rd, Warren, ME", "2 Site St, Camden, ME")).toBe(18);
+  });
+
+  it("drives from the saved map point when the place has one, else from its address", async () => {
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(() => reply({ routes: [{ duration: "600s" }] }));
+    vi.stubGlobal("fetch", fetchMock);
+    await estimateDriveMinutes(
+      { address: "Randy's yard", latitude: 44.1197918, longitude: -69.2477954 },
+      { address: "P Road, Town, ME", latitude: null, longitude: null },
+    );
+    const body = JSON.parse(String(fetchMock.mock.calls[0][1].body));
+    expect(body.origin).toEqual({ location: { latLng: { latitude: 44.1197918, longitude: -69.2477954 } } });
+    expect(body.destination).toEqual({ address: "P Road, Town, ME" });
   });
 
   it("asks Google once for the same two places", async () => {
@@ -27,6 +39,32 @@ describe("estimateDriveMinutes", () => {
     await estimateDriveMinutes("A Road, Town, ME", "B Road, Town, ME");
     await estimateDriveMinutes("a road, town, me", "B Road, Town, ME");
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks with the traffic for when the crew leaves, or for now once that has passed", async () => {
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(() => reply({ routes: [{ duration: "600s" }] }));
+    vi.stubGlobal("fetch", fetchMock);
+    const onSite = new Date(Date.now() + 24 * 3_600_000);
+    await estimateDriveMinutes("I Road, Town, ME", "J Road, Town, ME", onSite);
+    await estimateDriveMinutes("I Road, Town, ME", "J Road, Town, ME", new Date(Date.now() - 3_600_000));
+    const bodies = fetchMock.mock.calls.map(([, init]) => JSON.parse(String(init.body)));
+    expect(bodies[0]).toMatchObject({
+      routingPreference: "TRAFFIC_AWARE",
+      departureTime: new Date(onSite.getTime() - 30 * 60_000).toISOString(),
+    });
+    expect(bodies[1].routingPreference).toBe("TRAFFIC_AWARE");
+    expect(bodies[1]).not.toHaveProperty("departureTime");
+  });
+
+  it("asks again once the traffic answer is old", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn(() => reply({ routes: [{ duration: "600s" }] }));
+    vi.stubGlobal("fetch", fetchMock);
+    await estimateDriveMinutes("K Road, Town, ME", "L Road, Town, ME");
+    vi.advanceTimersByTime(11 * 60_000);
+    await estimateDriveMinutes("K Road, Town, ME", "L Road, Town, ME");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    vi.useRealTimers();
   });
 
   it("returns null when Google refuses or finds no route", async () => {

@@ -46,13 +46,17 @@ describe("findTravelClash", () => {
     expect(clash?.suggestedPourHour).toBeNull();
   });
 
-  it("does not check the job before when this job is not linked", () => {
-    expect(findTravelClash(day, { ...slot, startHour: 9, linked: false })).toBeNull();
+  it("still flags a short gap to the job before even when not linked", () => {
+    const clash = findTravelClash(day, { ...slot, startHour: 10.25, linked: false });
+    expect(clash?.kind).toBe("previous");
+    expect(clash?.gapMinutes).toBe(15);
   });
 
-  it("does not check the job after when that job is not linked", () => {
+  it("still flags a short gap to the job after even when that job is not linked", () => {
     const unlinked = [block("n", "p1", 11, 3, 30, false)];
-    expect(findTravelClash(unlinked, { ...slot, startHour: 7.75 })).toBeNull();
+    const clash = findTravelClash(unlinked, { ...slot, startHour: 7.75 });
+    expect(clash?.kind).toBe("next");
+    expect(clash?.gapMinutes).toBe(15);
   });
 
   it("treats zero travel back-to-back as fine", () => {

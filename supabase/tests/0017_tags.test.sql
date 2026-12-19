@@ -18,12 +18,12 @@ select is((select count(*) from public.tags where company_id = 'b0000000-0000-40
   5::bigint, 'a new company is seeded');
 
 set local role authenticated;
-set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000003", "role": "authenticated"}';
+set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000003", "aal": "aal2", "role": "authenticated"}';
 select is((select array_agg(distinct company_id) from public.tags), array['a0000000-0000-4000-8000-000000000001'::uuid],
   'a dispatcher reads the list (and only their company)');
 select throws_ok($$insert into public.tags (name) values ('Rush')$$, '42501', null, 'a dispatcher cannot add a tag');
 
-set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000002", "role": "authenticated"}';
+set local request.jwt.claims = '{"sub": "c0000000-0000-4000-8000-000000000002", "aal": "aal2", "role": "authenticated"}';
 select lives_ok($$insert into public.tags (name, color, applies_to) values ('Rush', 'red', '{job}')$$,
   'an admin can add a tag');
 select throws_ok($$insert into public.tags (name) values ('RUSH')$$, '23505', null, 'the same name in other letters is refused');
@@ -37,7 +37,7 @@ select throws_ok($$insert into public.tags (name, applies_to) values ('Pumps', '
   'a tag can only be used on orders, customers or contacts');
 select throws_ok($$delete from public.tags where name = 'Rush'$$, '42501', null, 'nobody can delete a tag');
 
-set local request.jwt.claims = '{"sub": "d0000000-0000-4000-8000-000000000001", "role": "authenticated"}';
+set local request.jwt.claims = '{"sub": "d0000000-0000-4000-8000-000000000001", "aal": "aal2", "role": "authenticated"}';
 select is((select count(*) from public.tags where company_id = 'a0000000-0000-4000-8000-000000000001'),
   0::bigint, 'another company cannot read it');
 

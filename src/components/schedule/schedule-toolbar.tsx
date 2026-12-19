@@ -21,8 +21,10 @@ import { PumpLane, ScheduleViewMode } from "./schedule-types";
 import { MobileFilterSheet } from "./mobile-filter-sheet";
 import { ScheduleDateHeader } from "./schedule-date-header";
 import type { DayCounts } from "@/features/orders/types";
+import { useCompanyTimezone } from "@/components/providers/timezone-provider";
+import { timezoneName, timezoneShort } from "@/lib/us-timezones";
+import { useNow } from "@/components/schedule/use-board-clock";
 
-const TIMEZONE = "America/Chicago";
 
 interface ScheduleToolbarProps {
   currentDate: Date;
@@ -44,6 +46,12 @@ interface ScheduleToolbarProps {
   onSelectOperator: (operator: string) => void;
   searchQuery?: string;
   onSearchChange?: (query: string) => void;
+  /** Active timezone of the board (selected branch's timezone, or company HQ timezone). */
+  timezone?: string;
+  /** Active branches for multi-branch switching. */
+  branches?: { id: string; name: string; code: string; timezone: string }[];
+  selectedBranchId?: string;
+  onSelectBranch?: (branchId: string) => void;
 }
 
 export function ScheduleToolbar({
@@ -64,7 +72,14 @@ export function ScheduleToolbar({
   onSelectOperator,
   searchQuery = "",
   onSearchChange,
+  timezone: timezoneProp,
+  branches = [],
+  selectedBranchId = "all",
+  onSelectBranch,
 }: ScheduleToolbarProps) {
+  const companyTimezone = useCompanyTimezone();
+  const timezone = timezoneProp ?? companyTimezone;
+  const now = useNow();
   // One id per toolbar, so each toggle's highlight slides only within its own buttons.
   const pillId = useId();
   const [isMobileCalendarOpen, setIsMobileCalendarOpen] = useState(false);
@@ -72,7 +87,7 @@ export function ScheduleToolbar({
 
   const compactMobileDate = formatInTimeZone(
     currentDate,
-    TIMEZONE,
+    timezone,
     "EEE, MMM d"
   );
 
@@ -145,7 +160,7 @@ export function ScheduleToolbar({
                     Jump to Today
                   </button>
                   <span className="text-slate-400 text-[10px] font-mono">
-                    America/Chicago
+                    {timezoneName(timezone)}
                   </span>
                 </div>
               </PopoverContent>
@@ -214,7 +229,14 @@ export function ScheduleToolbar({
           </div>
         </div>
 
-        <ScheduleDateHeader currentDate={currentDate} onDateChange={onDateChange} dayCounts={dayCounts} className="w-full" />
+        <ScheduleDateHeader
+          key={selectedBranchId}
+          currentDate={currentDate}
+          onDateChange={onDateChange}
+          dayCounts={dayCounts}
+          branchId={selectedBranchId}
+          className="w-full"
+        />
 
         {/* Row 2: Horizontal Scrolling Status Chips */}
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 text-xs">
@@ -250,9 +272,11 @@ export function ScheduleToolbar({
          ══════════════════════════════════════════════════════════════ */}
       <div className="hidden md:flex flex-col gap-3 pt-3 pb-2">
         <ScheduleDateHeader
+          key={selectedBranchId}
           currentDate={currentDate}
           onDateChange={onDateChange}
           dayCounts={dayCounts}
+          branchId={selectedBranchId}
           className="self-start min-[1400px]:hidden"
         />
 
@@ -263,6 +287,17 @@ export function ScheduleToolbar({
             {bookingCount === 0
               ? "No bookings for this day"
               : `${bookingCount} ${bookingCount === 1 ? "booking" : "bookings"} scheduled`}
+          </span>
+
+          <span className="text-slate-300">•</span>
+          <span className="text-[11px] font-medium text-slate-500">
+            {timezoneName(timezone)}
+            {/* The board's clock: the picked branch's time, or the company's for all branches */}
+            {now !== null && (
+              <span className="tabular-nums before:mx-1 before:text-slate-300 before:content-['·']">
+                {formatInTimeZone(now, timezone, "h:mm a")}
+              </span>
+            )}
           </span>
 
           {bookingCount > 0 && (
@@ -335,6 +370,27 @@ export function ScheduleToolbar({
               );
             })}
           </div>
+
+          {/* Filter: Branch (only shown when company has 2+ active branches) */}
+          {branches.length > 1 && onSelectBranch && (
+            <div className="w-40 sm:w-48">
+              <AppSelect
+                size="sm"
+                align="end"
+                value={selectedBranchId}
+                onChange={onSelectBranch}
+                options={[
+                  { value: "all", label: "All branches" },
+                  ...branches.map((b) => ({
+                    value: b.id,
+                    label: `${b.name} (${timezoneShort(b.timezone)})`,
+                  })),
+                ]}
+                className="h-8 text-xs font-medium"
+                contentClassName="w-56"
+              />
+            </div>
+          )}
 
           {/* Filter: All pumps */}
           <div className="w-36 sm:w-44">

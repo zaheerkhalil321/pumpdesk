@@ -13,6 +13,9 @@ export interface CompanyProfile {
   /** Two-letter code, e.g. "ME". */
   state: string;
   zipCode: string;
+  /** The street's map point from Google, or null. */
+  latitude: number | null;
+  longitude: number | null;
   useAddressOnInvoices: boolean;
   /** The customer agrees to these on the pour confirmation page. Empty when not set. */
   termsUrl: string;
