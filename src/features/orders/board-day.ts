@@ -54,6 +54,20 @@ export function onBranchBoard<T extends { pumpId?: string | null; branchId?: str
   return list.filter((b) => b.branchId === branchId || (b.pumpId ? homePumpIds.has(b.pumpId) : !b.branchId));
 }
 
+/**
+ * The branch to name on a job as "Booked by": the one it is for, when its truck's default branch is another.
+ * Not on that branch's own board, where it is simply one of its jobs.
+ */
+export function bookedByBranchId(
+  booking: { pumpId?: string | null; branchId?: string | null },
+  homeBranchByPump: ReadonlyMap<string, string | null | undefined>,
+  boardBranchId: string | null,
+): string | null {
+  const home = booking.pumpId ? homeBranchByPump.get(booking.pumpId) : null;
+  if (!booking.branchId || !home || booking.branchId === home || booking.branchId === boardBranchId) return null;
+  return booking.branchId;
+}
+
 interface BoardDayInput {
   date: string;
   /** Every order of the loaded days, on every branch. */
@@ -67,7 +81,13 @@ interface BoardDayInput {
 }
 
 /** Everything the board shows for one day, worked out from orders that are already loaded. */
-export function boardDay({ date, bookings, pumps, branches, branchId, isWeekView }: BoardDayInput) {
+export function boardDay({ date, bookings: loaded, pumps, branches, branchId, isWeekView }: BoardDayInput) {
+  const homeBranchByPump = new Map(pumps.map((pump) => [pump.id, pump.branchId]));
+  const nameOf = new Map(branches.map((branch) => [branch.id, branch.name]));
+  const bookings = loaded.map((booking) => {
+    const bookedBy = nameOf.get(bookedByBranchId(booking, homeBranchByPump, branchId) ?? '');
+    return bookedBy ? { ...booking, bookedByBranch: bookedBy } : booking;
+  });
   const parts = dayPartsOf(bookings, date);
   const onPumps = [...parts.carriedOver, ...parts.day.filter((b) => b.pumpId)];
   // A crew that left a site for the pump's next job shows "To Next Job" instead of heading back.
@@ -86,7 +106,7 @@ export function boardDay({ date, bookings, pumps, branches, branchId, isWeekView
       b.pumpId && !homePumpIds.has(b.pumpId) ? [b.pumpId] : [],
     ),
   );
-  const branchName = (pump: PumpLane) => branches.find((b) => b.id === pump.branchId)?.name ?? 'No branch';
+  const branchName = (pump: PumpLane) => nameOf.get(pump.branchId ?? '') ?? 'No branch';
   const toLane = (pump: PumpLane): PumpLane => ({
     ...pump,
     branchName: branchId && pump.branchId !== branchId ? branchName(pump) : undefined,

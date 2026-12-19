@@ -26,6 +26,8 @@ export interface ScheduleBooking {
   orderNumber: string;
   /** The branch the order is for, or null when it has none (then every board shows it). */
   branchId?: string | null;
+  /** Set by the board when the job is on another branch's truck: the name of the branch it is for. */
+  bookedByBranch?: string;
   pumpId: string;
   /** The customer's id: two customers can share a name. */
   customerId?: string;

@@ -30,6 +30,7 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { useVolumeUnit } from '@/components/providers/volume-unit-provider';
 import { DeleteOrderConfirmDialog } from '@/components/orders/delete-order-confirm-dialog';
 import { SendConfirmationButton } from '@/components/orders/send-confirmation-button';
+import { BookedByBadge } from '@/components/schedule/booked-by-badge';
 import { CrewStatusRow } from '@/components/schedule/crew-status-row';
 
 interface OrderDossierModalProps {
@@ -243,6 +244,7 @@ export function OrderDossierModal({
                   Pending
                 </span>
               )}
+              <BookedByBadge branch={booking.bookedByBranch} className="rounded-full px-2" />
             </div>
             <p className="text-xs text-slate-500 font-medium">
               {[

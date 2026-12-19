@@ -92,4 +92,36 @@ describe('boardDay', () => {
     expect(board.bookings).toEqual([]);
     expect(ids(board.allBookings)).toEqual(['theirs']);
   });
+
+  describe('a Bangor job on a Warren truck', () => {
+    const job = order('job', '2026-12-15', { pumpId: 'p1', branchId: 'bangor' });
+
+    it('is on both boards: normal on Bangor, "Booked by Bangor" on Warren', () => {
+      const bangor = show('2026-12-15', [job], 'bangor');
+      expect(ids(bangor.bookings)).toEqual(['job']);
+      expect(bangor.bookings[0].bookedByBranch).toBeUndefined();
+      const warren = show('2026-12-15', [job], 'warren');
+      expect(ids(warren.bookings)).toEqual(['job']);
+      expect(warren.bookings[0].bookedByBranch).toBe('Bangor');
+      expect(warren.weekBookings[0].bookedByBranch).toBe('Bangor');
+    });
+
+    it('says so on the board of all branches too', () => {
+      expect(show('2026-12-15', [job]).bookings[0].bookedByBranch).toBe('Bangor');
+    });
+
+    it('says so after midnight as well, on the card and the whole order behind it', () => {
+      const night = order('night', '2026-12-18', { branchId: 'bangor', startHour: 21.5, durationHours: 4.5, pourHour: 22, pourHours: 3.5 });
+      const [card] = show('2026-12-19', [night], 'warren').bookings;
+      expect(card.bookedByBranch).toBe('Bangor');
+      expect(card.wholeOrder?.bookedByBranch).toBe('Bangor');
+    });
+  });
+
+  it("names no branch on a truck's own jobs, or when the job or the truck has no branch", () => {
+    const own = order('own', '2026-12-15', { branchId: 'warren' });
+    const noBranch = order('none', '2026-12-15', { branchId: null });
+    const onLoose = order('loose', '2026-12-15', { pumpId: 'gone', branchId: 'bangor' });
+    expect(show('2026-12-15', [own, noBranch, onLoose]).bookings.map((b) => b.bookedByBranch)).toEqual([undefined, undefined, undefined]);
+  });
 });

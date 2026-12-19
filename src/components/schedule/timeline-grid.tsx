@@ -624,7 +624,7 @@ export function TimelineGrid({
 
                         const cardTooltip = booking.continuesFromDay
                           ? `${booking.customerName}\nOvernight order: started ${booking.pourTimeLabel ?? ''} the day before, ends ${clockFromHour(booking.durationHours)}.\nClick to view details`
-                          : `${booking.customerName}${booking.volumeYards > 0 ? ` • ${volume.format(booking.volumeYards)}` : ''}\nSite: ${booking.jobSiteName}\nOperator: ${booking.operator || "Needs operator"} (${booking.acknowledgedAt ? `acknowledged ${booking.acknowledgedAt}` : booking.dispatchStatus || "draft"})\nTime: ${timeRangeLabel(booking)} (${booking.durationHours}h)${booking.endsNextDay ? `\nOvernight: ends ${booking.endsNextDay}` : ''}${overlap ? `\nOverlaps ${overlap.customerName} (${overlap.orderNumber}) at ${timeRangeLabel(overlap)}` : ""}\nDrag to reschedule (on a tablet, hold then drag) • Click to view details`;
+                          : `${booking.customerName}${booking.volumeYards > 0 ? ` • ${volume.format(booking.volumeYards)}` : ''}${booking.bookedByBranch ? `\nBooked by ${booking.bookedByBranch}` : ''}\nSite: ${booking.jobSiteName}\nOperator: ${booking.operator || "Needs operator"} (${booking.acknowledgedAt ? `acknowledged ${booking.acknowledgedAt}` : booking.dispatchStatus || "draft"})\nTime: ${timeRangeLabel(booking)} (${booking.durationHours}h)${booking.endsNextDay ? `\nOvernight: ends ${booking.endsNextDay}` : ''}${overlap ? `\nOverlaps ${overlap.customerName} (${overlap.orderNumber}) at ${timeRangeLabel(overlap)}` : ""}\nDrag to reschedule (on a tablet, hold then drag) • Click to view details`;
 
                         return (
                           <DraggableCard

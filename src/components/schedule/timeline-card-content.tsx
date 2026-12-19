@@ -8,6 +8,7 @@ import { clockFromHour } from '@/features/orders/mappers';
 import { timezoneShort } from '@/lib/us-timezones';
 import { cn } from '@/lib/utils';
 
+import { BookedByBadge } from './booked-by-badge';
 import { LiveBadge } from './live-badge';
 import type { LiveState, StageTone } from './live-status';
 import type { ScheduleBooking } from './schedule-types';
@@ -134,6 +135,7 @@ export function TimelineCardContent({
         <span className="hidden min-w-0 truncate font-semibold text-slate-700 @min-[88px]:inline">
           {booking.operator ? shortName(booking.operator) : 'No op'}
         </span>
+        <BookedByBadge branch={booking.bookedByBranch} fitCard className="hidden shrink-0 @min-[88px]:inline-flex @min-[200px]:hidden" />
       </div>
       <div className="hidden min-w-0 items-center gap-1.5 text-xs @min-[200px]:flex">
         <OperatorPill booking={booking} />
@@ -149,7 +151,7 @@ export function TimelineCardContent({
         )}
       </div>
 
-      {/* Row 3: pour time, then the site on the widest cards */}
+      {/* Row 3: pour time, another branch's name, then the site on the widest cards */}
       <div className="flex min-w-0 items-center gap-1.5">
         <span
           className={cn(
@@ -178,7 +180,8 @@ export function TimelineCardContent({
             </span>
           )}
         </span>
-        <span className="hidden truncate text-xs font-medium text-slate-700 @min-[280px]:inline">{booking.jobSiteName}</span>
+        <BookedByBadge branch={booking.bookedByBranch} fitCard className="hidden @min-[200px]:inline-flex" />
+        <span className="hidden min-w-0 truncate text-xs font-medium text-slate-700 @min-[280px]:inline">{booking.jobSiteName}</span>
       </div>
     </div>
   );

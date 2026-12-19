@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils';
 import { PumpLane, ScheduleBooking } from './schedule-types';
 import { clockFromHour } from '@/features/orders/mappers';
 import { useVolumeUnit } from '@/components/providers/volume-unit-provider';
+import { BookedByBadge } from './booked-by-badge';
 import { BookingLiveBadge } from './booking-live-badge';
 
 interface MobileRigCardViewProps {
@@ -152,6 +153,8 @@ export function MobileRigCardView({
                           <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
                           <span className="min-w-0 break-words">{booking.address || booking.jobSiteName}</span>
                         </div>
+
+                        <BookedByBadge branch={booking.bookedByBranch} />
 
                         {booking.linesOnSite && (
                           <div className="flex items-center gap-2 font-bold text-red-600">

@@ -3,6 +3,7 @@
 import { CheckCheck, HardHat, Truck, Zap } from 'lucide-react';
 
 import { useVolumeUnit } from '@/components/providers/volume-unit-provider';
+import { BookedByBadge } from '@/components/schedule/booked-by-badge';
 import { BookingLiveBadge } from '@/components/schedule/booking-live-badge';
 import { firstName } from '@/features/orders/week';
 import { cn } from '@/lib/utils';
@@ -80,6 +81,7 @@ export function WeekJobCard({ booking, onClick }: { booking: ScheduleBooking; on
           {booking.acknowledgedAt && <CheckCheck className="h-3 w-3 shrink-0 text-emerald-600" aria-label="Acknowledged" />}
         </span>
         <BookingLiveBadge booking={booking} />
+        <BookedByBadge branch={booking.bookedByBranch} />
       </div>
     </button>
   );
