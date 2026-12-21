@@ -4,6 +4,7 @@ import {
   areLiveUpdatesHeld,
   createRefreshGate,
   holdLiveUpdates,
+  mustReadOnReturn,
   onLiveUpdatesReleased,
   refreshGapFor,
 } from '@/lib/live-updates';
@@ -83,6 +84,14 @@ describe('live updates', () => {
     gate.retime();
     vi.advanceTimersByTime(300);
     expect(refresh).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads nothing on return to the tab unless signals may have been missed', () => {
+    expect(mustReadOnReturn({ isConnected: true, msSinceCheck: 60_000 })).toBe(false);
+    // Browsers slow a background tab's timers to about once a minute.
+    expect(mustReadOnReturn({ isConnected: true, msSinceCheck: 130_000 })).toBe(false);
+    expect(mustReadOnReturn({ isConnected: false, msSinceCheck: 1_000 })).toBe(true);
+    expect(mustReadOnReturn({ isConnected: true, msSinceCheck: 8 * 60 * 60_000 })).toBe(true);
   });
 
   it('knows which pages show orders', () => {

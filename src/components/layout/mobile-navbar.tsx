@@ -17,6 +17,7 @@ import {
   MapPin,
   Receipt,
 } from 'lucide-react';
+import { navPrefetch } from '@/components/layout/nav-prefetch';
 import { cn } from '@/lib/utils';
 
 import {
@@ -108,11 +109,6 @@ export function MobileNavbar({ navCounts, workspace }: { navCounts: NavCounts; w
   const [isYardMenuOpen, setIsYardMenuOpen] = useState(false);
 
 
-  const handleNavClick = (href: string) => {
-    setIsOpen(false);
-    router.push(href);
-  };
-
   const handleOpenSettings = () => {
     setIsOpen(false);
     router.push('/settings');
@@ -135,6 +131,7 @@ export function MobileNavbar({ navCounts, workspace }: { navCounts: NavCounts; w
 
           <Link
             href="/schedule"
+            prefetch={navPrefetch('/schedule', pathname)}
             className="flex items-center transition-opacity hover:opacity-90"
           >
             <PumpDeskLogo size="sm" />
@@ -232,10 +229,11 @@ export function MobileNavbar({ navCounts, workspace }: { navCounts: NavCounts; w
                   : pathname === item.href;
 
                 return (
-                  <button
+                  <Link
                     key={item.title}
-                    type="button"
-                    onClick={() => handleNavClick(item.href)}
+                    href={item.href}
+                    prefetch={navPrefetch(item.href, pathname)}
+                    onClick={() => setIsOpen(false)}
                     className={cn(
                       'w-full flex items-center justify-between px-3 py-2.5 rounded-xl font-medium text-xs transition-all cursor-pointer text-left',
                       isActive
@@ -266,7 +264,7 @@ export function MobileNavbar({ navCounts, workspace }: { navCounts: NavCounts; w
                         {item.badge}
                       </span>
                     ) : null}
-                  </button>
+                  </Link>
                 );
               })}
             </div>

@@ -12,6 +12,7 @@ import {
   areLiveUpdatesHeld,
   createRefreshGate,
   holdLiveUpdates,
+  mustReadOnReturn,
   onLiveUpdatesReleased,
   refreshGapFor,
 } from '@/lib/live-updates';
@@ -132,18 +133,24 @@ export function LiveUpdates({
       });
     });
 
-    // Back on the tab after a break or a laptop sleep: always read again.
+    // Back on the tab: read what changed meanwhile, or everything when the signals may have been missed.
+    let lastCheckAt = Date.now();
     const onVisibility = () => {
-      if (document.visibilityState === 'visible') signalAll();
+      if (document.visibilityState !== 'visible') return;
+      if (mustReadOnReturn({ isConnected, msSinceCheck: Date.now() - lastCheckAt })) signalAll();
+      else gate.wake();
     };
     document.addEventListener('visibilitychange', onVisibility);
     const offRelease = onLiveUpdatesReleased(gate.wake);
 
-    // No data is read here while the listener is connected, except when the shop's day changes at midnight.
+    // No data is read here while the listener is connected, except when the shop's day changes at midnight
+    // or after the computer slept.
     let day = boardNowIn(timezone).date;
     const check = setInterval(() => {
+      const wasAsleep = mustReadOnReturn({ isConnected, msSinceCheck: Date.now() - lastCheckAt });
+      lastCheckAt = Date.now();
       const today = boardNowIn(timezone).date;
-      if (isConnected && today === day) return;
+      if (!wasAsleep && today === day) return;
       day = today;
       signalAll();
     }, CHECK_MS);

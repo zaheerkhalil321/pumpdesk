@@ -19,6 +19,18 @@ export function refreshGapFor(pathname: string): number {
   return showsOrders ? ORDER_PAGE_GAP_MS : OTHER_PAGE_GAP_MS;
 }
 
+/** Longer than this without the once-a-minute check: the computer slept, and the connection with it. */
+const ASLEEP_MS = 3 * 60_000;
+
+/**
+ * Whether coming back to the tab has to read everything again. The connection stays open in the background and
+ * keeps its signals waiting, so it only does when the connection was down or the computer slept. Reading for
+ * nothing would also throw away the pages the browser holds, and the next click would show a loading screen.
+ */
+export function mustReadOnReturn({ isConnected, msSinceCheck }: { isConnected: boolean; msSinceCheck: number }): boolean {
+  return !isConnected || msSinceCheck > ASLEEP_MS;
+}
+
 let holds = 0;
 const releaseListeners = new Set<() => void>();
 

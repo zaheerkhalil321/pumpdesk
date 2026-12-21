@@ -16,6 +16,7 @@ import {
   MapPin,
   Receipt,
 } from 'lucide-react';
+import { navPrefetch } from '@/components/layout/nav-prefetch';
 import { cn } from '@/lib/utils';
 import { ActivePill } from '@/components/ui/active-pill';
 import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -306,6 +307,7 @@ export function AppSidebar({
                     render={
                       <Link
                         href={item.href}
+                        prefetch={navPrefetch(item.href, pathname)}
                         onClick={handleNavClick}
                         aria-label={item.title}
                         className={cn(
@@ -344,6 +346,7 @@ export function AppSidebar({
               <Link
                 key={item.title}
                 href={item.href}
+                prefetch={navPrefetch(item.href, pathname)}
                 onClick={handleNavClick}
                 className={cn(
                   'flex items-center rounded-lg font-medium transition-colors duration-150 group relative isolate px-3 py-2 text-sm',
