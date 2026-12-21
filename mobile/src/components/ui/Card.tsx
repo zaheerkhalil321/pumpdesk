@@ -29,8 +29,8 @@ export const Card: React.FC<CardProps> = ({
         };
       case 'muted':
         return {
-          backgroundColor: colors.surfaceMuted,
-          borderColor: colors.border,
+          backgroundColor: colors.cardDone,
+          borderColor: colors.cardBorder,
         };
       case 'default':
       default:

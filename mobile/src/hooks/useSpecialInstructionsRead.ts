@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { OperatorJob } from '@/api/types';
+import { awaitsAcknowledgement } from '@/features/steps';
 import {
   hasSpecialInstructions,
   specialInstructionsSignature,
@@ -59,14 +60,13 @@ export function useSpecialInstructionsRead(job: OperatorJob) {
     [queryClient, job.id, signature]
   );
 
-  const acknowledged = !!job.acknowledgedAt;
   return {
     required,
-    /** Ticked (or already acknowledged, when the box shows ticked and read-only). */
-    checked: required && (checked || acknowledged),
+    checked,
     setChecked,
     /** The Acknowledge button may be pressed. */
     canAcknowledge: !required || checked,
-    locked: acknowledged,
+    /** The box is asked for only while the job waits to be acknowledged. */
+    asksToRead: required && awaitsAcknowledgement(job),
   };
 }

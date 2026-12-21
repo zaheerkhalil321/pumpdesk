@@ -1,4 +1,5 @@
 import {
+  awaitsAcknowledgement,
   getJobProgressState,
   getJobBadgeInfo,
   getNextStep,
@@ -200,5 +201,21 @@ describe('Steps and Progress Logic', () => {
     const late = validateStepTimeEdit(job, 'arrived_site', '2026-01-01T11:30:00.000Z');
     expect(late.valid).toBe(false);
     expect(late.error).toContain('must be before Finished pumping');
+  });
+});
+
+describe('awaitsAcknowledgement', () => {
+  const steps = createTestJob().steps;
+
+  it('is on for a new job only', () => {
+    expect(awaitsAcknowledgement(createTestJob())).toBe(true);
+    expect(awaitsAcknowledgement(createTestJob({ acknowledgedAt: '2026-09-25T06:00:00.000Z' }))).toBe(false);
+  });
+
+  it('is off once the job started, finished or was cancelled, even if it was never acknowledged', () => {
+    expect(awaitsAcknowledgement(createTestJob({ steps: { ...steps, arrived_shop: '2026-09-25T06:30:00.000Z' } }))).toBe(false);
+    expect(awaitsAcknowledgement(createTestJob({ steps: { ...steps, departed_site: '2026-09-25T14:00:00.000Z' } }))).toBe(false);
+    expect(awaitsAcknowledgement(createTestJob({ ticketStatus: 'submitted' }))).toBe(false);
+    expect(awaitsAcknowledgement(createTestJob({ isCancelled: true }))).toBe(false);
   });
 });

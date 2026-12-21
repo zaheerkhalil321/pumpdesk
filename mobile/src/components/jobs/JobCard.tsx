@@ -116,13 +116,21 @@ export const JobCard: React.FC<JobCardProps> = ({
       <Animated.View
         style={[
           styles.shadow,
-          { shadowColor: colors.navy, backgroundColor: colors.surface, borderRadius: radius.xl },
+          {
+            shadowColor: colors.navy,
+            backgroundColor: colors.surface,
+            borderRadius: radius.xl,
+          },
           pressStyle,
         ]}
       >
         <Card
           tone={cardTone}
-          style={{ ...styles.card, borderRadius: radius.xl }}
+          style={{
+            ...styles.card,
+            borderRadius: radius.xl,
+            ...(isNext ? null : { borderColor: colors.cardBorder }),
+          }}
         >
           {/* Top-right corner of the card: folds the details away and back. */}
           <Pressable

@@ -44,7 +44,7 @@ export const Checkbox: React.FC<CheckboxProps> = ({
           styles.box,
           {
             borderRadius: radius.sm,
-            borderColor: checked ? colors.primary : colors.border,
+            borderColor: checked ? colors.primary : colors.mutedForeground,
             backgroundColor: checked ? colors.primary : colors.surface,
           },
         ]}

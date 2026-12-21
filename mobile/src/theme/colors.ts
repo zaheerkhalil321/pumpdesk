@@ -3,6 +3,10 @@ export interface ColorTheme {
   surface: string;
   surfaceMuted: string;
   border: string;
+  /** Cards that sit right on the page, where the normal border is too faint in light mode. */
+  cardBorder: string;
+  /** A finished job's card: clearly darker than the page, still quieter than the next job. */
+  cardDone: string;
   foreground: string;
   mutedForeground: string;
   navy: string;
@@ -35,6 +39,8 @@ export const lightColors: ColorTheme = {
   surface: '#FFFFFF',
   surfaceMuted: '#F1F5F9',
   border: '#E2E8F0',
+  cardBorder: '#C3CFDD',
+  cardDone: '#E8EEF5',
   foreground: '#0F172A',
   mutedForeground: '#64748B',
   navy: '#0A2A5A',
@@ -67,6 +73,8 @@ export const darkColors: ColorTheme = {
   surface: '#111A2B',
   surfaceMuted: '#172338',
   border: '#243049',
+  cardBorder: '#243049',
+  cardDone: '#172338',
   foreground: '#F1F5F9',
   mutedForeground: '#94A3B8',
   navy: '#0F1B33',

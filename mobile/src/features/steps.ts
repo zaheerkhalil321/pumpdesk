@@ -69,6 +69,14 @@ export function getJobProgressState(job: OperatorJob): JobProgressState {
   return 'not_acknowledged';
 }
 
+/**
+ * True while the operator still has to acknowledge the job. Once a step is recorded, the ticket is in or the
+ * job is cancelled, there is nothing left to acknowledge, even if dispatch never got an answer.
+ */
+export function awaitsAcknowledgement(job: OperatorJob): boolean {
+  return !job.isCancelled && job.ticketStatus !== 'submitted' && getJobProgressState(job) === 'not_acknowledged';
+}
+
 /** True while the crew is at the site: arrived, pumping, or cleaning up after pumping. */
 export function isOnSiteState(state: JobProgressState): boolean {
   return state === 'arrived_site' || state === 'started_pumping' || state === 'finished_pumping';

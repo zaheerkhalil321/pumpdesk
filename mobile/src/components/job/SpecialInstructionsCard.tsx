@@ -23,7 +23,7 @@ export interface SpecialInstructionsCardProps {
 
 /**
  * Power lines, unfold side, jobsite notes and equipment & supplies for the operator, with the
- * "I have read" box that unlocks Acknowledge (hidden once the job is acknowledged). Renders nothing
+ * "I have read" box that unlocks Acknowledge (hidden once the job is acknowledged, started or done). Renders nothing
  * when the job has none of them.
  *
  * Layout: an amber title bar, then the safety flags as tags, the notes as one point per sentence, and
@@ -34,7 +34,7 @@ export const SpecialInstructionsCard: React.FC<SpecialInstructionsCardProps> = (
   compact = false,
 }) => {
   const { colors, radius, iconSizes, typography } = useTheme();
-  const { required, checked, setChecked, locked } = useSpecialInstructionsRead(job);
+  const { required, checked, setChecked, asksToRead } = useSpecialInstructionsRead(job);
   if (!required) return null;
 
   const lines = specialInstructionLines(job);
@@ -150,10 +150,10 @@ export const SpecialInstructionsCard: React.FC<SpecialInstructionsCardProps> = (
           ) : null}
         </View>
       </View>
-      {/* Once the job is acknowledged the box has done its job: only the instructions stay. */}
-      {locked ? null : (
+      {/* Once the job is acknowledged, started or done, only the instructions stay. */}
+      {asksToRead ? (
         <Checkbox label={SPECIAL_INSTRUCTIONS_CHECK_LABEL} checked={checked} onToggle={setChecked} />
-      )}
+      ) : null}
     </View>
   );
 };
