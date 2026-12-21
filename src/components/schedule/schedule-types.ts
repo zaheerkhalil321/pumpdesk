@@ -50,6 +50,7 @@ export interface ScheduleBooking {
   status: BookingStatus;
   notes?: string;
   operator?: string | null;
+  operatorId?: string | null;
   dispatchStatus?: DispatchStatus;
   dispatchedAt?: string;
   /** When the operator acknowledged the job, e.g. "Dec 19, 11:01 AM". Unset while dispatch still waits for it. */

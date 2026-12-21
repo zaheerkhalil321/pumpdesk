@@ -40,7 +40,9 @@ export interface PumpItem {
   todayStatus: TodayAvailability;
   nextInspection: NextInspectionInfo;
   status: 'available' | 'maintenance';
+  /** Empty when no rate is set. */
   hourlyRate: number | string;
+  /** Empty when the pump has no minimum of its own and the company's counts. */
   minHours: string | number;
   inMaintenance: boolean;
   maintenanceNote?: string;

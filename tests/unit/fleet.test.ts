@@ -55,6 +55,10 @@ describe("format helpers", () => {
     expect(formatHourlyRate(195)).toBe("$195 / hr");
     expect(formatMinHours(4)).toBe("4.0 hrs");
   });
+  it("says so when a pump has no rate or minimum of its own", () => {
+    expect(formatHourlyRate("")).toBe("Not set");
+    expect(formatMinHours("")).toBe("Company minimum");
+  });
 });
 
 describe("daysUntil", () => {

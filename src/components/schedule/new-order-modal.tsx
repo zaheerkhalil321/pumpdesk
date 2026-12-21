@@ -36,13 +36,14 @@ import {
 import { PumpLane, ScheduleBooking } from './schedule-types';
 import { toast } from 'sonner';
 import Link from 'next/link';
-import type { OrderFormContact, OrderFormCustomer, OrderFormOptions } from '@/features/orders/types';
+import type { DayBlock, OrderFormContact, OrderFormCustomer, OrderFormOptions } from '@/features/orders/types';
 import { scheduleReturnParams, type ScheduleReturn } from '@/lib/schedule-return';
 import { cn } from '@/lib/utils';
 import { DeleteOrderDialog } from './delete-order-dialog';
 import { cancelOrder, createOrder, updateOrder } from '@/features/orders/server/actions';
 import { clockFromHour, parseClock, shiftClock } from '@/features/orders/mappers';
 import { clashTimeLabel, findOverlap } from '@/features/orders/conflicts';
+import { operatorSelectOptions } from '@/features/orders/operator-options';
 import { findTravelClash, keepsTravelPlacement } from '@/features/orders/travel';
 import { TravelClashDialog, type PendingTravelClash } from './travel-clash-dialog';
 import { PowerLinesToggle } from '@/components/orders/power-lines-toggle';
@@ -71,6 +72,9 @@ const NEW_CUSTOMER = '__new_customer__';
 const NEW_CONTACT = '__new_contact__';
 /** Picked when the order has no job contact, even though the customer has some. */
 const NO_CONTACT = '__no_contact__';
+
+/** A pour already on a pump, from the open board or fetched for another day. */
+type DayPour = Omit<DayBlock, 'siteAddress'>;
 
 interface NewOrderModalProps {
   isOpen: boolean;
@@ -235,22 +239,23 @@ function NewOrderModalForm({
   const [assignedPumpId, setAssignedPumpId] = useState<string>(
     () => editingBooking?.pumpId || initialPumpId || 'assign-later',
   );
-  const operatorNameForPump = (pumpId: string): string =>
+  const operatorIdForPump = (pumpId: string): string =>
     options.operators.find(
       (o) => o.id === options.pumps.find((p) => p.id === pumpId)?.defaultOperatorId,
-    )?.name ?? 'unassigned';
-  const [assignedOperator, setAssignedOperator] = useState<string>(() =>
+    )?.id ?? 'unassigned';
+  const [assignedOperatorId, setAssignedOperatorId] = useState<string>(() =>
     editingBooking
-      ? editingBooking.operator || 'unassigned'
+      ? editingBooking.operatorId || 'unassigned'
       : initialPumpId
-        ? operatorNameForPump(initialPumpId)
+        ? operatorIdForPump(initialPumpId)
         : 'unassigned',
   );
+  const operatorId = assignedOperatorId === 'unassigned' ? null : assignedOperatorId;
 
   // Choosing a pump swaps in its default operator, or clears the operator when it has none.
   const handlePumpChange = (pumpId: string) => {
     setAssignedPumpId(pumpId);
-    setAssignedOperator(operatorNameForPump(pumpId));
+    setAssignedOperatorId(operatorIdForPump(pumpId));
   };
 
   const [formErrors, setFormErrors] = useState<{
@@ -281,21 +286,17 @@ function NewOrderModalForm({
     [pumps, editingBooking?.pumpId]
   );
 
-  const operatorOptions = useMemo(
-    () => [
-      {
-        value: 'unassigned',
-        label: 'Assign later (Unassigned)',
-        description: 'You can assign an operator anytime before dispatch',
-      },
-      ...options.operators.map((o) => ({
-        value: o.name,
-        label: o.name,
-        description: o.phone || undefined,
-      })),
-    ],
-    [options.operators],
-  );
+  const operatorOptions = [
+    {
+      value: 'unassigned',
+      label: 'Assign later (Unassigned)',
+      description: 'You can assign an operator anytime before dispatch',
+    },
+    ...operatorSelectOptions(
+      options.operators,
+      editingBooking?.operatorId ? { id: editingBooking.operatorId, name: editingBooking.operator ?? 'Operator' } : null,
+    ),
+  ];
 
   const pumpSizeOptions = useMemo(
     () => [...new Set(options.pumps.map((p) => p.sizeLabel).filter(Boolean))],
@@ -369,7 +370,6 @@ function NewOrderModalForm({
     }
     const siteText = address.trim();
     const savedSite = customerRecord.sites.find((site) => site.address === siteText);
-    const operatorId = options.operators.find((o) => o.name === assignedOperator)?.id ?? null;
 
     const base = {
       customerId: customerRecord.id,
@@ -463,8 +463,8 @@ function NewOrderModalForm({
         { pumpId: assignedPumpId, date: isoDate, pour: pourTime, site: address, totalMinutes },
       );
     const travel =
-      !isAssignLater && isoDate === date && !leftInPlace
-        ? findTravelClash(bookings, {
+      !isAssignLater && !leftInPlace
+        ? findTravelClash<DayPour>(isoDate === date ? bookings : startingPoint.blocks, {
             pumpId: assignedPumpId,
             startHour: pourHourNow - prepHours,
             durationHours: (savedPrepMinutes + pumpMinutes + savedCleanupMinutes) / 60,
@@ -537,18 +537,7 @@ function NewOrderModalForm({
   const volumeChanged = !editingBooking || Number(volumeYards) !== editingBooking.volumeYards;
   const pumpMinutes = volumeChanged || !editingBooking ? pumpMinutesFor(Number(volumeYards)) : Math.round(editingBooking.pourHours * 60);
 
-  // Only a warning: the dispatcher can still save a time that overlaps another pour.
   const { hour: pourHour, minute: pourMinute } = parseClock(pourTime);
-  const clash =
-    !isAssignLater && format(selectedDate, 'yyyy-MM-dd') === date
-      ? findOverlap(clashBookings, {
-          pumpId: assignedPumpId,
-          // The whole block: prep before the pour through clean-up, for the pour this volume takes.
-          startHour: pourHour + pourMinute / 60 - savedPrepMinutes / 60,
-          durationHours: (savedPrepMinutes + pumpMinutes + savedCleanupMinutes) / 60,
-          ignoreId: editingBooking?.id,
-        })
-      : null;
 
   // With an earlier job on the pump that day, the admin says whether the operator comes straight from it.
   const startingPoint = useStartingPoint({
@@ -563,6 +552,19 @@ function NewOrderModalForm({
     },
   });
 
+  // Only a warning: the dispatcher can still save a time that overlaps another pour.
+  // The board only has its own day; for any other day the pours come from the server.
+  const clash =
+    !isAssignLater
+      ? findOverlap<DayPour>(isoDate === date ? clashBookings : startingPoint.blocks, {
+          pumpId: assignedPumpId,
+          // The whole block: prep before the pour through clean-up, for the pour this volume takes.
+          startHour: pourHour + pourMinute / 60 - savedPrepMinutes / 60,
+          durationHours: (savedPrepMinutes + pumpMinutes + savedCleanupMinutes) / 60,
+          ignoreId: editingBooking?.id,
+        })
+      : null;
+
   // Google's drive time once the pump, time and address are known, for the warning above.
   const drive = useDriveTime({
     enabled: !isAssignLater,
@@ -571,7 +573,7 @@ function NewOrderModalForm({
     startHour: pourHour + pourMinute / 60 - savedPrepMinutes / 60,
     destination: address,
     linked: startingPoint.isLinked,
-    operatorId: options.operators.find((o) => o.name === assignedOperator)?.id,
+    operatorId: operatorId ?? undefined,
     ignoreId: editingBooking?.jobId,
   });
 
@@ -952,8 +954,8 @@ function NewOrderModalForm({
               Assigned operator
             </label>
             <AppSelect
-              value={assignedOperator}
-              onChange={setAssignedOperator}
+              value={assignedOperatorId}
+              onChange={setAssignedOperatorId}
               options={operatorOptions}
               icon={User}
               className="h-10 transition-colors cursor-pointer border-slate-200 hover:border-slate-300 hover:bg-slate-50/60"
@@ -993,9 +995,9 @@ function NewOrderModalForm({
               Creates a{' '}
               <strong className="font-semibold text-slate-900">Pending</strong>{' '}
               order • Assigned to {assignedPump?.code || 'Pump'} •{' '}
-              {assignedOperator !== 'unassigned' ? (
+              {operatorId ? (
                 <span className="font-semibold text-emerald-800">
-                  Operator: {assignedOperator} (Draft)
+                  Operator: {operatorOptions.find((o) => o.value === operatorId)?.label} (Draft)
                 </span>
               ) : (
                 <span className="font-medium text-slate-600">
@@ -1022,7 +1024,7 @@ function NewOrderModalForm({
             ...(assignedPumpId && assignedPumpId !== 'assign-later' ? { pumpId: assignedPumpId } : {}),
             ...(customer ? { customer } : {}),
             ...(address ? { address } : {}),
-            ...(assignedOperator && assignedOperator !== 'unassigned' ? { operator: assignedOperator } : {}),
+            ...(operatorId ? { operator: operatorId } : {}),
             ...(chosenBranchId ? { branch: chosenBranchId } : {}),
             ...scheduleReturnParams(board),
           }).toString()}`}

@@ -323,6 +323,7 @@ export function toBooking(h: HydratedJob): ScheduleBooking {
     notes: job.site_instructions ?? undefined,
     pourType: job.pour_type ?? undefined,
     operator: h.operator?.name ?? null,
+    operatorId: h.operator?.id ?? null,
     dispatchStatus:
       job.dispatch_status === 'dispatched' || job.dispatch_status === 'acknowledged'
         ? 'dispatched'

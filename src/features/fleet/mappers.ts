@@ -174,7 +174,7 @@ export function mapPump(
     },
     status: inMaintenance ? 'maintenance' : 'available',
     hourlyRate: row.hourly_rate_override === null ? '' : Number(row.hourly_rate_override),
-    minHours: row.min_hours_override === null ? 4 : Number(row.min_hours_override),
+    minHours: row.min_hours_override === null ? '' : Number(row.min_hours_override),
     inMaintenance,
     maintenanceNote: inMaintenance ? (row.notes ?? undefined) : undefined,
     availableAgainOn: availableAgainIso,

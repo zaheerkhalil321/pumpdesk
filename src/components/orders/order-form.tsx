@@ -24,6 +24,7 @@ import { readScheduleReturn, scheduleHref } from "@/lib/schedule-return";
 import { cn } from "@/lib/utils";
 import { createOrder, updateOrder } from "@/features/orders/server/actions";
 import { clashTimeLabel, findOverlap } from "@/features/orders/conflicts";
+import { operatorSelectOptions } from "@/features/orders/operator-options";
 import { findTravelClash, keepsTravelPlacement } from "@/features/orders/travel";
 import { TravelClashDialog, type PendingTravelClash } from "@/components/schedule/travel-clash-dialog";
 import { EquipmentSuppliesCard } from "@/components/orders/equipment-supplies-card";
@@ -64,7 +65,7 @@ function customerIdFromParam(param: string | null, customers: readonly { id: str
 const NEW_CONTACT = "__new_contact__";
 /** Leaves the order without a job contact, even when the customer has some. */
 const NO_CONTACT = "__no_contact__";
-import { AddSiteModal } from "@/components/customers/add-site-modal";
+import { JobSiteDialog } from "@/components/customers/job-site-dialog";
 import { SiteCombobox } from "@/components/orders/site-combobox";
 import { siteCoordsPayload, type Coords } from "@/features/places/coords";
 import { SupplierCombobox } from "@/components/orders/supplier-combobox";
@@ -327,7 +328,7 @@ export function OrderForm({ options, todayIso, order, onClose }: OrderFormProps)
           assignedPump: paramPump || "unassigned",
           // A pump chosen before the form opened brings its default operator, unless one was named too.
           assignedOperator:
-            options.operators.find((o) => o.name === paramOperator)?.id ??
+            options.operators.find((o) => o.id === paramOperator || o.name === paramOperator)?.id ??
             options.operators.find((o) => o.id === options.pumps.find((p) => p.id === paramPump)?.defaultOperatorId)?.id ??
             "unassigned",
           operatorInstructions: "",
@@ -1241,7 +1242,10 @@ export function OrderForm({ options, todayIso, order, onClose }: OrderFormProps)
                   <AppSelect
                     value={watch("assignedOperator")}
                     onChange={(val) => setValue("assignedOperator", val)}
-                    options={[{ value: "unassigned", label: "Unassigned" }, ...options.operators.map((o) => ({ value: o.id, label: o.name }))]}
+                    options={[
+                      { value: "unassigned", label: "Unassigned" },
+                      ...operatorSelectOptions(options.operators, order?.operatorId ? { id: order.operatorId, name: order.assignedOperator } : null),
+                    ]}
                   />
                   <button
                     type="button"
@@ -1262,9 +1266,10 @@ export function OrderForm({ options, todayIso, order, onClose }: OrderFormProps)
                         onChange={setSecondOperatorId}
                         options={[
                           { value: "unassigned", label: "None" },
-                          ...options.operators
-                            .filter((o) => o.id !== watch("assignedOperator"))
-                            .map((o) => ({ value: o.id, label: o.name })),
+                          ...operatorSelectOptions(
+                            options.operators,
+                            order?.secondOperatorId ? { id: order.secondOperatorId, name: order.secondOperatorName } : null,
+                          ).filter((o) => o.value !== watch("assignedOperator")),
                         ]}
                       />
                     </div>
@@ -1376,7 +1381,7 @@ export function OrderForm({ options, todayIso, order, onClose }: OrderFormProps)
 
       {/* Add a job site for the chosen customer without leaving the order form */}
       {isAddSiteOpen && selectedCustomer && (
-        <AddSiteModal
+        <JobSiteDialog
           open
           onOpenChange={setIsAddSiteOpen}
           customerId={selectedCustomer.id}

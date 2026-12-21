@@ -11,9 +11,7 @@ import {
   ModalCloseButton,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { AppSelect } from '@/components/ui/app-select';
-import { DatePicker } from '@/components/ui/date-picker';
 import { formatDateOnly } from '@/features/fleet/mappers';
 import {
   Truck,
@@ -31,20 +29,16 @@ import {
 import {
   getPumpDisplayName,
   formatHourlyRate,
-  parseHourlyRate,
   formatMinHours,
-  parseMinHours,
 } from '@/features/fleet/format';
-import { pickableBranches } from '@/features/fleet/mappers';
 import type { BranchOption, OperatorItem, PumpItem } from '@/features/fleet/types';
-import { assignPumpOperator, deletePump, setPumpBranch, updatePump } from '@/features/fleet/server/actions';
+import { assignPumpOperator, deletePump, setPumpBranch } from '@/features/fleet/server/actions';
+import { PumpForm } from '@/components/pumps/pump-form';
 import { PumpBranchPicker } from '@/components/pumps/pump-branch-picker';
-import { updatePumpSchema } from '@/features/fleet/schemas';
 import { reportAction } from '@/lib/action-feedback';
 import { AddOperatorModal } from '@/components/operators/add-operator-modal';
 import { EditOperatorModal } from '@/components/operators/edit-operator-modal';
 import { toast } from 'sonner';
-import { cn } from '@/lib/utils';
 import { CopyButton } from '@/components/ui/copy-button';
 
 interface PumpDetailDialogProps {
@@ -100,137 +94,8 @@ export function PumpDetailDialog({
   const [isAddOperatorOpen, setIsAddOperatorOpen] = useState(false);
   const [editingOperator, setEditingOperator] = useState<OperatorItem | null>(null);
 
-  // Edit form state
-  const [editUnitNumber, setEditUnitNumber] = useState('');
-  const [editMake, setEditMake] = useState('');
-  const [editModel, setEditModel] = useState('');
-  const [editYear, setEditYear] = useState('');
-  const [editType, setEditType] = useState<PumpItem['type']>('boom_pump');
-  const [editBoomSize, setEditBoomSize] = useState('');
-  const [editHorizontalReach, setEditHorizontalReach] = useState('');
-  const [editHourlyRate, setEditHourlyRate] = useState('');
-  const [editMinHours, setEditMinHours] = useState('');
-  const [editStatus, setEditStatus] = useState<PumpItem['status']>('available');
-  const [editOperatorId, setEditOperatorId] = useState('none');
-  const [editBranchId, setEditBranchId] = useState('none');
   // The quick branch editor's value while its save is on the way, so the row updates at once.
   const [branchDraft, setBranchDraft] = useState<{ pumpId: string; branchId: string | null } | null>(null);
-  const [editMaintenanceNote, setEditMaintenanceNote] = useState('');
-  const [editAvailableAgainOn, setEditAvailableAgainOn] = useState('');
-  const [editInspectionDate, setEditInspectionDate] = useState('');
-
-  // Manual numeric bounds validation flags for Edit mode
-  const isEditBoomInvalid =
-    editType === 'boom_pump' &&
-    (editBoomSize.trim() === '' ||
-      isNaN(Number(editBoomSize)) ||
-      Number(editBoomSize) < 1 ||
-      Number(editBoomSize) > 100);
-
-  const isEditReachInvalid =
-    editHorizontalReach.trim() !== '' &&
-    (isNaN(Number(editHorizontalReach)) ||
-      Number(editHorizontalReach) < 0 ||
-      Number(editHorizontalReach) > 500);
-
-  const isEditRateInvalid =
-    editHourlyRate.trim() !== '' &&
-    (isNaN(Number(editHourlyRate)) ||
-      Number(editHourlyRate) < 0 ||
-      Number(editHourlyRate) > 5000);
-
-  const isEditMinHoursInvalid =
-    editMinHours.trim() !== '' &&
-    (isNaN(Number(editMinHours)) ||
-      Number(editMinHours) < 1 ||
-      Number(editMinHours) > 24);
-
-  const isEditYearInvalid =
-    editYear.trim() !== '' &&
-    (isNaN(Number(editYear)) ||
-      Number(editYear) < 1980 ||
-      Number(editYear) > 2030);
-
-  // Sync edit state whenever entering edit mode or pump changes
-  const startEditing = () => {
-    if (!currentPump) return;
-    setEditUnitNumber(currentPump.unitNumber);
-    setEditMake(currentPump.make);
-    setEditModel(currentPump.model);
-    setEditYear(currentPump.year || '2024');
-    setEditType(currentPump.type);
-    setEditBoomSize(
-      currentPump.boomSize
-        ? String(currentPump.boomSize)
-        : currentPump.boomLength?.match(/(\d+)\s*M/i)?.[1] || '38'
-    );
-    setEditHorizontalReach(
-      currentPump.horizontalReach
-        ? String(currentPump.horizontalReach)
-        : currentPump.boomLength?.match(/\((\d+)\s*ft\)/i)?.[1] || '124'
-    );
-    setEditHourlyRate(String(parseHourlyRate(currentPump.hourlyRate) || 195));
-    setEditMinHours(String(parseMinHours(currentPump.minHours)));
-    setEditStatus(currentPump.status);
-    setEditOperatorId(
-      currentPump.defaultOperator && currentPump.defaultOperator.id !== 'unassigned'
-        ? currentPump.defaultOperator.id
-        : 'none'
-    );
-    setEditBranchId(currentPump.branchId ?? 'none');
-    setEditMaintenanceNote(currentPump.maintenanceNote || '');
-    setEditAvailableAgainOn(currentPump.availableAgainOn || '');
-    setEditInspectionDate(currentPump.nextInspection?.iso || '');
-    setIsEditing(true);
-  };
-
-  const handleSaveEdit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!currentPump) return;
-
-    const parse = (value: string) => (value.trim() === '' ? null : Number(value));
-    const payload = {
-      id: currentPump.id,
-      unitNumber: editUnitNumber,
-      make: editMake,
-      model: editModel,
-      year: parse(editYear),
-      type: editType,
-      boomSize: editType === 'boom_pump' ? parse(editBoomSize) : null,
-      horizontalReach: parse(editHorizontalReach),
-      hourlyRate: parse(editHourlyRate),
-      minHours: parse(editMinHours),
-      defaultOperatorId: editOperatorId === 'none' ? null : editOperatorId,
-      branchId: editBranchId === 'none' ? null : editBranchId,
-      status: editStatus,
-      maintenanceNote: editMaintenanceNote,
-      availableAgainOn: editAvailableAgainOn,
-      inspectionDate: editInspectionDate,
-    };
-
-    const check = updatePumpSchema.safeParse(payload);
-    if (!check.success) {
-      const first = Object.values(check.error.flatten().fieldErrors).flat()[0];
-      toast.error(first ?? 'Please check the form.');
-      return;
-    }
-
-    setIsSaving(true);
-    updatePump(payload)
-      .then((result) => {
-        if (!reportAction(result, { entity: 'pump', refresh })) return;
-        const displayCode =
-          editType === 'boom_pump' && editBoomSize.trim()
-            ? `${editUnitNumber.trim()} · ${editBoomSize.trim()}M`
-            : editUnitNumber.trim();
-        toast.success('Equipment details updated', {
-          description: `Unit ${displayCode} specifications have been saved.`,
-        });
-        setIsEditing(false);
-      })
-      .finally(() => setIsSaving(false));
-  };
-
   const handleDeleteEquipment = () => {
     if (!currentPump) return;
     const unit = currentPump.unitNumber;
@@ -305,10 +170,8 @@ export function PumpDetailDialog({
     })),
   ];
 
-  // Active branches, plus this pump's own branch with an "Inactive" badge if it was switched off.
   const currentBranch = branchOptions.find((b) => b.value === currentPump.branchId);
   const branchName = currentBranch?.label ?? '';
-  const branchSelectOptions = [{ value: 'none', label: 'No branch' }, ...pickableBranches(branchOptions, currentPump.branchId)];
   const draft = branchDraft?.pumpId === currentPump.id ? branchDraft : null;
   const shownBranchId = draft ? draft.branchId : currentPump.branchId;
   const pickerBranches = branchOptions.filter((b) => !b.inactive || b.value === shownBranchId);
@@ -365,7 +228,7 @@ export function PumpDetailDialog({
                   )}
                 </div>
                 <p className="text-xs text-slate-500 mt-1">
-                  {[currentPump.year || '2024', currentPump.make, currentPump.model].filter(Boolean).join(' · ')}
+                  {[currentPump.year, currentPump.make, currentPump.model].filter(Boolean).join(' · ')}
                 </p>
               </div>
             </div>
@@ -381,7 +244,7 @@ export function PumpDetailDialog({
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={startEditing}
+                  onClick={() => setIsEditing(true)}
                   className="h-7.5 px-2.5 text-xs font-semibold gap-1 text-slate-700 border-slate-200 hover:border-brand/40 hover:text-brand bg-white shrink-0 cursor-pointer shadow-2xs whitespace-nowrap active:scale-95 transition-all"
                 >
                   <Pencil className="h-3 w-3" />
@@ -435,347 +298,15 @@ export function PumpDetailDialog({
           {/* Body Content */}
           <div className="p-4 sm:p-6 space-y-4 sm:space-y-5 text-xs sm:text-sm">
             {isEditing ? (
-              /* ── EDIT PUMP FORM ── */
-              <form onSubmit={handleSaveEdit} className="space-y-4">
-                <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                  <h3 className="font-bold text-slate-900 text-sm">Edit Rig Information</h3>
-                  <span className="text-[11px] text-brand font-semibold">Updating specifications</span>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <div className="flex items-center justify-between">
-                      <label className="text-xs font-semibold text-slate-700 block">Unit Number *</label>
-                      <span
-                        className={cn(
-                          'text-[10px] font-mono transition-colors',
-                          editUnitNumber.length >= 15 ? 'text-rose-600 font-bold' : 'text-slate-400'
-                        )}
-                      >
-                        {editUnitNumber.length}/15 chars
-                      </span>
-                    </div>
-                    <Input
-                      value={editUnitNumber}
-                      maxLength={15}
-                      onChange={(e) => setEditUnitNumber(e.target.value)}
-                      placeholder="e.g. 01 or P-04"
-                      className="h-9 text-xs sm:text-xs"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-xs font-semibold text-slate-700 block">Equipment Type</label>
-                    <AppSelect
-                      value={editType}
-                      onChange={(val) => setEditType(val as PumpItem['type'])}
-                      options={[
-                        { value: 'boom_pump', label: 'Boom Pump' },
-                        { value: 'line_pump', label: 'Line Pump' },
-                      ]}
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div className="space-y-1">
-                    <div className="flex items-center justify-between gap-1 h-5">
-                      <label className="text-xs font-semibold text-slate-700 block truncate">Year</label>
-                      <span
-                        className={cn(
-                          'text-[10px] font-mono transition-colors shrink-0 whitespace-nowrap',
-                          isEditYearInvalid ? 'text-rose-600 font-bold' : 'text-slate-400'
-                        )}
-                      >
-                        1980–2030
-                      </span>
-                    </div>
-                    <Input
-                      type="number"
-                      min={1980}
-                      max={2030}
-                      value={editYear}
-                      onChange={(e) => setEditYear(e.target.value)}
-                      placeholder="e.g. 2024"
-                      className={cn(
-                        'h-9 text-xs sm:text-xs',
-                        isEditYearInvalid && 'border-rose-500 focus-visible:border-rose-500 bg-rose-50/20'
-                      )}
-                    />
-                    {isEditYearInvalid && (
-                      <p className="text-[10px] text-rose-500 font-medium">1980–2030</p>
-                    )}
-                  </div>
-                  <div className="space-y-1">
-                    <div className="flex items-center h-5">
-                      <label className="text-xs font-semibold text-slate-700 block">Make</label>
-                    </div>
-                    <Input
-                      value={editMake}
-                      onChange={(e) => setEditMake(e.target.value)}
-                      placeholder="e.g. Putzmeister"
-                      className="h-9 text-xs sm:text-xs"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <div className="flex items-center h-5">
-                      <label className="text-xs font-semibold text-slate-700 block">Model</label>
-                    </div>
-                    <Input
-                      value={editModel}
-                      onChange={(e) => setEditModel(e.target.value)}
-                      placeholder="e.g. BSF 36-4.16 H"
-                      className="h-9 text-xs sm:text-xs"
-                    />
-                  </div>
-                </div>
-
-                {/* Separate Boom Size, Horizontal Reach, and Numeric Hourly Rate */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div className="space-y-1">
-                    <div className="flex items-center justify-between gap-1 h-5">
-                      <label className="text-xs font-semibold text-slate-700 truncate">Boom Size (M)</label>
-                      <span
-                        className={cn(
-                          'text-[10px] font-mono transition-colors shrink-0 whitespace-nowrap',
-                          isEditBoomInvalid ? 'text-rose-600 font-bold' : 'text-slate-400'
-                        )}
-                      >
-                        1–100 M
-                      </span>
-                    </div>
-                    <Input
-                      type="number"
-                      min={1}
-                      max={100}
-                      value={editBoomSize}
-                      onChange={(e) => setEditBoomSize(e.target.value)}
-                      placeholder={editType === 'boom_pump' ? 'e.g. 34' : 'N/A'}
-                      disabled={editType === 'line_pump'}
-                      className={cn(
-                        'h-9 text-xs sm:text-xs',
-                        isEditBoomInvalid && 'border-rose-500 focus-visible:border-rose-500 bg-rose-50/20'
-                      )}
-                    />
-                    {isEditBoomInvalid && (
-                      <p className="text-[11px] text-rose-500 font-medium">1 to 100 meters</p>
-                    )}
-                  </div>
-                  <div className="space-y-1">
-                    <div className="flex items-center justify-between gap-1 h-5">
-                      <label className="text-xs font-semibold text-slate-700 truncate">Horiz. Reach (ft)</label>
-                      <span
-                        className={cn(
-                          'text-[10px] font-mono transition-colors shrink-0 whitespace-nowrap',
-                          isEditReachInvalid ? 'text-rose-600 font-bold' : 'text-slate-400'
-                        )}
-                      >
-                        0–500 ft
-                      </span>
-                    </div>
-                    <Input
-                      type="number"
-                      min={0}
-                      max={500}
-                      value={editHorizontalReach}
-                      onChange={(e) => setEditHorizontalReach(e.target.value)}
-                      placeholder="e.g. 112"
-                      className={cn(
-                        'h-9 text-xs sm:text-xs',
-                        isEditReachInvalid && 'border-rose-500 focus-visible:border-rose-500 bg-rose-50/20'
-                      )}
-                    />
-                    {isEditReachInvalid && (
-                      <p className="text-[11px] text-rose-500 font-medium">Must be 0 to 500 ft</p>
-                    )}
-                  </div>
-                  <div className="space-y-1">
-                    <div className="flex items-center justify-between gap-1 h-5">
-                      <label className="text-xs font-semibold text-slate-700 truncate">Hourly Rate ($)</label>
-                      <span
-                        className={cn(
-                          'text-[10px] font-mono transition-colors shrink-0 whitespace-nowrap',
-                          isEditRateInvalid ? 'text-rose-600 font-bold' : 'text-slate-400'
-                        )}
-                      >
-                        $0–$5k
-                      </span>
-                    </div>
-                    <Input
-                      type="number"
-                      min={0}
-                      max={5000}
-                      step={5}
-                      value={editHourlyRate}
-                      onChange={(e) => setEditHourlyRate(e.target.value)}
-                      placeholder="195"
-                      className={cn(
-                        'h-9 text-xs sm:text-xs',
-                        isEditRateInvalid && 'border-rose-500 focus-visible:border-rose-500 bg-rose-50/20'
-                      )}
-                    />
-                    {isEditRateInvalid && (
-                      <p className="text-[10px] text-rose-500 font-medium">Max $5,000</p>
-                    )}
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <div className="flex items-center justify-between gap-1 h-5">
-                      <label className="text-xs font-semibold text-slate-700 block truncate">Min Callout (hrs)</label>
-                      <span
-                        className={cn(
-                          'text-[10px] font-mono transition-colors shrink-0 whitespace-nowrap',
-                          isEditMinHoursInvalid ? 'text-rose-600 font-bold' : 'text-slate-400'
-                        )}
-                      >
-                        1–24h
-                      </span>
-                    </div>
-                    <Input
-                      type="number"
-                      min={1}
-                      max={24}
-                      step={0.5}
-                      value={editMinHours}
-                      onChange={(e) => setEditMinHours(e.target.value)}
-                      placeholder="4.0"
-                      className={cn(
-                        'h-9 text-xs sm:text-xs',
-                        isEditMinHoursInvalid && 'border-rose-500 focus-visible:border-rose-500 bg-rose-50/20'
-                      )}
-                    />
-                    {isEditMinHoursInvalid && (
-                      <p className="text-[10px] text-rose-500 font-medium">1–24 hrs</p>
-                    )}
-                  </div>
-                  <div className="flex flex-col justify-end">
-                    <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-slate-50 border border-slate-200/80 text-xs h-9">
-                      <span className="text-slate-500 font-medium">Identifier Preview:</span>
-                      <span className="font-bold text-slate-900 font-mono">
-                        {editUnitNumber.trim()
-                          ? (editType === 'boom_pump' && editBoomSize.trim()
-                              ? `${editUnitNumber.trim()} · ${editBoomSize.trim()}M`
-                              : `${editUnitNumber.trim()} · Line`)
-                          : '—'}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Operator Selector + Add/Edit Operator buttons */}
-                <div className="p-3.5 rounded-xl bg-slate-50/80 border border-slate-200/80 space-y-2.5">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
-                    <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                      <User className="h-3.5 w-3.5 text-brand" />
-                      <span>Default Operator Assignment</span>
-                    </label>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      {editOperatorId !== 'none' && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const opToEdit = operators.find((o) => o.id === editOperatorId);
-                            if (opToEdit) setEditingOperator(opToEdit);
-                          }}
-                          className="text-xs font-semibold text-slate-600 hover:text-brand hover:underline inline-flex items-center gap-1 cursor-pointer"
-                        >
-                          <Pencil className="h-3 w-3" />
-                          <span>Edit Operator</span>
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => setIsAddOperatorOpen(true)}
-                        className="text-xs font-semibold text-brand hover:underline inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <UserPlus className="h-3 w-3" />
-                        <span>New Operator</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  <AppSelect
-                    value={editOperatorId}
-                    onChange={setEditOperatorId}
-                    options={operatorSelectOptions}
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-700 block">Branch</label>
-                  <AppSelect value={editBranchId} onChange={setEditBranchId} options={branchSelectOptions} />
-                </div>
-
-                {/* Equipment Status */}
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-700 block">Equipment Status</label>
-                  <AppSelect
-                    value={editStatus}
-                    onChange={(val) => setEditStatus(val as PumpItem['status'])}
-                    options={[
-                      { value: 'available', label: 'Available (Yard Ready)' },
-                      { value: 'maintenance', label: 'In Maintenance' },
-                    ]}
-                  />
-                </div>
-
-                {editStatus === 'maintenance' && (
-                  <div className="space-y-1 p-3 rounded-xl bg-amber-50/70 border border-amber-200/80">
-                    <label className="text-xs font-semibold text-amber-900 block">Maintenance Service Note</label>
-                    <Input
-                      value={editMaintenanceNote}
-                      onChange={(e) => setEditMaintenanceNote(e.target.value)}
-                      placeholder="e.g. Hydraulic pump service & annual boom ultrasonic check"
-                      className="h-9 text-xs bg-white"
-                    />
-                    <label className="text-xs font-semibold text-amber-900 block pt-2">Available again on</label>
-                    <DatePicker
-                      size="sm"
-                      ariaLabel="Date the pump is available again"
-                      value={editAvailableAgainOn}
-                      onChange={setEditAvailableAgainOn}
-                      placeholder="Pick a date (optional)"
-                    />
-                    <p className="text-[11px] text-amber-800/90 pt-1">
-                      With a date, the pump becomes available on that day. Without one, it stays in maintenance until you set it back to available.
-                    </p>
-                  </div>
-                )}
-
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-700 block">Next DOT Inspection Date</label>
-                  <DatePicker
-                    size="sm"
-                    ariaLabel="Next DOT inspection date"
-                    value={editInspectionDate}
-                    onChange={setEditInspectionDate}
-                    placeholder="Pick an inspection date"
-                  />
-                </div>
-
-                <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setIsEditing(false)}
-                    className="h-8 text-xs font-semibold cursor-pointer"
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    type="submit"
-                    variant="brand"
-                    size="sm"
-                    disabled={isSaving}
-                    className="h-8 text-xs font-semibold cursor-pointer"
-                  >
-                    {isSaving ? 'Saving...' : 'Save specifications'}
-                  </Button>
-                </div>
-              </form>
+              <PumpForm
+                pump={currentPump}
+                pumps={pumps}
+                operators={operators}
+                branchOptions={branchOptions}
+                onSaved={() => setIsEditing(false)}
+                onCancel={() => setIsEditing(false)}
+                onEditOperator={setEditingOperator}
+              />
             ) : activeTab === 'specs' ? (
               /* ── SPECIFICATIONS TAB ── */
               <div className="space-y-5">
@@ -824,7 +355,7 @@ export function PumpDetailDialog({
                       type="button"
                       variant="ghost"
                       size="sm"
-                      onClick={startEditing}
+                      onClick={() => setIsEditing(true)}
                       className="h-7 px-2 text-xs text-brand hover:text-brand hover:bg-brand-light gap-1 font-semibold cursor-pointer"
                     >
                       <Pencil className="h-3 w-3" />
@@ -847,7 +378,7 @@ export function PumpDetailDialog({
                     <div>
                       <span className="text-slate-400 block text-[11px]">Hourly Billing Rate</span>
                       <span className="font-semibold text-slate-800 font-mono">
-                        {currentPump.hourlyRate === '' ? 'Not set' : formatHourlyRate(currentPump.hourlyRate)}
+                        {formatHourlyRate(currentPump.hourlyRate)}
                       </span>
                     </div>
                     <div>
@@ -977,7 +508,7 @@ export function PumpDetailDialog({
                     <div>
                       <span className="text-slate-400 block text-[11px]">Scheduled Date</span>
                       <span className="font-semibold text-slate-800">
-                        {currentPump.nextInspection?.date || 'Dec 15, 2026'}
+                        {currentPump.nextInspection?.date || 'Not set'}
                       </span>
                     </div>
                     {currentPump.nextInspection?.dueSoon ? (
@@ -1100,9 +631,6 @@ export function PumpDetailDialog({
         pumps={pumps}
         branchOptions={branchOptions}
         initialPumpId={currentPump.id}
-        onCreated={(newOpId) => {
-          if (isEditing) setEditOperatorId(newOpId);
-        }}
       />
 
       {/* Nested Edit Operator Modal */}

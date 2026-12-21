@@ -87,7 +87,7 @@ test.describe("CRM: customers", () => {
     await page.getByRole("button", { name: "Add site" }).first().click();
     const add = page.getByRole("dialog");
     await add.getByPlaceholder("e.g. Rockland Medical Plaza").fill(site);
-    await add.getByPlaceholder("Optional: street or cross streets").fill("5 Test Lane");
+    await add.getByPlaceholder("Start typing, e.g. 24 Main St, Rockland").fill("5 Test Lane");
     await add.getByPlaceholder("e.g. Rockland", { exact: true }).fill("Belfast");
     await add.getByRole("button", { name: "Add job site" }).click();
     await expect(page.getByText("Job site added")).toBeVisible();

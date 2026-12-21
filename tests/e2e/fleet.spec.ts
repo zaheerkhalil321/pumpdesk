@@ -21,14 +21,17 @@ test.describe("Fleet: pumps", () => {
     await page.getByRole("button", { name: "Add pump" }).click();
     const add = page.getByRole("dialog");
     await add.getByPlaceholder("e.g. 05 or P-04").fill(unit);
+    await add.locator("#pump-make").click();
+    await page.getByRole("menuitem", { name: "Schwing" }).click();
     await add.getByPlaceholder("e.g. 38Z or B50").fill("Z1");
+    await add.getByPlaceholder("e.g. 38", { exact: true }).fill("38");
     await add.getByRole("button", { name: "Add rig" }).click();
     await expect(page.getByText("New pump added to fleet")).toBeVisible();
     await expect(page.getByText(`${unit} · 38M`).first()).toBeVisible();
 
     await openPump(page, `${unit} · 38M`);
     await page.getByRole("button", { name: "Edit Rig" }).click();
-    await page.getByPlaceholder("e.g. BSF 36-4.16 H").fill("Z2 Updated");
+    await page.getByPlaceholder("e.g. 38Z or B50").fill("Z2 Updated");
     await page.getByRole("button", { name: "Save specifications" }).click();
     await expect(page.getByText("Equipment details updated")).toBeVisible();
 

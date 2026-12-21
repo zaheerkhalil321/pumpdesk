@@ -116,7 +116,7 @@ export function ScheduleBoard({
   // A dragged card moves at once; the saved data replaces it when the server answers (or puts it back on failure).
   const [bookings, moveBooking] = useOptimistic(
     savedBookings,
-    (current, move: { id: string; pumpId: string; startHour: number; operator?: string | null }) =>
+    (current, move: { id: string; pumpId: string; startHour: number; operator?: OperatorRef | null }) =>
       current.map((b) =>
         b.id === move.id
           ? {
@@ -128,7 +128,8 @@ export function ScheduleBoard({
               // A new operator is not dispatched yet, so the card goes back to a draft.
               ...("operator" in move
                 ? {
-                    operator: move.operator,
+                    operator: move.operator?.name ?? null,
+                    operatorId: move.operator?.id ?? null,
                     dispatchStatus: move.operator ? ("draft" as const) : ("unassigned" as const),
                     acknowledgedAt: undefined,
                   }
@@ -274,7 +275,7 @@ export function ScheduleBoard({
         id: booking.id,
         pumpId: targetPumpId,
         startHour: targetStartHour,
-        ...(operatorChange ? { operator: operatorChange.to?.name ?? null } : {}),
+        ...(operatorChange ? { operator: operatorChange.to } : {}),
       });
       const result = await updateOrder({
         id: booking.jobId!,

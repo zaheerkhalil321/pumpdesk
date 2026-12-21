@@ -1,11 +1,13 @@
 'use client';
 
 import { Loader2 } from 'lucide-react';
-import { Controller, useForm } from 'react-hook-form';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { toast } from 'sonner';
 
+import { DuplicatePhoneAlert } from '@/components/contacts/duplicate-phone-alert';
+import { useDuplicatePhone } from '@/components/contacts/use-duplicate-phone';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { FormField } from '@/components/ui/form-field';
@@ -57,13 +59,20 @@ export function QuickContactDialog({
     defaultValues: { firstName: '', lastName: '', jobTitle: '', phone: '', email: '' },
   });
 
+  const phone = useWatch({ control, name: 'phone' });
+  const duplicate = useDuplicatePhone();
+
   const close = (next: boolean) => {
     if (!next && isSubmitting) return;
-    if (!next) reset();
+    if (!next) {
+      reset();
+      duplicate.clear();
+    }
     onOpenChange(next);
   };
 
   const onSubmit = async (values: QuickContactValues) => {
+    if (!(await duplicate.mayAdd(values.phone))) return;
     const result = await createContact({
       firstName: values.firstName,
       lastName: values.lastName,
@@ -122,7 +131,10 @@ export function QuickContactDialog({
                 <PhoneInput
                   id="quick-contact-phone"
                   value={field.value ?? ''}
-                  onValueChange={field.onChange}
+                  onValueChange={(value) => {
+                    field.onChange(value);
+                    duplicate.clear();
+                  }}
                   onBlur={field.onBlur}
                   error={errors.phone?.message}
                   className="h-10 text-sm"
@@ -134,6 +146,8 @@ export function QuickContactDialog({
             <Input id="quick-contact-email" type="email" className="h-10 text-sm" {...register('email')} />
           </FormField>
 
+          <DuplicatePhoneAlert names={duplicate.names} phone={phone} />
+
           <div className="flex items-center justify-end gap-2 pt-2">
             <Button type="button" variant="outline" size="sm" className="h-9 px-4 text-xs font-semibold" disabled={isSubmitting} onClick={() => close(false)}>
               Cancel
@@ -144,6 +158,8 @@ export function QuickContactDialog({
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   <span>Adding contact...</span>
                 </>
+              ) : duplicate.names.length > 0 ? (
+                'Add anyway'
               ) : (
                 'Add contact'
               )}

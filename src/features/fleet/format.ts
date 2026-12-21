@@ -24,32 +24,12 @@ export function getPumpDisplayName(pump: {
   return cleanUnit;
 }
 
-/** "$195 / hr" */
+/** "$195 / hr", or "Not set". */
 export function formatHourlyRate(rate: number | string | undefined | null): string {
-  if (rate === undefined || rate === null || rate === '') return '$0 / hr';
-  if (typeof rate === 'number') return `$${rate} / hr`;
-  const clean = String(rate).replace(/[^0-9.]/g, '');
-  return clean ? `$${clean} / hr` : '$0 / hr';
+  return rate === undefined || rate === null || rate === '' ? 'Not set' : `$${rate} / hr`;
 }
 
-export function parseHourlyRate(rate: number | string | undefined | null): number {
-  if (typeof rate === 'number') return rate;
-  if (!rate) return 0;
-  const num = parseFloat(String(rate).replace(/[^0-9.]/g, ''));
-  return Number.isNaN(num) ? 0 : num;
-}
-
-/** "4.0 hrs" */
+/** "4.0 hrs". A pump without its own minimum goes by the company's. */
 export function formatMinHours(hours: number | string | undefined | null): string {
-  if (hours === undefined || hours === null || hours === '') return '4.0 hrs';
-  if (typeof hours === 'number') return `${hours.toFixed(1)} hrs`;
-  const num = parseFloat(String(hours).replace(/[^0-9.]/g, ''));
-  return Number.isNaN(num) ? '4.0 hrs' : `${num.toFixed(1)} hrs`;
-}
-
-export function parseMinHours(hours: number | string | undefined | null): number {
-  if (typeof hours === 'number') return hours;
-  if (!hours) return 4.0;
-  const num = parseFloat(String(hours).replace(/[^0-9.]/g, ''));
-  return Number.isNaN(num) ? 4.0 : num;
+  return hours === undefined || hours === null || hours === '' ? 'Company minimum' : `${Number(hours).toFixed(1)} hrs`;
 }

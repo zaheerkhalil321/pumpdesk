@@ -1,7 +1,7 @@
 'use client';
 
 import { openCall, openText } from '@/lib/reach-out';
-import { useState, useTransition } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -24,36 +24,15 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { PhoneInput } from '@/components/ui/phone-input';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { AppSelect } from '@/components/ui/app-select';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
-import {
-  deleteJobSite,
-  createContact,
-  createJobSite,
-  updateJobSite,
-} from '@/features/crm/server/actions';
-import {
-  createContactSchema,
-  createJobSiteSchema,
-  updateJobSiteSchema,
-} from '@/features/crm/schemas';
-import { reportAction } from '@/lib/action-feedback';
 import type { CustomerDetail, JobSiteItem } from '@/features/crm/types';
 import { CopyButton } from '@/components/ui/copy-button';
 import { CustomerFormDialog } from '@/components/customers/customer-form-dialog';
 import { CustomerSignatureSetting } from '@/components/customers/customer-signature-setting';
 import { DeleteCustomerDialog } from '@/components/customers/delete-customer-dialog';
-import { AddressAutocomplete } from '@/components/ui/address-autocomplete';
-import { parseUsAddress } from '@/features/orders/address';
-import type { Coords } from '@/features/places/coords';
+import { JobSiteDialog } from '@/components/customers/job-site-dialog';
+import { NewContactModal } from '@/components/contacts/new-contact-modal';
 
 interface CustomerDetailViewProps {
   customer: CustomerDetail;
@@ -66,7 +45,6 @@ interface CustomerDetailViewProps {
 }
 
 type ActiveTab = 'overview' | 'contacts_sites';
-type NewContactRole = 'Site contact' | 'Primary contact' | 'Invoicing';
 
 export function CustomerDetailView({
   customer,
@@ -76,8 +54,6 @@ export function CustomerDetailView({
 }: CustomerDetailViewProps) {
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const router = useRouter();
-  const [isSaving, startSaving] = useTransition();
-  const refresh = () => router.refresh();
   const [activeTab, setActiveTab] = useState<ActiveTab>('overview');
 
   // Layout switcher for Contacts in the Contacts & Sites tab (list by default)
@@ -100,23 +76,6 @@ export function CustomerDetailView({
   const [isAddSiteModalOpen, setIsAddSiteModalOpen] = useState(false);
   const [isEditCustomerModalOpen, setIsEditCustomerModalOpen] = useState(false);
   const [siteBeingEdited, setSiteBeingEdited] = useState<JobSiteItem | null>(null);
-  /** The site street's map point from a Google pick; null when typed or unchanged (the server keeps the old one then). */
-  const [siteCoords, setSiteCoords] = useState<Coords | null>(null);
-
-  // Add Contact Form State
-  const [newContactName, setNewContactName] = useState('');
-  const [newContactTitle, setNewContactTitle] = useState('');
-  const [newContactPhone, setNewContactPhone] = useState('');
-  const [newContactEmail, setNewContactEmail] = useState('');
-  const [newContactRole, setNewContactRole] = useState<NewContactRole>('Site contact');
-
-  // Add / Edit Site Form State
-  const [siteName, setSiteName] = useState('');
-  const [siteStreet, setSiteStreet] = useState('');
-  const [siteCity, setSiteCity] = useState('');
-  const [siteState, setSiteState] = useState('ME');
-  const [sitePostal, setSitePostal] = useState('');
-
   // Actions
   const copyValue = (value: string, label: string) => {
     if (!value) return;
@@ -141,145 +100,6 @@ export function CustomerDetailView({
   };
 
   const openEditCustomer = () => setIsEditCustomerModalOpen(true);
-
-  const openAddSite = () => {
-    setSiteName('');
-    setSiteStreet('');
-    setSiteCity('');
-    setSiteState('ME');
-    setSitePostal('');
-    setSiteCoords(null);
-    setIsAddSiteModalOpen(true);
-  };
-
-  /** A Google pick fills the street, town, state and ZIP (a typed ZIP stays when Google leaves it out). */
-  const fillSiteFromGoogle = (text: string) => {
-    const parsed = parseUsAddress(text);
-    if (!parsed) {
-      setSiteStreet(text);
-      return;
-    }
-    if (parsed.addressLine1) setSiteStreet(parsed.addressLine1);
-    setSiteCity(parsed.city);
-    setSiteState(parsed.state);
-    if (parsed.postalCode) setSitePostal(parsed.postalCode);
-  };
-
-  const openEditSite = (site: JobSiteItem) => {
-    setSiteName(site.name === site.addressLine1 ? '' : site.name);
-    setSiteStreet(site.addressLine1);
-    setSiteCity(site.city);
-    setSiteState(site.state);
-    setSitePostal(site.postalCode);
-    setSiteCoords(null);
-    setSiteBeingEdited(site);
-  };
-
-  // Add Contact Submit
-  const handleCreateContact = (e: React.FormEvent) => {
-    e.preventDefault();
-    const parts = newContactName.trim().split(/\s+/);
-    const payload = {
-      firstName: parts[0] ?? '',
-      lastName: parts.slice(1).join(' '),
-      jobTitle: newContactTitle,
-      phone: newContactPhone,
-      email: newContactEmail,
-      phoneType: 'Mobile' as const,
-      customerId: customer.id,
-      roles: [newContactRole],
-    };
-    const check = createContactSchema.safeParse(payload);
-    if (!check.success) {
-      const first = Object.values(check.error.flatten().fieldErrors).flat()[0];
-      toast.error(first ?? 'Please check the form.');
-      return;
-    }
-
-    startSaving(async () => {
-      const result = await createContact(payload);
-      if (!reportAction(result, { entity: 'contact', refresh })) return;
-      setIsAddContactModalOpen(false);
-      setNewContactName('');
-      setNewContactTitle('');
-      setNewContactPhone('');
-      setNewContactEmail('');
-      toast.success('Contact added', {
-        description: `${newContactName.trim()} linked to ${customer.name}.`,
-      });
-    });
-  };
-
-  // Add Site Submit
-  const handleCreateSite = (e: React.FormEvent) => {
-    e.preventDefault();
-    const payload = {
-      customerId: customer.id,
-      name: siteName,
-      addressLine1: siteStreet,
-      city: siteCity,
-      state: siteState,
-      postalCode: sitePostal,
-      timezone: '',
-      latitude: siteCoords?.latitude ?? null,
-      longitude: siteCoords?.longitude ?? null,
-    };
-    const check = createJobSiteSchema.safeParse(payload);
-    if (!check.success) {
-      const first = Object.values(check.error.flatten().fieldErrors).flat()[0];
-      toast.error(first ?? 'Please check the form.');
-      return;
-    }
-
-    startSaving(async () => {
-      const result = await createJobSite(payload);
-      if (!reportAction(result, { entity: 'job site', refresh })) return;
-      setIsAddSiteModalOpen(false);
-      toast.success('Job site added', {
-        description: `${siteName.trim() || siteStreet.trim() || siteCity.trim()} added to authorized sites.`,
-      });
-    });
-  };
-
-  // Edit Site Submit
-  const handleSaveSite = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!siteBeingEdited) return;
-    const payload = {
-      id: siteBeingEdited.id,
-      name: siteName,
-      addressLine1: siteStreet,
-      city: siteCity,
-      state: siteState,
-      postalCode: sitePostal,
-      timezone: '',
-      latitude: siteCoords?.latitude ?? null,
-      longitude: siteCoords?.longitude ?? null,
-    };
-    const check = updateJobSiteSchema.safeParse(payload);
-    if (!check.success) {
-      const first = Object.values(check.error.flatten().fieldErrors).flat()[0];
-      toast.error(first ?? 'Please check the form.');
-      return;
-    }
-
-    startSaving(async () => {
-      const result = await updateJobSite(payload);
-      if (!reportAction(result, { entity: 'job site', refresh })) return;
-      setSiteBeingEdited(null);
-      toast.success('Job site updated');
-    });
-  };
-
-  const handleDeleteSite = () => {
-    if (!siteBeingEdited) return;
-    startSaving(async () => {
-      const result = await deleteJobSite({ id: siteBeingEdited.id });
-      if (!reportAction(result, { entity: 'job site', refresh })) return;
-      setSiteBeingEdited(null);
-      toast.success('Job site deleted');
-    });
-  };
 
   // Filter contacts by search
   const filteredContacts = customer.contacts.filter((c) => {
@@ -977,7 +797,7 @@ export function CustomerDetailView({
                   <h3 className="text-sm font-bold text-slate-900">Job sites</h3>
                   <button
                     type="button"
-                    onClick={openAddSite}
+                    onClick={() => setIsAddSiteModalOpen(true)}
                     className="text-xs font-semibold text-brand hover:underline inline-flex items-center gap-1 cursor-pointer"
                   >
                     <Plus className="h-3 w-3" />
@@ -997,7 +817,7 @@ export function CustomerDetailView({
                       </div>
                       <button
                         type="button"
-                        onClick={() => openEditSite(site)}
+                        onClick={() => setSiteBeingEdited(site)}
                         className="text-xs font-semibold text-[#0D5294] hover:underline inline-flex items-center gap-0.5 cursor-pointer"
                       >
                         <span>Edit site</span>
@@ -1043,177 +863,20 @@ export function CustomerDetailView({
 
 
       {/* ── 7. Dialog: Add Contact ── */}
-      <Dialog open={isAddContactModalOpen} onOpenChange={setIsAddContactModalOpen}>
-        <DialogContent fullScreenOnMobile className="sm:max-w-[430px] p-6 rounded-2xl bg-white border border-slate-200 shadow-2xl space-y-4">
-          <DialogHeader>
-            <DialogTitle className="text-base font-bold text-slate-900 tracking-tight">
-              Add contact for {customer.name}
-            </DialogTitle>
-          </DialogHeader>
-
-          <form onSubmit={handleCreateContact} className="space-y-4">
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-700 block">Full name *</label>
-              <Input
-                value={newContactName}
-                onChange={(e) => setNewContactName(e.target.value)}
-                placeholder="e.g. Alex Morgan"
-                className="h-10 text-xs sm:text-sm font-medium text-slate-900 border-slate-200 bg-white placeholder:text-slate-400 focus-visible:border-brand focus:border-brand outline-none rounded-lg shadow-2xs transition-colors"
-                required
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-700 block">Role / Title</label>
-              <Input
-                value={newContactTitle}
-                onChange={(e) => setNewContactTitle(e.target.value)}
-                placeholder="e.g. Project manager"
-                className="h-10 text-xs sm:text-sm font-medium text-slate-900 border-slate-200 bg-white placeholder:text-slate-400 focus-visible:border-brand focus:border-brand outline-none rounded-lg shadow-2xs transition-colors"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-700 block">Phone number *</label>
-              <PhoneInput
-                value={newContactPhone}
-                onValueChange={setNewContactPhone}
-                placeholder="(207) 555-0188"
-                className="h-10 text-xs sm:text-sm font-medium text-slate-900 border-slate-200 bg-white placeholder:text-slate-400 focus-visible:border-brand focus:border-brand outline-none rounded-lg shadow-2xs transition-colors"
-                required
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-700 block">Email address</label>
-              <Input
-                type="email"
-                value={newContactEmail}
-                onChange={(e) => setNewContactEmail(e.target.value)}
-                placeholder="e.g. alex@accurate.example"
-                className="h-10 text-xs sm:text-sm font-medium text-slate-900 border-slate-200 bg-white placeholder:text-slate-400 focus-visible:border-brand focus:border-brand outline-none rounded-lg shadow-2xs transition-colors"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-700 block">Primary role tag</label>
-              <AppSelect
-                size="lg"
-                value={newContactRole}
-                onChange={(val) => setNewContactRole(val as NewContactRole)}
-                options={[
-                  "Primary contact",
-                  "Site contact",
-                  "Invoicing",
-                ]}
-              />
-            </div>
-
-            <div className="pt-3 flex items-center justify-end gap-2.5">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setIsAddContactModalOpen(false)}
-                className="h-9 px-4 text-xs font-semibold border-slate-200 bg-white hover:bg-slate-50 text-slate-700 rounded-lg cursor-pointer shadow-2xs transition-colors focus-visible:outline-none"
-              >
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                disabled={isSaving}
-                className="h-9 px-4.5 text-xs font-semibold bg-brand hover:bg-brand-hover text-white rounded-lg cursor-pointer shadow-xs transition-colors focus-visible:outline-none"
-              >
-                {isSaving ? 'Saving...' : 'Add contact'}
-              </Button>
-            </div>
-          </form>
-        </DialogContent>
-      </Dialog>
+      <NewContactModal
+        open={isAddContactModalOpen}
+        onOpenChange={setIsAddContactModalOpen}
+        customerOptions={[{ value: customer.id, label: customer.name }]}
+        defaultRoles={['Site contact']}
+      />
 
       {/* ── 8. Dialog: Add Job Site ── */}
-      <Dialog open={isAddSiteModalOpen} onOpenChange={setIsAddSiteModalOpen}>
-        <DialogContent fullScreenOnMobile className="sm:max-w-[430px] p-6 rounded-2xl bg-white border border-slate-200 shadow-2xl space-y-4">
-          <DialogHeader>
-            <DialogTitle className="text-base font-bold text-slate-900 tracking-tight">
-              Add authorized site for {customer.name}
-            </DialogTitle>
-          </DialogHeader>
-
-          <form onSubmit={handleCreateSite} className="space-y-4">
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-700 block">Site name</label>
-              <Input
-                value={siteName}
-                onChange={(e) => setSiteName(e.target.value)}
-                placeholder="e.g. Rockland Medical Plaza"
-                className="h-10 text-xs sm:text-sm font-medium text-slate-900 border-slate-200 bg-white placeholder:text-slate-400 focus-visible:border-brand focus:border-brand outline-none rounded-lg shadow-2xs transition-colors"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-700 block">Address or cross streets <span className="font-normal text-slate-400">(optional)</span></label>
-              <AddressAutocomplete
-                value={siteStreet}
-                onChange={setSiteStreet}
-                onPick={fillSiteFromGoogle}
-                onCoordsChange={setSiteCoords}
-                placeholder="Start typing, e.g. 24 Main St, Rockland"
-                className="h-10 text-xs sm:text-sm font-medium text-slate-900 border-slate-200 bg-white placeholder:text-slate-400 focus-visible:border-brand rounded-lg shadow-2xs transition-colors"
-              />
-            </div>
-
-            <div className="grid grid-cols-3 gap-3">
-              <div className="col-span-2 space-y-1.5">
-                <label className="text-xs font-semibold text-slate-700 block">Town *</label>
-                <Input
-                  value={siteCity}
-                  onChange={(e) => setSiteCity(e.target.value)}
-                  placeholder="e.g. Rockland"
-                  className="h-10 text-xs sm:text-sm font-medium text-slate-900 border-slate-200 bg-white placeholder:text-slate-400 focus-visible:border-brand focus:border-brand outline-none rounded-lg shadow-2xs transition-colors"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-700 block">State *</label>
-                <Input
-                  value={siteState}
-                  onChange={(e) => setSiteState(e.target.value.toUpperCase())}
-                  maxLength={2}
-                  className="h-10 text-xs sm:text-sm font-medium text-slate-900 border-slate-200 bg-white focus-visible:border-brand focus:border-brand outline-none rounded-lg shadow-2xs transition-colors"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-700 block">ZIP code <span className="font-normal text-slate-400">(optional)</span></label>
-              <Input
-                value={sitePostal}
-                onChange={(e) => setSitePostal(e.target.value)}
-                maxLength={10}
-                placeholder="e.g. 04841"
-                className="h-10 text-xs sm:text-sm font-medium text-slate-900 border-slate-200 bg-white placeholder:text-slate-400 focus-visible:border-brand focus:border-brand outline-none rounded-lg shadow-2xs transition-colors"
-              />
-            </div>
-
-            <div className="pt-3 flex items-center justify-end gap-2.5">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setIsAddSiteModalOpen(false)}
-                className="h-9 px-4 text-xs font-semibold border-slate-200 bg-white hover:bg-slate-50 text-slate-700 rounded-lg cursor-pointer shadow-2xs transition-colors focus-visible:outline-none"
-              >
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                disabled={isSaving}
-                className="h-9 px-4.5 text-xs font-semibold bg-brand hover:bg-brand-hover text-white rounded-lg cursor-pointer shadow-xs transition-colors focus-visible:outline-none"
-              >
-                {isSaving ? 'Saving...' : 'Add job site'}
-              </Button>
-            </div>
-          </form>
-        </DialogContent>
-      </Dialog>
+      <JobSiteDialog
+        open={isAddSiteModalOpen}
+        onOpenChange={setIsAddSiteModalOpen}
+        customerId={customer.id}
+        customerName={customer.name}
+      />
 
       {/* ── 9. Dialog: Edit Customer ── */}
 <CustomerFormDialog
@@ -1225,98 +888,15 @@ export function CustomerDetailView({
       <DeleteCustomerDialog open={isDeleteOpen} onOpenChange={setIsDeleteOpen} customer={customer} orderCount={orderCount} />
 
       {/* ── 10. Dialog: Edit / Delete Job Site ── */}
-      <Dialog open={siteBeingEdited !== null} onOpenChange={(open) => !open && setSiteBeingEdited(null)}>
-        <DialogContent fullScreenOnMobile className="sm:max-w-[430px] p-6 rounded-2xl bg-white border border-slate-200 shadow-2xl space-y-4">
-          <DialogHeader>
-            <DialogTitle className="text-base font-bold text-slate-900 tracking-tight">
-              Edit job site
-            </DialogTitle>
-          </DialogHeader>
-
-          <form onSubmit={handleSaveSite} className="space-y-4">
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-700 block">Site name</label>
-              <Input
-                value={siteName}
-                onChange={(e) => setSiteName(e.target.value)}
-                className="h-10 text-xs sm:text-sm font-medium text-slate-900 border-slate-200 bg-white focus-visible:border-brand focus:border-brand outline-none rounded-lg shadow-2xs"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-700 block">Address or cross streets <span className="font-normal text-slate-400">(optional)</span></label>
-              <AddressAutocomplete
-                value={siteStreet}
-                onChange={setSiteStreet}
-                onPick={fillSiteFromGoogle}
-                onCoordsChange={setSiteCoords}
-                placeholder="Start typing, e.g. 24 Main St, Rockland"
-                className="h-10 text-xs sm:text-sm font-medium text-slate-900 border-slate-200 bg-white focus-visible:border-brand rounded-lg shadow-2xs"
-              />
-            </div>
-
-            <div className="grid grid-cols-3 gap-3">
-              <div className="col-span-2 space-y-1.5">
-                <label className="text-xs font-semibold text-slate-700 block">Town *</label>
-                <Input
-                  value={siteCity}
-                  onChange={(e) => setSiteCity(e.target.value)}
-                  className="h-10 text-xs sm:text-sm font-medium text-slate-900 border-slate-200 bg-white focus-visible:border-brand focus:border-brand outline-none rounded-lg shadow-2xs"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-700 block">State *</label>
-                <Input
-                  value={siteState}
-                  onChange={(e) => setSiteState(e.target.value.toUpperCase())}
-                  maxLength={2}
-                  className="h-10 text-xs sm:text-sm font-medium text-slate-900 border-slate-200 bg-white focus-visible:border-brand focus:border-brand outline-none rounded-lg shadow-2xs"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-700 block">ZIP code <span className="font-normal text-slate-400">(optional)</span></label>
-              <Input
-                value={sitePostal}
-                onChange={(e) => setSitePostal(e.target.value)}
-                maxLength={10}
-                className="h-10 text-xs sm:text-sm font-medium text-slate-900 border-slate-200 bg-white focus-visible:border-brand focus:border-brand outline-none rounded-lg shadow-2xs"
-              />
-            </div>
-
-            <div className="pt-3 flex items-center justify-between gap-2.5">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={handleDeleteSite}
-                disabled={isSaving}
-                className="h-9 px-3 text-xs font-semibold border-slate-200 bg-white hover:bg-red-50 text-red-600 rounded-lg cursor-pointer shadow-2xs gap-1.5"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                <span>Delete site</span>
-              </Button>
-              <div className="flex items-center gap-2.5">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setSiteBeingEdited(null)}
-                  className="h-9 px-4 text-xs font-semibold border-slate-200 bg-white hover:bg-slate-50 text-slate-700 rounded-lg cursor-pointer shadow-2xs"
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  disabled={isSaving}
-                  className="h-9 px-4.5 text-xs font-semibold bg-brand hover:bg-brand-hover text-white rounded-lg cursor-pointer shadow-xs"
-                >
-                  {isSaving ? 'Saving...' : 'Save site'}
-                </Button>
-              </div>
-            </div>
-          </form>
-        </DialogContent>
-      </Dialog>
+      {siteBeingEdited && (
+        <JobSiteDialog
+          open
+          onOpenChange={(open) => !open && setSiteBeingEdited(null)}
+          customerId={customer.id}
+          customerName={customer.name}
+          site={siteBeingEdited}
+        />
+      )}
     </div>
   );
 }
