@@ -12,11 +12,13 @@ export type Session = {
   companyId: string;
   companyName: string;
   timezone: string;
+  /** The company logo in storage, or null. */
+  logoPath: string | null;
   role: Database['public']['Enums']['membership_role'];
 };
 
 /** The verified access token claims, once per request. */
-const getClaims = cache(async () => {
+export const getClaims = cache(async () => {
   const supabase = await createClient();
   const { data } = await supabase.auth.getClaims();
   return data?.claims ?? null;
@@ -37,7 +39,7 @@ export const getSession = cache(async (): Promise<Session | null> => {
 
   const { data } = await supabase
     .from('company_memberships')
-    .select('role, company_id, companies(display_name, timezone)')
+    .select('role, company_id, companies(display_name, timezone, logo_path)')
     .eq('user_id', userId)
     .eq('status', 'active')
     .order('joined_at', { ascending: true })
@@ -51,6 +53,7 @@ export const getSession = cache(async (): Promise<Session | null> => {
     companyId: data.company_id,
     companyName: data.companies.display_name,
     timezone: data.companies.timezone,
+    logoPath: data.companies.logo_path,
     role: data.role,
   };
 });

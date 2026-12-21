@@ -1,5 +1,7 @@
 import 'server-only';
 
+import { cache } from 'react';
+
 import { createClient } from '@/server/supabase';
 import { requireSession } from '@/server/session';
 import { formatE164 } from '@/lib/phone';
@@ -23,15 +25,9 @@ import { toBrandTheme, type BrandTheme } from '@/features/company/brand-theme';
 /** The public link to the company logo, or null when none is uploaded. */
 export async function getCompanyLogoUrl(): Promise<string | null> {
   const session = await requireSession();
+  if (!session.logoPath) return null;
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from('companies')
-    .select('logo_path')
-    .eq('id', session.companyId)
-    .maybeSingle();
-  if (error) throw error;
-  if (!data?.logo_path) return null;
-  return supabase.storage.from('company-logos').getPublicUrl(data.logo_path).data.publicUrl;
+  return supabase.storage.from('company-logos').getPublicUrl(session.logoPath).data.publicUrl;
 }
 
 /**
@@ -114,28 +110,25 @@ export async function getCompanyProfile(): Promise<CompanyProfile> {
   };
 }
 
-/** Yards or meters, from Settings > Company. Every volume in the app is shown in this unit. */
-export async function getVolumeUnit(): Promise<VolumeUnit> {
+/** The settings every page needs, read once per request. */
+const getDisplaySettings = cache(async () => {
   const session = await requireSession();
   const supabase = await createClient();
   const { data, error } = await supabase
     .from('company_settings')
-    .select('volume_unit')
+    .select('volume_unit, brand_theme')
     .eq('company_id', session.companyId)
     .maybeSingle();
   if (error) throw error;
-  return toVolumeUnit(data?.volume_unit);
+  return data;
+});
+
+/** Yards or meters, from Settings > Company. Every volume in the app is shown in this unit. */
+export async function getVolumeUnit(): Promise<VolumeUnit> {
+  return toVolumeUnit((await getDisplaySettings())?.volume_unit);
 }
 
 /** The company's color theme. Every user of the company sees the same one. */
 export async function getBrandTheme(): Promise<BrandTheme> {
-  const session = await requireSession();
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from('company_settings')
-    .select('brand_theme')
-    .eq('company_id', session.companyId)
-    .maybeSingle();
-  if (error) throw error;
-  return toBrandTheme(data?.brand_theme);
+  return toBrandTheme((await getDisplaySettings())?.brand_theme);
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 
@@ -8,7 +8,13 @@ import { boardNowIn } from '@/components/schedule/live-status';
 import { createCrewNewsReader, crewNewsText, hasFinishedJob, MAX_NEWS_POPUPS, type CrewNewsItem } from '@/features/orders/crew-news';
 import { getCrewNews } from '@/features/orders/server/crew-news';
 import { alertForNews, readyAlertSound } from '@/lib/alert-sound';
-import { areLiveUpdatesHeld, createRefreshGate, holdLiveUpdates, onLiveUpdatesReleased } from '@/lib/live-updates';
+import {
+  areLiveUpdatesHeld,
+  createRefreshGate,
+  holdLiveUpdates,
+  onLiveUpdatesReleased,
+  refreshGapFor,
+} from '@/lib/live-updates';
 import { createClient } from '@/lib/supabase-browser';
 
 const CHECK_MS = 60_000;
@@ -45,7 +51,8 @@ function showCrewNews(news: CrewNewsItem[], openOrder: (orderNumber: string) => 
 /**
  * The one live listener for the whole dashboard. The database sends a signal to the company's private
  * channel whenever an order, its crew, steps or ticket change (migration 0056), from the operator app or
- * from another dispatcher. The open page then re-reads its data; the signal itself carries none.
+ * from another dispatcher. The open page then re-reads its data; the signal itself carries none. Pages without
+ * orders on them do so at most once a minute, and a change they left waiting is read as soon as one with orders opens.
  * With `hasCrewNews`, the crew's steps also show as pop-ups and ring a bell, on any page and over open forms.
  */
 export function LiveUpdates({
@@ -58,8 +65,16 @@ export function LiveUpdates({
   hasCrewNews: boolean;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
+  const pathRef = useRef(pathname);
+  const gateRef = useRef<ReturnType<typeof createRefreshGate> | null>(null);
   // Settings screens are forms from top to bottom, and nothing on them comes from the operator app.
-  useHoldLiveUpdates(usePathname().startsWith('/settings'));
+  useHoldLiveUpdates(pathname.startsWith('/settings'));
+
+  useEffect(() => {
+    pathRef.current = pathname;
+    gateRef.current?.retime();
+  }, [pathname]);
 
   useEffect(() => {
     const supabase = createClient();
@@ -67,7 +82,9 @@ export function LiveUpdates({
     const gate = createRefreshGate(
       () => router.refresh(),
       () => document.visibilityState === 'visible' && !areLiveUpdatesHeld(),
+      () => refreshGapFor(pathRef.current),
     );
+    gateRef.current = gate;
     let isConnected = false;
     let isStopped = false;
 
@@ -133,6 +150,7 @@ export function LiveUpdates({
 
     return () => {
       isStopped = true;
+      gateRef.current = null;
       clearInterval(check);
       document.removeEventListener('visibilitychange', onVisibility);
       offRelease();

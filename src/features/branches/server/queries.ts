@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { createClient } from '@/server/supabase';
-import { requireSession } from '@/server/session';
+import { getClaims, requireSession } from '@/server/session';
 import { formatE164 } from '@/lib/phone';
 import { timezoneForState } from '@/lib/us-timezones';
 import { monogramOf } from '@/features/branches/code';
@@ -62,8 +62,7 @@ export async function listBranches(): Promise<BranchItem[]> {
 export async function getWorkspace(): Promise<Workspace> {
   const session = await requireSession();
   const supabase = await createClient();
-  const [company, branches, me, claims] = await Promise.all([
-    supabase.from('companies').select('display_name').eq('id', session.companyId).maybeSingle(),
+  const [branches, me, claims] = await Promise.all([
     supabase
       .from('branches')
       .select('id, name, code, city, state, timezone, is_hq')
@@ -72,12 +71,11 @@ export async function getWorkspace(): Promise<Workspace> {
       .order('is_hq', { ascending: false })
       .order('name'),
     supabase.from('app_users').select('full_name').eq('id', session.userId).maybeSingle(),
-    supabase.auth.getClaims(),
+    getClaims(),
   ]);
-  if (company.error) throw company.error;
   if (branches.error) throw branches.error;
-  const companyName = company.data?.display_name ?? 'PumpDesk';
-  const email = typeof claims.data?.claims?.email === 'string' ? claims.data.claims.email : '';
+  const companyName = session.companyName;
+  const email = typeof claims?.email === 'string' ? claims.email : '';
   const userName = me.data?.full_name?.trim() || email.split('@')[0] || 'You';
   return {
     companyName,

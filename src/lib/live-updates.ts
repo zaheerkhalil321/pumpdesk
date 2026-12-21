@@ -5,6 +5,20 @@
 
 const BURST_MS = 300;
 
+/** The pages that show orders, crews or tickets. A change reaches them at once. */
+const ORDER_PAGES = ['/schedule', '/orders', '/tickets', '/dashboard'];
+const ORDER_PAGE_GAP_MS = 2_000;
+const OTHER_PAGE_GAP_MS = 60_000;
+
+/**
+ * The least time between two refreshes of a page. On a busy day signals never stop, so even a page of orders
+ * waits a moment; elsewhere only the counts in the side menu can change, and a minute is soon enough.
+ */
+export function refreshGapFor(pathname: string): number {
+  const showsOrders = ORDER_PAGES.some((page) => pathname === page || pathname.startsWith(`${page}/`));
+  return showsOrders ? ORDER_PAGE_GAP_MS : OTHER_PAGE_GAP_MS;
+}
+
 let holds = 0;
 const releaseListeners = new Set<() => void>();
 
@@ -30,20 +44,25 @@ export function onLiveUpdatesReleased(listener: () => void): () => void {
   };
 }
 
-/** Turns any number of signals into one `refresh`, run only when `canRefresh` says so. */
-export function createRefreshGate(refresh: () => void, canRefresh: () => boolean) {
+/**
+ * Turns any number of signals into one `refresh`, run only when `canRefresh` says so and no sooner than
+ * `gapMs` after the one before. The first signal after a quiet time runs at once.
+ */
+export function createRefreshGate(refresh: () => void, canRefresh: () => boolean, gapMs: () => number = () => 0) {
   let isPending = false;
+  let lastRefreshAt = Number.NEGATIVE_INFINITY;
   let timer: ReturnType<typeof setTimeout> | null = null;
 
   const flush = () => {
     timer = null;
     if (!isPending || !canRefresh()) return;
     isPending = false;
+    lastRefreshAt = Date.now();
     refresh();
   };
   /** Runs a waiting refresh, if there is one and it is allowed now. */
   const wake = () => {
-    if (isPending) timer ??= setTimeout(flush, BURST_MS);
+    if (isPending) timer ??= setTimeout(flush, Math.max(BURST_MS, lastRefreshAt + gapMs() - Date.now()));
   };
 
   return {
@@ -53,6 +72,12 @@ export function createRefreshGate(refresh: () => void, canRefresh: () => boolean
       wake();
     },
     wake,
+    /** The gap changed (another page opened): a waiting refresh follows the new one. */
+    retime: () => {
+      if (timer) clearTimeout(timer);
+      timer = null;
+      wake();
+    },
     stop: () => {
       if (timer) clearTimeout(timer);
       timer = null;

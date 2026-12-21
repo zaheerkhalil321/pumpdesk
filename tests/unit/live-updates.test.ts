@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { areLiveUpdatesHeld, createRefreshGate, holdLiveUpdates, onLiveUpdatesReleased } from '@/lib/live-updates';
+import {
+  areLiveUpdatesHeld,
+  createRefreshGate,
+  holdLiveUpdates,
+  onLiveUpdatesReleased,
+  refreshGapFor,
+} from '@/lib/live-updates';
 
 describe('live updates', () => {
   beforeEach(() => void vi.useFakeTimers());
@@ -46,6 +52,42 @@ describe('live updates', () => {
     vi.runAllTimers();
     expect(refresh).not.toHaveBeenCalled();
     off();
+  });
+
+  it('refreshes at once after a quiet time, then keeps the gap however many signals come', () => {
+    const refresh = vi.fn();
+    const gate = createRefreshGate(refresh, () => true, () => 60_000);
+    gate.signal();
+    vi.advanceTimersByTime(300);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    for (let second = 0; second < 59; second += 1) {
+      gate.signal();
+      vi.advanceTimersByTime(1_000);
+    }
+    expect(refresh).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(1_000);
+    expect(refresh).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads a waiting change as soon as a page of orders opens', () => {
+    let gap = refreshGapFor('/customers');
+    const refresh = vi.fn();
+    const gate = createRefreshGate(refresh, () => true, () => gap);
+    gate.signal();
+    vi.advanceTimersByTime(300);
+    vi.advanceTimersByTime(5_000);
+    gate.signal();
+    vi.advanceTimersByTime(5_000);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    gap = refreshGapFor('/schedule');
+    gate.retime();
+    vi.advanceTimersByTime(300);
+    expect(refresh).toHaveBeenCalledTimes(2);
+  });
+
+  it('knows which pages show orders', () => {
+    for (const page of ['/schedule', '/orders', '/orders/ORD-1', '/tickets']) expect(refreshGapFor(page)).toBe(2_000);
+    for (const page of ['/customers', '/pumps', '/operators/1', '/ordersish']) expect(refreshGapFor(page)).toBe(60_000);
   });
 
   it('never refreshes after it is stopped', () => {
