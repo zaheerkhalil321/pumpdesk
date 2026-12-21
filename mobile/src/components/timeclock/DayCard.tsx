@@ -3,7 +3,7 @@ import { View, StyleSheet } from 'react-native';
 import { ArrowRight } from 'lucide-react-native';
 import { AppText, Card } from '@/components/ui';
 import type { ClockEntry } from '@/api/types';
-import { formatHoursMinutes, formatLocalDayLabel, formatLocalTime } from '@/lib/dates';
+import { formatDayLabelInZone, formatHoursMinutes, formatTimeInZone } from '@/lib/dates';
 import { useTheme } from '@/theme';
 import { fontFamilies } from '@/theme/typography';
 
@@ -12,15 +12,17 @@ export interface DayCardProps {
   entries: ClockEntry[];
   workedMs: number;
   now: number;
+  /** The branch's zone: the day and the times read by its clock. */
+  timeZone: string;
 }
 
-export const DayCard: React.FC<DayCardProps> = ({ day, entries, workedMs, now }) => {
+export const DayCard: React.FC<DayCardProps> = ({ day, entries, workedMs, now, timeZone }) => {
   const { colors, radius } = useTheme();
 
   return (
     <Card tone="default" style={{ ...styles.card, borderRadius: radius.xl }}>
       <View style={styles.head}>
-        <AppText style={[styles.day, { color: colors.heading }]}>{formatLocalDayLabel(day)}</AppText>
+        <AppText style={[styles.day, { color: colors.heading }]}>{formatDayLabelInZone(day, timeZone)}</AppText>
         <View style={[styles.totalPill, { backgroundColor: colors.primarySoft, borderRadius: radius.full }]}>
           <AppText style={[styles.totalText, { color: colors.primary }]}>
             {formatHoursMinutes(workedMs)}
@@ -42,7 +44,7 @@ export const DayCard: React.FC<DayCardProps> = ({ day, entries, workedMs, now })
           >
             <View style={styles.times}>
               <AppText style={[styles.time, { color: colors.heading }]}>
-                {formatLocalTime(entry.clockedInAt)}
+                {formatTimeInZone(entry.clockedInAt, timeZone)}
               </AppText>
               <ArrowRight size={14} color={colors.mutedForeground} strokeWidth={2} />
               {running ? (
@@ -52,7 +54,7 @@ export const DayCard: React.FC<DayCardProps> = ({ day, entries, workedMs, now })
                 </View>
               ) : (
                 <AppText style={[styles.time, { color: colors.heading }]}>
-                  {formatLocalTime(entry.clockedOutAt as string)}
+                  {formatTimeInZone(entry.clockedOutAt as string, timeZone)}
                 </AppText>
               )}
             </View>

@@ -1,10 +1,13 @@
 name: Production CI Pipeline
 
 on:
+  # The live site is deployed from feature branches, so they are checked too, not only main.
   push:
-    branches: [main]
+    branches: [main, 'feature/**']
   pull_request:
-    branches: [main]
+
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

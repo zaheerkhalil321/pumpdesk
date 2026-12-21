@@ -40,11 +40,23 @@ describe('workedBetween', () => {
 });
 
 describe('ranges', () => {
-  it('builds a day and a week in phone time', () => {
-    const d = dayRange(new Date(2026, 10, 18, 14, 30));
-    expect(d.from).toEqual(new Date(2026, 10, 18));
-    expect(d.to).toEqual(new Date(2026, 10, 19));
-    expect(weekRange(new Date(2026, 10, 16)).to).toEqual(new Date(2026, 10, 23));
+  const MAINE = 'America/New_York';
+
+  it("follow the branch's clock wherever the phone is", () => {
+    // 11:30 PM on Nov 18 in Maine, already Nov 19 in Pakistan or London.
+    const d = dayRange(new Date('2026-11-19T04:30:00.000Z'), MAINE);
+    expect(d.from.toISOString()).toBe('2026-11-18T05:00:00.000Z');
+    expect(d.to.toISOString()).toBe('2026-11-19T05:00:00.000Z');
+    const monday = new Date('2026-11-16T05:00:00.000Z');
+    expect(weekRange(monday, MAINE).to.toISOString()).toBe('2026-11-23T05:00:00.000Z');
+  });
+
+  it('are right in the weeks the clocks change', () => {
+    // Nov 1, 2026: 25 hours. Mar 14, 2027: 23 hours.
+    const fall = dayRange(new Date('2026-11-01T15:00:00.000Z'), MAINE);
+    expect(fall.to.getTime() - fall.from.getTime()).toBe(25 * H);
+    const spring = dayRange(new Date('2027-03-14T15:00:00.000Z'), MAINE);
+    expect(spring.to.getTime() - spring.from.getTime()).toBe(23 * H);
   });
 });
 

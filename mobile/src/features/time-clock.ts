@@ -1,4 +1,5 @@
 import type { ClockEntry } from '@/api/types';
+import { startOfDayInZone } from '@/lib/dates';
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -17,18 +18,14 @@ export function findOpenEntry(entries: ClockEntry[]): ClockEntry | null {
   return entries.find((e) => !e.clockedOutAt) ?? null;
 }
 
-/** Midnight (phone time) to the next midnight, for the day that holds `date`. */
-export function dayRange(date: Date): { from: Date; to: Date } {
-  const from = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-  return { from, to: new Date(from.getFullYear(), from.getMonth(), from.getDate() + 1) };
+/** Midnight to the next midnight in `timeZone`, for the day that holds `date`. */
+export function dayRange(date: Date, timeZone: string): { from: Date; to: Date } {
+  return { from: startOfDayInZone(date, timeZone), to: startOfDayInZone(date, timeZone, 1) };
 }
 
-/** A week as a range [weekStart, next Monday), in phone time. */
-export function weekRange(weekStart: Date): { from: Date; to: Date } {
-  return {
-    from: weekStart,
-    to: new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + 7),
-  };
+/** A week as a range [weekStart, next Monday), in `timeZone`. */
+export function weekRange(weekStart: Date, timeZone: string): { from: Date; to: Date } {
+  return { from: weekStart, to: startOfDayInZone(weekStart, timeZone, 7) };
 }
 
 /**

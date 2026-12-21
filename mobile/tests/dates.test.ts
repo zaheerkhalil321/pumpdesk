@@ -3,8 +3,9 @@ import {
   formatDateInZone,
   formatElapsed,
   formatHoursMinutes,
+  formatDayLabelInZone,
   formatWeekRange,
-  startOfWeekMonday,
+  startOfWeekInZone,
   isSameDayInZone,
   toPickerDate,
   fromPickerDate,
@@ -65,11 +66,15 @@ describe('Date & Timezone Utilities', () => {
     expect(formatHoursMinutes(95 * 60000)).toBe('1h 35m');
   });
 
-  it('builds Monday-start week ranges', () => {
-    const monday = startOfWeekMonday(new Date(2026, 8, 25)); // Fri Sep 25, 2026
-    expect(monday.getDate()).toBe(21);
-    expect(formatWeekRange(monday)).toBe('Sep 21–27, 2026');
-    expect(formatWeekRange(new Date(2026, 10, 30))).toBe('Nov 30 – Dec 6, 2026');
+  it('builds Monday-start weeks by the branch clock', () => {
+    const MAINE = 'America/New_York';
+    const monday = startOfWeekInZone(new Date('2026-09-25T15:00:00.000Z'), MAINE); // Fri Sep 25, 2026
+    expect(monday.toISOString()).toBe('2026-09-21T04:00:00.000Z');
+    expect(formatWeekRange(monday, MAINE)).toBe('Sep 21–27, 2026');
+    // Sunday 11 PM in Maine is still the old week, though it is Monday in London.
+    const sundayNight = startOfWeekInZone(new Date('2026-12-07T04:00:00.000Z'), MAINE);
+    expect(formatWeekRange(sundayNight, MAINE)).toBe('Nov 30 – Dec 6, 2026');
+    expect(formatDayLabelInZone(new Date('2026-12-07T04:00:00.000Z'), MAINE)).toBe('Sun, Dec 6');
   });
 });
 

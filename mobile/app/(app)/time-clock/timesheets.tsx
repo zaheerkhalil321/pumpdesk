@@ -7,9 +7,9 @@ import { useTabBarSpace } from '@/components/ui/TabBar';
 import { DayCard } from '@/components/timeclock/DayCard';
 import { WeekChart } from '@/components/timeclock/WeekChart';
 import { DatePickerSheet } from '@/components/timeclock/DatePickerSheet';
-import { useMinuteNow, useTimeEntries } from '@/hooks/useTimeClock';
+import { useClockTimeZone, useMinuteNow, useTimeEntries } from '@/hooks/useTimeClock';
 import { dayRange, overlapsRange, weekRange, workedBetween } from '@/features/time-clock';
-import { formatWeekRange, startOfWeekMonday } from '@/lib/dates';
+import { formatWeekRange, fromPickerDate, startOfDayInZone, startOfWeekInZone, toPickerDate } from '@/lib/dates';
 import { useTheme } from '@/theme';
 
 // The phone's date picker has no web version, so the week label is only tappable on phones.
@@ -19,29 +19,27 @@ export default function TimesheetsScreen() {
   const router = useRouter();
   const { colors, radius, iconSizes } = useTheme();
   const tabBarSpace = useTabBarSpace();
-  const [weekStart, setWeekStart] = useState(() => startOfWeekMonday(new Date()));
+  const timeZone = useClockTimeZone();
+  const [weekStart, setWeekStart] = useState(() => startOfWeekInZone(new Date(), timeZone));
   const [pickerOpen, setPickerOpen] = useState(false);
 
-  const { to: weekEnd } = weekRange(weekStart);
+  const { to: weekEnd } = weekRange(weekStart, timeZone);
   const { data: entries = [] } = useTimeEntries(weekStart, weekEnd);
   const now = useMinuteNow(entries.some((e) => !e.clockedOutAt));
   const isCurrentWeek = now >= weekStart.getTime() && now < weekEnd.getTime();
   const weekTotal = workedBetween(entries, weekStart, weekEnd, now);
 
   const week = Array.from({ length: 7 }, (_, i) => {
-    const start = new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + i);
-    const end = dayRange(start).to;
+    const { from: start, to: end } = dayRange(startOfDayInZone(weekStart, timeZone, i), timeZone);
     const dayEntries = entries.filter((e) => overlapsRange(e, start, end, now));
     return { start, entries: dayEntries, worked: workedBetween(dayEntries, start, end, now) };
   });
   // Newest day first, only days with time on them.
   const workedDays = week.filter((d) => d.worked > 0).reverse();
-  const todayIndex = isCurrentWeek ? (new Date(now).getDay() + 6) % 7 : null;
+  const todayIndex = isCurrentWeek ? (toPickerDate(new Date(now), timeZone).getDay() + 6) % 7 : null;
 
   const shiftWeek = (weeks: number) =>
-    setWeekStart(
-      new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + weeks * 7)
-    );
+    setWeekStart(startOfDayInZone(weekStart, timeZone, weeks * 7));
 
   return (
     <Screen scroll padded bottomInset={false}>
@@ -71,13 +69,13 @@ export default function TimesheetsScreen() {
             disabled={!CAN_PICK_DATE}
             style={styles.weekLabel}
             accessibilityRole="button"
-            accessibilityLabel={`Week of ${formatWeekRange(weekStart)}. Pick a day`}
+            accessibilityLabel={`Week of ${formatWeekRange(weekStart, timeZone)}. Pick a day`}
           >
             {CAN_PICK_DATE ? (
               <CalendarDays size={iconSizes.sm} color={colors.primary} strokeWidth={2.2} />
             ) : null}
             <AppText variant="bodyStrong" tone="heading">
-              {formatWeekRange(weekStart)}
+              {formatWeekRange(weekStart, timeZone)}
             </AppText>
           </Pressable>
           <Pressable
@@ -94,7 +92,7 @@ export default function TimesheetsScreen() {
 
         {!isCurrentWeek ? (
           <Pressable
-            onPress={() => setWeekStart(startOfWeekMonday(new Date()))}
+            onPress={() => setWeekStart(startOfWeekInZone(new Date(), timeZone))}
             style={styles.thisWeek}
             accessibilityRole="button"
           >
@@ -126,6 +124,7 @@ export default function TimesheetsScreen() {
               entries={day.entries}
               workedMs={day.worked}
               now={now}
+              timeZone={timeZone}
             />
           ))
         )}
@@ -133,10 +132,10 @@ export default function TimesheetsScreen() {
 
       <DatePickerSheet
         visible={pickerOpen}
-        initialDate={weekStart}
-        maximumDate={new Date(now)}
+        initialDate={toPickerDate(weekStart, timeZone)}
+        maximumDate={toPickerDate(new Date(now), timeZone)}
         onSelect={(date) => {
-          setWeekStart(startOfWeekMonday(date));
+          setWeekStart(startOfWeekInZone(new Date(fromPickerDate(date, timeZone)), timeZone));
           setPickerOpen(false);
         }}
         onClose={() => setPickerOpen(false)}

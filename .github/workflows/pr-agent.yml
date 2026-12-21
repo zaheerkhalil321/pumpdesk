@@ -13,19 +13,22 @@ concurrency:
 jobs:
   pr_agent:
     name: AI Architectural Review
-    if: ${{ github.event.sender.type != 'Bot' }}
+    # Comments start it only when they come from someone who works on this repository.
+    if: >-
+      ${{ github.event.sender.type != 'Bot' && (github.event_name != 'issue_comment' ||
+      contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)) }}
     runs-on: ubuntu-latest
     permissions:
       issues: write
       pull-requests: write
-      contents: write
+      contents: read
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
       - name: Run Qodo PR-Agent
         id: pragent
-        uses: the-pr-agent/pr-agent@main
+        uses: the-pr-agent/pr-agent@e34269a5faca6de7c5ef29b0a8eee417ee3019d0 # v0.51.0
         env:
           OPENAI_KEY: ${{ secrets.OPENAI_KEY || secrets.OPENAI_API_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

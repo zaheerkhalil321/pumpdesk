@@ -4,41 +4,33 @@ import { useRouter } from 'expo-router';
 import { Screen, AppText, Card, ListRow, useTopAlert } from '@/components/ui';
 import { ClockCard } from '@/components/timeclock/ClockCard';
 import { useTimeClock } from '@/hooks/useTimeClock';
-import { useAuth } from '@/hooks/useAuth';
 import { useRefetchOnFocus } from '@/hooks/useRefetchOnFocus';
 import { useTheme } from '@/theme';
 import { useTabBarSpace } from '@/components/ui/TabBar';
 import {
   formatDateInZone,
   formatHoursMinutes,
-  formatLocalDayLabel,
-  formatLocalTime,
-  DEFAULT_TIMEZONE,
+  formatDayLabelInZone,
+  formatTimeInZone,
+  startOfDayInZone,
 } from '@/lib/dates';
 
-/** Midnight today, in phone time. */
-function startOfToday(now: number): Date {
-  const d = new Date(now);
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate());
-}
-
-function startedBeforeToday(iso: string, now: number): boolean {
-  return new Date(iso).getTime() < startOfToday(now).getTime();
+function startedBeforeToday(iso: string, now: number, timeZone: string): boolean {
+  return new Date(iso).getTime() < startOfDayInZone(new Date(now), timeZone).getTime();
 }
 
 /** "6:02 AM" for a shift started today; "Sun, Dec 13 · 5:00 PM" for one left open from an earlier day. */
-function clockedInLabel(iso: string, now: number): string {
-  const time = formatLocalTime(iso);
-  return startedBeforeToday(iso, now) ? `${formatLocalDayLabel(new Date(iso))} · ${time}` : time;
+function clockedInLabel(iso: string, now: number, timeZone: string): string {
+  const time = formatTimeInZone(iso, timeZone);
+  return startedBeforeToday(iso, now, timeZone) ? `${formatDayLabelInZone(new Date(iso), timeZone)} · ${time}` : time;
 }
 
 export default function TimeClockScreen() {
   const router = useRouter();
   const { colors } = useTheme();
   const tabBarSpace = useTabBarSpace();
-  const { operator } = useAuth();
   const { showAlert } = useTopAlert();
-  const { openEntry, now, workedToday, workedWeek, clockIn, clockOut, refetch, loadFailed } =
+  const { openEntry, now, timeZone, workedToday, workedWeek, clockIn, clockOut, refetch, loadFailed } =
     useTimeClock();
   const [pulling, setPulling] = useState(false);
 
@@ -79,7 +71,7 @@ export default function TimeClockScreen() {
             Time clock
           </AppText>
           <AppText variant="body" tone="muted" style={styles.date}>
-            {formatDateInZone(new Date(now), operator?.timezone ?? DEFAULT_TIMEZONE)}
+            {formatDateInZone(new Date(now), timeZone)}
           </AppText>
           {loadFailed ? (
             <AppText variant="small" tone="danger" style={styles.date}>
@@ -89,8 +81,8 @@ export default function TimeClockScreen() {
         </View>
 
         <ClockCard
-          clockedInSince={openEntry ? clockedInLabel(openEntry.clockedInAt, now) : null}
-          openFromEarlierDay={!!openEntry && startedBeforeToday(openEntry.clockedInAt, now)}
+          clockedInSince={openEntry ? clockedInLabel(openEntry.clockedInAt, now, timeZone) : null}
+          openFromEarlierDay={!!openEntry && startedBeforeToday(openEntry.clockedInAt, now, timeZone)}
           workedTodayMs={workedToday}
           onClockIn={handleClockIn}
           onClockOut={handleClockOut}

@@ -10,11 +10,17 @@ import {
   weekRange,
   workedBetween,
 } from '@/features/time-clock';
-import { startOfWeekMonday } from '@/lib/dates';
+import { useAuth } from '@/hooks/useAuth';
+import { DEFAULT_TIMEZONE, startOfWeekInZone } from '@/lib/dates';
 
 const MINUTE_MS = 60 * 1000;
 /** Old demo hours kept on the phone. They are removed once and never uploaded. */
 const LEGACY_STORAGE_KEY = '@pumpdesk/mock_time_clock';
+
+/** Hours are counted by the branch's clock, as the office sees them, not by the clock of the phone. */
+export function useClockTimeZone(): string {
+  return useAuth().operator?.timezone ?? DEFAULT_TIMEZONE;
+}
 
 let legacyCleared = false;
 function clearLegacyEntries() {
@@ -85,8 +91,9 @@ export function useClockTaps() {
 /** This week's shifts plus today's and the week's totals. Moves once a minute while on the clock. */
 export function useTimeClock() {
   useEffect(clearLegacyEntries, []);
-  const [weekStart, setWeekStart] = useState(() => startOfWeekMonday(new Date()));
-  const week = useMemo(() => weekRange(weekStart), [weekStart]);
+  const timeZone = useClockTimeZone();
+  const [weekStart, setWeekStart] = useState(() => startOfWeekInZone(new Date(), timeZone));
+  const week = useMemo(() => weekRange(weekStart, timeZone), [weekStart, timeZone]);
   const query = useTimeEntries(week.from, week.to);
   const entries = useMemo(() => query.data ?? [], [query.data]);
   const openEntry = findOpenEntry(entries);
@@ -94,12 +101,13 @@ export function useTimeClock() {
   const taps = useClockTaps();
 
   // Open past Monday midnight: move on to the new week.
-  const currentWeekStart = startOfWeekMonday(new Date(now));
+  const currentWeekStart = startOfWeekInZone(new Date(now), timeZone);
   if (currentWeekStart.getTime() !== weekStart.getTime()) setWeekStart(currentWeekStart);
 
-  const today = dayRange(new Date(now));
+  const today = dayRange(new Date(now), timeZone);
   return {
     entries,
+    timeZone,
     openEntry,
     now,
     workedToday: workedBetween(entries, today.from, today.to, now),

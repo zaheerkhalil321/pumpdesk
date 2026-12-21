@@ -76,7 +76,8 @@ describe('Work Ticket Schema & Validation', () => {
     const missingYards = { ...validDraft, yardsPumped: null };
     expect(workTicketSubmitSchema.safeParse(missingYards).success).toBe(false);
 
-    const excessiveYards = { ...validDraft, yardsPumped: 1500 };
+    const excessiveYards = { ...validDraft, yardsPumped: 10001 };
+    expect(workTicketDraftSchema.safeParse({ ...validDraft, yardsPumped: 10000 }).success).toBe(true);
     expect(workTicketDraftSchema.safeParse(excessiveYards).success).toBe(false);
 
     const excessiveHose = { ...validDraft, hose3inFt: 2500 };

@@ -13,7 +13,7 @@ export const workTicketDraftSchema = z.object({
   yardsPumped: z
     .number()
     .min(0, 'Yards must be at least 0')
-    .max(1000, 'Yards cannot exceed 1000')
+    .max(10000, 'Yards cannot exceed 10,000')
     .nullable(),
   hose3inFt: z
     .number()

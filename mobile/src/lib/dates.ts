@@ -113,35 +113,28 @@ export function formatHoursMinutes(ms: number): string {
   return `${hours}h ${String(minutes).padStart(2, '0')}m`;
 }
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** Midnight `days` days after the day that holds `date`, on the clock of `timeZone`. Right across clock changes. */
+export function startOfDayInZone(date: Date, timeZone: string, days = 0): Date {
+  const wall = toZonedTime(date, timeZone);
+  return fromZonedTime(new Date(wall.getFullYear(), wall.getMonth(), wall.getDate() + days), timeZone);
+}
+
+/** Monday 00:00 in `timeZone` of the week that holds `date`. */
+export function startOfWeekInZone(date: Date, timeZone: string): Date {
+  const daysSinceMonday = (toZonedTime(date, timeZone).getDay() + 6) % 7;
+  return startOfDayInZone(date, timeZone, -daysSinceMonday);
+}
 
 /** A Monday-to-Sunday week as "Sep 21–27, 2026" or "Nov 30 – Dec 6, 2026". */
-export function formatWeekRange(weekStart: Date): string {
-  const end = new Date(weekStart);
-  end.setDate(end.getDate() + 6);
-  const startLabel = `${MONTHS[weekStart.getMonth()]} ${weekStart.getDate()}`;
-  if (weekStart.getMonth() === end.getMonth()) {
-    return `${startLabel}–${end.getDate()}, ${end.getFullYear()}`;
-  }
-  return `${startLabel} – ${MONTHS[end.getMonth()]} ${end.getDate()}, ${end.getFullYear()}`;
+export function formatWeekRange(weekStart: Date, timeZone: string): string {
+  const start = toZonedTime(weekStart, timeZone);
+  const end = toZonedTime(startOfDayInZone(weekStart, timeZone, 6), timeZone);
+  return start.getMonth() === end.getMonth()
+    ? `${format(start, 'MMM d')}–${format(end, 'd, yyyy')}`
+    : `${format(start, 'MMM d')} – ${format(end, 'MMM d, yyyy')}`;
 }
 
-/** Monday 00:00 (local time) of the week that holds `date`. */
-export function startOfWeekMonday(date: Date): Date {
-  const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-  const day = (d.getDay() + 6) % 7; // Monday = 0
-  d.setDate(d.getDate() - day);
-  return d;
-}
-
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-
-/** Phone-local day label, e.g. "Thu, Nov 19" (time clock is in the phone's own time). */
-export function formatLocalDayLabel(date: Date): string {
-  return `${WEEKDAYS[date.getDay()]}, ${MONTHS[date.getMonth()]} ${date.getDate()}`;
-}
-
-/** Phone-local clock time, e.g. "6:02 AM". */
-export function formatLocalTime(iso: string): string {
-  return format(new Date(iso), 'h:mm a');
+/** "Thu, Nov 19" */
+export function formatDayLabelInZone(date: Date, timeZone: string): string {
+  return format(toZonedTime(date, timeZone), 'EEE, MMM d');
 }
