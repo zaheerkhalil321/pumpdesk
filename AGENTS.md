@@ -4,6 +4,9 @@
 PumpDesk is a modern SaaS platform for concrete pumping companies (target client: Midcoast Concrete Pumping).
 The goal is not to recreate CreteSuite. The goal is to build a faster, simpler, AI-first platform that operators and office staff actually enjoy using.
 
+**Start here:** read `docs/STATUS.md` first. It says what is live, what is waiting for a decision, and what to be careful with. When you finish a piece of work that changes any of that, update it.
+For how the backend works, read the section you need in `docs/backend-architecture.md`.
+
 ---
 
 ## 0. Git & Deployment Governance (STRICT INVARIANT)
@@ -27,9 +30,9 @@ Every new conversation tab MUST adhere to the following scope boundaries:
 - **CRM Master Directories:** Customers, Contacts & Superintendents, and Job Sites directories.
 - **Fleet & Crew:** Equipment list (Pumps with boom lengths) and Operator roster.
 - **Company Settings:** Midcoast Pumping profile, yard address, and base rate presets.
+- **Operator phone app:** Being built in its own folder and branch (see `docs/STATUS.md`). Don't build operator screens in this dashboard.
 
 ### STRICTLY OUT OF SCOPE (Deferred to Phase 2 / V2):
-- ❌ **Do NOT build** the Operator Native/PWA Mobile App (Phase 2).
 - ❌ **Do NOT build** QuickBooks Online two-way invoicing synchronization.
 - ❌ **Do NOT build** Stripe/ACH Customer Self-Service Payment Portal.
 - ❌ **Do NOT build** Live Uber-style GPS map telematics or tracking.
@@ -97,7 +100,7 @@ Every new conversation tab MUST adhere to the following scope boundaries:
   - `params` and `searchParams` in pages and layouts are Promises. Always `await params` and `await searchParams`.
   - `cookies()` and `headers()` are Promises. Always `await cookies()`.
 - **Forms:** Always use `react-hook-form` paired with `zod` and `@hookform/resolvers`.
-- **Dates & Timezone:** Always format dates with `date-fns-tz` locked to `America/Chicago` (Central Time) to eliminate hydration mismatches.
+- **Dates & Timezone:** Always format dates with `date-fns-tz` in the order's or branch's own timezone, passed in explicitly. Never hardcode a timezone or use the browser's or server's own: it shows the wrong time and causes hydration mismatches.
 
 ---
 
