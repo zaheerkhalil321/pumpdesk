@@ -774,6 +774,12 @@ isOneToOne: false
       referencedRelation: "customers"
       referencedColumns: ["company_id","id"]
     },{
+      foreignKeyName: "jobs_company_id_branch_id_fkey"
+      columns: ["company_id","branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["company_id","id"]
+    },{
       foreignKeyName: "jobs_company_id_fkey"
       columns: ["company_id"]
 isOneToOne: false
@@ -1134,6 +1140,12 @@ isOneToOne: false
                            },
 "link_operator_login":
 { Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"google_lookup_ok":
+{ Args: Record<PropertyKey, never>; Returns: boolean
+                           },
+"list_orders":
+{ Args: { "p_limit"?: number,"p_offset"?: number,"p_oldest_first"?: boolean,"p_search"?: string,"p_tab"?: string }; Returns: Json
                            },
 "list_item_use_counts":
 { Args: { "p_kind": string }; Returns: {

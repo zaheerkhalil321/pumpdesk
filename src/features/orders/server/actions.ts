@@ -35,6 +35,7 @@ import { processNotificationDeliveries } from '@/features/notifications/server/p
 import type { Database, Json } from '@/types/database.types';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { errorFields, log } from '@/server/log';
+import { mayAskGoogle } from '@/server/rate-limit';
 
 const ORDER_EDITORS = ['owner', 'admin', 'dispatcher', 'office'] as const;
 
@@ -620,6 +621,7 @@ export const getDriveTime = authedAction({
     const onSiteAt = new Date(toInstant(input.date, '12:00 AM', timezone).getTime() + input.startHour * 3_600_000);
     const blocks = await listDayBlocks(input.date);
     const previous = input.linked ? previousBlock(blocks, input.pumpId, input.startHour, input.ignoreId) : null;
+    if (!(await mayAskGoogle(supabase))) return { minutes: null, from: previous ? ('job' as const) : ('shop' as const), yardName: null };
     if (previous) {
       return { minutes: await estimateDriveMinutes(previous.siteAddress, input.destination, onSiteAt), from: 'job' as const, yardName: null };
     }

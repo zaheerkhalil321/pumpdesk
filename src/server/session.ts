@@ -37,15 +37,16 @@ export const getSession = cache(async (): Promise<Session | null> => {
 
   const supabase = await createClient();
 
-  const { data } = await supabase
+  const { data: memberships } = await supabase
     .from('company_memberships')
     .select('role, company_id, companies(display_name, timezone, logo_path)')
     .eq('user_id', userId)
     .eq('status', 'active')
-    .order('joined_at', { ascending: true })
-    .limit(1)
-    .maybeSingle();
+    .order('joined_at', { ascending: true });
 
+  // Someone in two companies works in the one named in their login, as private.company_id() does.
+  const activeCompany = (claims.app_metadata as { active_company_id?: unknown } | undefined)?.active_company_id;
+  const data = memberships?.find((m) => m.company_id === activeCompany) ?? memberships?.[0];
   if (!data?.companies) return null;
 
   return {

@@ -30,8 +30,10 @@ function twilioConfig() {
 }
 
 /**
- * Creates a Twilio resource ("Messages" or "Calls"). With no keys set nothing is sent and the
- * outcome is `dry_run`, so the whole flow can be tried without a Twilio account.
+ * Creates a Twilio resource ("Messages" or "Calls"). With no keys set nothing is sent. In development the
+ * outcome is then `dry_run`, so the whole flow can be tried without a Twilio account. On the live site it is
+ * `failed`: a customer got nothing, so the text must be tried again and show as not sent. TWILIO_DRY_RUN=true
+ * keeps the dry run in a production build on this computer.
  */
 export async function twilioCreate(
   resource: 'Messages' | 'Calls',
@@ -39,8 +41,11 @@ export async function twilioCreate(
 ): Promise<TwilioOutcome> {
   const config = twilioConfig();
   if (!config) {
-    // On the live site missing keys mean customers get nothing, so it must stand out in the logs.
-    log(process.env.NODE_ENV === 'production' ? 'error' : 'info', 'twilio', 'dry_run', { resource });
+    if (process.env.NODE_ENV === 'production' && process.env.TWILIO_DRY_RUN !== 'true') {
+      log('error', 'twilio', 'not_configured', { resource });
+      return { status: 'failed', providerSid: null, errorCode: 'not_configured', errorMessage: 'Texting is not set up on this site.' };
+    }
+    log('info', 'twilio', 'dry_run', { resource });
     return { status: 'dry_run', providerSid: null, errorCode: null, errorMessage: null };
   }
 

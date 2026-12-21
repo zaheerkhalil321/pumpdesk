@@ -16,9 +16,8 @@ import {
   ArrowUpDown,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import type { OrderTab } from '@/features/orders/order-list';
 import { ORDER_STATUSES, ORDER_STATUS_STYLE, type OrderStatus } from '@/features/orders/statuses';
-
-export type OrderTab = 'all' | 'needs_assignment' | OrderStatus;
 
 interface OrdersFilterSheetProps {
   isOpen: boolean;

@@ -350,7 +350,6 @@ export function TicketDetail({
           paymentAmount={ticket.paymentAmount}
           checkNumber={ticket.checkNumber}
           hasCheckPhoto={ticket.hasCheckPhoto}
-          initialCheckPhotoUrl={ticket.checkPhotoUrl}
         />
       </section>
 

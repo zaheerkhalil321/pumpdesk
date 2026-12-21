@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo, useEffect, useRef, useId } from 'react';
+import { useEffect, useId, useOptimistic, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -25,26 +25,57 @@ import { listItemMotion } from '@/lib/motion';
 import { useIsMobile, useIsTablet } from '@/hooks/use-mobile';
 import { OrderTileCard } from '@/components/orders/order-tile-card';
 import { ActivePill } from '@/components/ui/active-pill';
-import { ORDER_STATUSES, ORDER_STATUS_STYLE, type OrderStatus } from '@/features/orders/statuses';
-import { OrdersFilterSheet, OrderTab } from '@/components/orders/orders-filter-sheet';
-
-import type { OrderItem } from '@/features/orders/types';
+import { ORDER_STATUSES, ORDER_STATUS_STYLE } from '@/features/orders/statuses';
+import { OrdersFilterSheet } from '@/components/orders/orders-filter-sheet';
+import {
+  ORDERS_PAGE_SIZE,
+  ordersHref,
+  type OrderListFilters,
+  type OrderListPage,
+  type OrderTab,
+} from '@/features/orders/order-list';
 
 type ViewLayout = 'table' | 'tiles';
 
-const PAGE_SIZE = 8;
+/** Typing pauses this long before the search runs. */
+const SEARCH_PAUSE_MS = 300;
 
-export function OrdersDirectory({ orders }: { orders: OrderItem[] }) {
+export function OrdersDirectory({ filters, list }: { filters: OrderListFilters; list: OrderListPage }) {
   const router = useRouter();
   const statusPillId = useId();
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const { orders: currentOrders, found: totalOrders, totalCount, statusCounts, needsAssignmentCount } = list;
 
-  // Filter & Search State
-  const [activeTab, setActiveTab] = useState<OrderTab>('all');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
-  const [currentPage, setCurrentPage] = useState<number>(1);
+  // The filters live in the address. A click shows at once; the list follows when the server answers.
+  const [isLoading, startLoading] = useTransition();
+  const [shown, showNow] = useOptimistic(filters);
+  const { tab: activeTab, sort: sortOrder } = shown;
+  const currentPage = filters.page;
+  const [searchQuery, setSearchQuery] = useState(filters.search);
+  const [isTyping, setIsTyping] = useState(false);
+  // The address changed from elsewhere (the menu's Orders link): the search box follows it, but never while
+  // someone is typing or an answer is on its way.
+  const [shownSearch, setShownSearch] = useState(filters.search);
+  if (!isTyping && !isLoading && filters.search !== shownSearch) {
+    setShownSearch(filters.search);
+    if (filters.search !== searchQuery.trim()) setSearchQuery(filters.search);
+  }
+  const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [isFilterSheetOpen, setIsFilterSheetOpen] = useState(false);
+
+  const show = (change: Partial<OrderListFilters>) => {
+    if (searchTimer.current) clearTimeout(searchTimer.current);
+    setIsTyping(false);
+    // Any change but turning the page starts from the first one, with the words typed so far.
+    const next = { ...shown, search: searchQuery, page: 1, ...change };
+    startLoading(() => {
+      showNow(next);
+      router.replace(ordersHref(next), { scroll: false });
+    });
+  };
+  useEffect(() => () => {
+    if (searchTimer.current) clearTimeout(searchTimer.current);
+  }, []);
 
   const isMobile = useIsMobile();
   const isTablet = useIsTablet();
@@ -63,80 +94,23 @@ export function OrdersDirectory({ orders }: { orders: OrderItem[] }) {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  // Filtered Orders calculation
-  const filteredOrders = useMemo(() => {
-    const list = orders.filter((order) => {
-      // 1. Tab filter
-      if (activeTab !== 'all' && activeTab !== 'needs_assignment' && order.status !== activeTab) {
-        return false;
-      }
-      if (activeTab === 'needs_assignment' && !order.isUnassigned) {
-        return false;
-      }
+  const handleTabChange = (tab: OrderTab) => show({ tab });
 
-      // 2. Search query filter (Order #, Customer, Job Site, Pump, or Operator)
-      if (searchQuery.trim()) {
-        const query = searchQuery.toLowerCase().trim();
-        const matchId = order.id.toLowerCase().includes(query);
-        const matchCustomer = order.customer.toLowerCase().includes(query);
-        const matchSite = order.jobSite.toLowerCase().includes(query);
-        const matchOperator = order.operator.toLowerCase().includes(query);
-        const matchPump = order.pump.toLowerCase().includes(query);
-        if (!matchId && !matchCustomer && !matchSite && !matchOperator && !matchPump) {
-          return false;
-        }
-      }
-
-      return true;
-    });
-
-    // Sort by date
-    list.sort((a, b) => {
-      if (sortOrder === 'desc') {
-        return b.dateTimestamp - a.dateTimestamp;
-      }
-      return a.dateTimestamp - b.dateTimestamp;
-    });
-
-    return list;
-  }, [orders, activeTab, searchQuery, sortOrder]);
-
-  // Handle filter changes and reset page to 1
-  const handleTabChange = (tab: OrderTab) => {
-    setActiveTab(tab);
-    setCurrentPage(1);
-  };
-
-  const handleSearchChange = (val: string) => {
-    setSearchQuery(val);
-    setCurrentPage(1);
+  const handleSearchChange = (value: string) => {
+    setSearchQuery(value);
+    setIsTyping(true);
+    if (searchTimer.current) clearTimeout(searchTimer.current);
+    searchTimer.current = setTimeout(() => show({ search: value }), SEARCH_PAUSE_MS);
   };
 
   const handleResetFilters = () => {
     setSearchQuery('');
-    setActiveTab('all');
-    setCurrentPage(1);
+    show({ search: '', tab: 'all' });
   };
 
-  // Pagination calculation
-  const totalOrders = filteredOrders.length;
-  const totalPages = Math.max(1, Math.ceil(totalOrders / PAGE_SIZE));
-  const startIndex = (currentPage - 1) * PAGE_SIZE;
-  const endIndex = Math.min(startIndex + PAGE_SIZE, totalOrders);
-  const currentOrders = filteredOrders.slice(startIndex, endIndex);
-
-  // Tab count badges
-  const statusCounts = useMemo(() => {
-    const counts = Object.fromEntries(ORDER_STATUSES.map((status) => [status, 0])) as Record<OrderStatus, number>;
-    for (const order of orders) counts[order.status] += 1;
-    return counts;
-  }, [orders]);
-  const needsAssignmentCount = useMemo(
-    () => orders.filter((o) => o.isUnassigned).length,
-    [orders]
-  );
-
-
+  const totalPages = Math.max(1, Math.ceil(totalOrders / ORDERS_PAGE_SIZE));
+  const startIndex = (currentPage - 1) * ORDERS_PAGE_SIZE;
+  const endIndex = Math.min(startIndex + ORDERS_PAGE_SIZE, totalOrders);
 
   return (
     <div className="p-4 sm:p-6 lg:p-8 w-full space-y-6">
@@ -206,7 +180,7 @@ export function OrdersDirectory({ orders }: { orders: OrderItem[] }) {
                   </span>
                 ) : (
                   <span className="text-[10px] text-slate-400 font-mono">
-                    ({filteredOrders.length})
+                    ({totalOrders})
                   </span>
                 )}
               </button>
@@ -262,7 +236,7 @@ export function OrdersDirectory({ orders }: { orders: OrderItem[] }) {
                 <AppSelect
                   size="sm"
                   value={sortOrder}
-                  onChange={(val) => setSortOrder(val as 'desc' | 'asc')}
+                  onChange={(val) => show({ sort: val as 'desc' | 'asc' })}
                   options={[
                     { value: "desc", label: "Newest" },
                     { value: "asc", label: "Oldest" },
@@ -291,7 +265,7 @@ export function OrdersDirectory({ orders }: { orders: OrderItem[] }) {
                 {activeTab === 'all' && <ActivePill layoutId={statusPillId} />}
                 <span>All orders</span>
                 <span className="px-1.5 py-0.2 rounded-md bg-slate-200/70 text-[10.5px] font-bold text-slate-700">
-                  {orders.length}
+                  {totalCount}
                 </span>
               </button>
 
@@ -337,7 +311,7 @@ export function OrdersDirectory({ orders }: { orders: OrderItem[] }) {
 
             {/* Quick Counter */}
             <div className="flex items-center gap-2 text-xs text-slate-500 font-medium">
-              <span>Showing {filteredOrders.length} of {orders.length} orders</span>
+              <span>Showing {totalOrders} of {totalCount} orders</span>
             </div>
           </div>
 
@@ -408,7 +382,7 @@ export function OrdersDirectory({ orders }: { orders: OrderItem[] }) {
                 <AppSelect
                   size="sm"
                   value={sortOrder}
-                  onChange={(val) => setSortOrder(val as 'desc' | 'asc')}
+                  onChange={(val) => show({ sort: val as 'desc' | 'asc' })}
                   options={[
                     { value: "desc", label: "Date (Newest first)" },
                     { value: "asc", label: "Date (Oldest first)" },
@@ -421,7 +395,7 @@ export function OrdersDirectory({ orders }: { orders: OrderItem[] }) {
       </div>
 
       {/* ── 3. Orders Content: Tiles View OR Master Table ── */}
-      {filteredOrders.length === 0 ? (
+      {currentOrders.length === 0 ? (
         <div className="rounded-2xl border border-slate-200/90 bg-white shadow-xs p-12 text-center text-slate-400">
           <div className="max-w-xs mx-auto space-y-2">
             <p className="font-semibold text-slate-700 text-sm">No orders matching criteria</p>
@@ -440,7 +414,7 @@ export function OrdersDirectory({ orders }: { orders: OrderItem[] }) {
           </div>
         </div>
       ) : currentLayout === 'tiles' ? (
-        <div className="space-y-4">
+        <div className={cn('space-y-4 transition-opacity', isLoading && 'opacity-60')}>
           {/* Responsive Tiles Grid: 1 col on mobile, 2 cols on tablet, 3-5 cols on wide screens */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3.5 sm:gap-4">
             {currentOrders.map((order) => (
@@ -468,8 +442,8 @@ export function OrdersDirectory({ orders }: { orders: OrderItem[] }) {
                   type="button"
                   variant="outline"
                   size="sm"
-                  disabled={currentPage <= 1}
-                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  disabled={isLoading || currentPage <= 1}
+                  onClick={() => show({ page: currentPage - 1 })}
                   className="h-8 px-3 rounded-lg border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer shadow-2xs disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   Previous
@@ -478,8 +452,8 @@ export function OrdersDirectory({ orders }: { orders: OrderItem[] }) {
                   type="button"
                   variant="outline"
                   size="sm"
-                  disabled={currentPage >= totalPages}
-                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                  disabled={isLoading || currentPage >= totalPages}
+                  onClick={() => show({ page: currentPage + 1 })}
                   className="h-8 px-3 rounded-lg border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer shadow-2xs disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   Next
@@ -490,7 +464,7 @@ export function OrdersDirectory({ orders }: { orders: OrderItem[] }) {
         </div>
       ) : (
         /* Master Orders Table Card */
-        <div className="rounded-2xl border border-slate-200/90 bg-white shadow-xs overflow-hidden">
+        <div className={cn('rounded-2xl border border-slate-200/90 bg-white shadow-xs overflow-hidden transition-opacity', isLoading && 'opacity-60')}>
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs sm:text-sm">
               <thead>
@@ -647,8 +621,8 @@ export function OrdersDirectory({ orders }: { orders: OrderItem[] }) {
                   type="button"
                   variant="outline"
                   size="sm"
-                  disabled={currentPage <= 1}
-                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  disabled={isLoading || currentPage <= 1}
+                  onClick={() => show({ page: currentPage - 1 })}
                   className="h-8 px-3 rounded-lg border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer shadow-2xs disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   Previous
@@ -657,8 +631,8 @@ export function OrdersDirectory({ orders }: { orders: OrderItem[] }) {
                   type="button"
                   variant="outline"
                   size="sm"
-                  disabled={currentPage >= totalPages}
-                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                  disabled={isLoading || currentPage >= totalPages}
+                  onClick={() => show({ page: currentPage + 1 })}
                   className="h-8 px-3 rounded-lg border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer shadow-2xs disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   Next
@@ -676,13 +650,13 @@ export function OrdersDirectory({ orders }: { orders: OrderItem[] }) {
         activeTab={activeTab}
         onTabChange={handleTabChange}
         sortOrder={sortOrder}
-        onSortChange={(val) => setSortOrder(val)}
+        onSortChange={(sort) => show({ sort })}
         searchQuery={searchQuery}
         onSearchChange={handleSearchChange}
-        totalCount={orders.length}
+        totalCount={totalCount}
         statusCounts={statusCounts}
         needsAssignmentCount={needsAssignmentCount}
-        filteredCount={filteredOrders.length}
+        filteredCount={totalOrders}
         onResetFilters={handleResetFilters}
       />
     </div>

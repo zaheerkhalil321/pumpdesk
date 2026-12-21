@@ -4,8 +4,20 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import type { Database } from '@/types/database.types';
 import { RateLimitedError } from '@/server/errors';
+import { log } from '@/server/log';
 
 type Limit = { max: number; minutes: number };
+
+/**
+ * Google charges for every address and drive time lookup, so one person can only make so many (300 in ten
+ * minutes, google_lookup_ok in migration 0059). False means don't ask Google: typed addresses still work.
+ */
+export async function mayAskGoogle(supabase: SupabaseClient<Database>): Promise<boolean> {
+  const { data, error } = await supabase.rpc('google_lookup_ok');
+  if (error) throw error;
+  if (!data) log('warn', 'google', 'lookup_limit');
+  return data;
+}
 
 /** Texts and calls cost money, so one person can only send so many in a short while. */
 export const TEXT_LIMIT: Limit = { max: 30, minutes: 10 };

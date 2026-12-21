@@ -137,7 +137,9 @@ export function LiveUpdates({
     let lastCheckAt = Date.now();
     const onVisibility = () => {
       if (document.visibilityState !== 'visible') return;
-      if (mustReadOnReturn({ isConnected, msSinceCheck: Date.now() - lastCheckAt })) signalAll();
+      const mustRead = mustReadOnReturn({ isConnected, msSinceCheck: Date.now() - lastCheckAt });
+      lastCheckAt = Date.now();
+      if (mustRead) signalAll();
       else gate.wake();
     };
     document.addEventListener('visibilitychange', onVisibility);

@@ -54,7 +54,6 @@ export interface TicketItem {
   checkNumber: string | null;
   hasCheckPhoto: boolean;
   /** Short-lived signed URL (10 min) for the private check-photos bucket. */
-  checkPhotoUrl: string | null;
   signerName: string | null;
   hasSignature: boolean;
   /** The customer signs work tickets (their "Signature on work tickets" setting). */

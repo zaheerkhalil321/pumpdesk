@@ -24,14 +24,8 @@ function revalidateBranches() {
   revalidatePath('/', 'layout');
 }
 
-/** Clears the main-branch flag from every other branch, so only one branch is the main one. */
-async function clearOtherHq(supabase: Supabase, keepId: string) {
-  const { error } = await supabase.from('branches').update({ is_hq: false }).eq('is_hq', true).neq('id', keepId);
-  if (error) throw error;
-}
-
 /**
- * The company keeps the time of its main branch as the default timezone for HQ and unassigned jobs.
+ * The database keeps one main branch (0059); the company keeps the time of that branch as the default timezone for HQ and unassigned jobs.
  */
 async function followHqTimezone(supabase: Supabase, companyId: string, timezone: string | null) {
   if (!timezone) return;
@@ -72,7 +66,6 @@ export const createBranch = authedAction({
       .single();
     if (error) throw error;
     if (input.isHq) {
-      await clearOtherHq(supabase, data.id);
       await followHqTimezone(supabase, session.companyId, timezone);
     }
     revalidateBranches();
@@ -106,7 +99,6 @@ export const updateBranch = authedAction({
     if (error) throw error;
     if (!data || data.length === 0) throw new NotFoundError();
     if (input.isHq) {
-      await clearOtherHq(supabase, input.id);
       await followHqTimezone(supabase, session.companyId, timezone);
     }
     revalidateBranches();

@@ -52,7 +52,6 @@ function ticket(overrides: Partial<TicketItem> = {}): TicketItem {
     paymentAmount: null,
     checkNumber: null,
     hasCheckPhoto: false,
-    checkPhotoUrl: null,
     signerName: "Dave",
     hasSignature: true,
     signatureRequired: true,

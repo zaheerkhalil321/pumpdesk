@@ -2,6 +2,8 @@ import { NextResponse, type NextRequest } from 'next/server';
 
 import { getSession } from '@/server/session';
 import { errorFields, log } from '@/server/log';
+import { mayAskGoogle } from '@/server/rate-limit';
+import { createClient } from '@/server/supabase';
 
 const AUTOCOMPLETE_URL = 'https://places.googleapis.com/v1/places:autocomplete';
 const MIN_LENGTH = 3;
@@ -28,6 +30,7 @@ export async function GET(request: NextRequest) {
   if (!apiKey || input.length < MIN_LENGTH) return NextResponse.json({ suggestions: [] });
 
   try {
+    if (!(await mayAskGoogle(await createClient()))) return NextResponse.json({ suggestions: [] });
     const response = await fetch(AUTOCOMPLETE_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': apiKey },

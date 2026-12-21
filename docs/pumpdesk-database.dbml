@@ -1,5 +1,6 @@
 // PumpDesk database blueprint
-// Version: 0.2 (October 2026)
+// Version: 0.3 (December 2026, migrations up to 0059). Every built table and column is here; the rest says
+//   "not built yet".
 // Purpose: Multi-company concrete pumping operations platform
 // Conventions:
 // - Every operational table has company_id (tenant). RLS reads company and role live from company_memberships.
@@ -108,12 +109,12 @@ Enum job_priority {
 
 Enum booking_status {
   pending
-  inspection_pending
   confirmed
-  turned_in
-  reviewed
   cancelled
   no_show
+  inspection_pending
+  turned_in
+  reviewed
 }
 
 Enum ticket_payment_method {
@@ -261,6 +262,11 @@ Enum tag_color {
 
 // ── Company and team ────────────────────────────────────────────
 
+Enum work_ticket_status {
+  draft
+  submitted
+}
+
 Table companies {
   id uuid [pk, note: 'gen_random_uuid()']
   legal_name text [not null]
@@ -306,6 +312,7 @@ Table branches {
   is_active boolean [not null, note: 'default true; soft delete']
   created_at timestamptz [not null, note: 'now()']
   updated_at timestamptz [not null, note: 'now(), trigger']
+  deleted_at timestamptz
 
   indexes {
     (company_id, code) [unique]
@@ -384,6 +391,8 @@ Table company_settings {
   inspection_alert_enabled boolean [not null, note: 'true; the waiting-on-inspection dispatch text (0033)']
   brand_theme text [not null, note: 'teal | orange | slate | blue; default teal; owner/admin change it for the whole company (0041)']
   updated_at timestamptz [not null, note: 'now(), trigger']
+  terms_url text
+  volume_unit text [not null, note: 'default \'yards\'']
 
   Note: 'One row per company.'
 }
@@ -436,6 +445,13 @@ Table customers {
   is_active boolean [not null, note: 'default true; soft delete']
   created_at timestamptz [not null, note: 'now()']
   updated_at timestamptz [not null, note: 'now(), trigger']
+  address_line_1 text
+  city text
+  state text
+  postal_code text
+  billing_same_as_address boolean [not null, note: 'default true']
+  extra_emails "text[]" [not null, note: 'default \'{}\'']
+  deleted_at timestamptz
 
   indexes {
     (company_id, id) [unique, note: 'target of composite tenant FKs']
@@ -550,7 +566,7 @@ Table projects {
   created_at timestamptz [not null, note: 'now()']
   updated_at timestamptz [not null, note: 'now(), trigger']
 
-  Note: 'A larger job spanning many pours.'
+  Note: 'Not built yet (planned). A larger job spanning many pours.'
 }
 
 Table concrete_suppliers {
@@ -595,7 +611,7 @@ Table jobs {
   customer_id uuid [not null, ref: > customers.id]
   job_site_id uuid [ref: > job_sites.id, note: 'optional: the saved site, when the order uses one']
   site_label text [not null, note: 'the site as typed or picked. A town alone is enough']
-  project_id uuid [ref: > projects.id]
+  project_id uuid [ref: > projects.id, note: 'not built yet']
   supplier_name text [note: 'plain text until concrete_suppliers is built (Settings > Lists)']
   pour_type text [note: 'plain text until pour_types is built (Settings > Lists)']
   billing_service text [note: 'plain text until rate cards are built']
@@ -624,22 +640,29 @@ Table jobs {
   cancelled_at timestamptz
   cancellation_reason text
   version integer [not null, note: 'optimistic locking: +1 on every save']
-  idempotency_key uuid [unique]
+  idempotency_key uuid [unique, note: 'not built yet']
   created_by uuid [ref: > app_users.id]
   updated_by uuid [ref: > app_users.id]
   priority job_priority [not null, note: 'default normal']
-  customer_reference text
-  mix_type text
-  slump text [note: 'e.g. \'5 in\'']
-  requested_equipment_type equipment_type
-  arrival_window_start timestamptz
-  arrival_window_end timestamptz
+  customer_reference text [note: 'not built yet']
+  mix_type text [note: 'not built yet']
+  slump text [note: 'not built yet; e.g. \'5 in\'']
+  requested_equipment_type equipment_type [note: 'not built yet']
+  arrival_window_start timestamptz [note: 'not built yet']
+  arrival_window_end timestamptz [note: 'not built yet']
   site_instructions text [note: 'shown to the operator']
   customer_notes text [note: 'customer-visible details']
   internal_note text
   completed_at timestamptz
   created_at timestamptz [not null, note: 'now()']
   updated_at timestamptz [not null, note: 'now(), trigger']
+  max_pump_size text
+  extra_items jsonb [not null, note: 'default \'[]\'']
+  site_latitude "numeric(10,7)"
+  site_longitude "numeric(10,7)"
+  unfold_side text
+  deleted_at timestamptz
+  deleted_by uuid [ref: > app_users.id]
 
   indexes {
     (company_id, job_number) [unique]
@@ -671,7 +694,7 @@ Table job_extra_items {
   quantity "numeric(12,3)" [not null]
   created_at timestamptz [not null, note: 'now()']
 
-  Note: 'Extra hose, off-site washout, fuel surcharge.'
+  Note: 'Not built yet (planned). Extra hose, off-site washout, fuel surcharge.'
 }
 
 Table job_equipment_assignments {
@@ -682,7 +705,7 @@ Table job_equipment_assignments {
   assigned_at timestamptz [not null]
   assigned_by uuid [ref: > app_users.id]
   released_at timestamptz
-  notes text
+  notes text [note: 'not built yet']
 
   Note: 'Which pump does the job.'
 }
@@ -697,7 +720,9 @@ Table job_employee_assignments {
   assigned_by uuid [ref: > app_users.id]
   acknowledged_at timestamptz [note: 'null on every new assignment']
   released_at timestamptz
-  notes text
+  notes text [note: 'not built yet']
+  seen_at timestamptz
+  changed_at timestamptz
 
   Note: 'Operator or helper. Acknowledgement belongs to this row.'
 }
@@ -714,7 +739,7 @@ Table resource_reservations {
   released_at timestamptz [note: 'set on cancel or reassign']
   created_at timestamptz [not null, note: 'now()']
 
-  Note: 'Time blocks for pumps and people. Exclusion constraints forbid overlaps. Constraints: EXCLUDE (company_id =, equipment_id =, period &&) where hard and active, deferrable; EXCLUDE (company_id =, employee_id =, period &&) where hard and active, deferrable.'
+  Note: 'Not built yet (planned). Time blocks for pumps and people. Exclusion constraints forbid overlaps. Constraints: EXCLUDE (company_id =, equipment_id =, period &&) where hard and active, deferrable; EXCLUDE (company_id =, employee_id =, period &&) where hard and active, deferrable.'
 }
 
 Table job_status_history {
@@ -756,7 +781,7 @@ Table job_notes {
   created_at timestamptz [not null, note: 'now()']
   updated_at timestamptz [not null, note: 'now(), trigger']
 
-  Note: 'Notes with a visibility level.'
+  Note: 'Not built yet (planned). Notes with a visibility level.'
 }
 
 Table job_files {
@@ -773,7 +798,7 @@ Table job_files {
   caption text
   created_at timestamptz [not null, note: 'now()']
 
-  Note: 'Photos and documents.'
+  Note: 'Not built yet (planned). Photos and documents.'
 }
 
 // ── Fleet ───────────────────────────────────────────────────────
@@ -832,7 +857,7 @@ Table equipment_documents {
   notes text
   created_at timestamptz [not null, note: 'now()']
 
-  Note: 'Insurance, inspection certificates.'
+  Note: 'Not built yet (planned). Insurance, inspection certificates.'
 }
 
 Table equipment_inspections {
@@ -850,7 +875,7 @@ Table equipment_inspections {
   signed_at timestamptz
   created_at timestamptz [not null, note: 'now()']
 
-  Note: 'Daily and annual checks.'
+  Note: 'Not built yet (planned). Daily and annual checks.'
 }
 
 Table inspection_items {
@@ -865,7 +890,7 @@ Table inspection_items {
   notes text
   created_at timestamptz [not null, note: 'now()']
 
-  Note: 'Checklist lines.'
+  Note: 'Not built yet (planned). Checklist lines.'
 }
 
 Table maintenance_work_orders {
@@ -895,7 +920,7 @@ Table maintenance_work_orders {
   created_at timestamptz [not null, note: 'now()']
   updated_at timestamptz [not null, note: 'now(), trigger']
 
-  Note: 'Repairs and shop time. Creates a reservation.'
+  Note: 'Not built yet (planned). Repairs and shop time. Creates a reservation.'
 }
 
 Table maintenance_parts {
@@ -909,7 +934,7 @@ Table maintenance_parts {
   vendor_name text
   created_at timestamptz [not null, note: 'now()']
 
-  Note: 'Parts used on a work order.'
+  Note: 'Not built yet (planned). Parts used on a work order.'
 }
 
 // ── Crew ────────────────────────────────────────────────────────
@@ -960,7 +985,7 @@ Table employee_private {
   home_address text
   updated_at timestamptz [not null, note: 'now(), trigger']
 
-  Note: 'Restricted: owner, admin and the employee only.'
+  Note: 'Not built yet (planned). Restricted: owner, admin and the employee only.'
 }
 
 Table employee_emergency_contacts {
@@ -990,7 +1015,7 @@ Table employee_certifications {
   notes text
   created_at timestamptz [not null, note: 'now()']
 
-  Note: 'CDL, medical certificate, other licences.'
+  Note: 'Not built yet (planned). CDL, medical certificate, other licences.'
 }
 
 Table employee_time_off {
@@ -1004,7 +1029,7 @@ Table employee_time_off {
   approved_by uuid [ref: > app_users.id]
   created_at timestamptz [not null, note: 'now()']
 
-  Note: 'Approved leave creates a reservation.'
+  Note: 'Not built yet (planned). Approved leave creates a reservation.'
 }
 
 Table employee_time_entries {
@@ -1046,7 +1071,7 @@ Table rate_cards {
   created_at timestamptz [not null, note: 'now()']
   updated_at timestamptz [not null, note: 'now(), trigger']
 
-  Note: 'Company default plus customer overrides.'
+  Note: 'Not built yet (planned). Company default plus customer overrides.'
 }
 
 Table rate_card_items {
@@ -1064,54 +1089,36 @@ Table rate_card_items {
   sort_order integer [not null]
   created_at timestamptz [not null, note: 'now()']
 
-  Note: '\'34m boom pump $250/h, 4 h min\', \'Extra hose $2/ft\'.'
+  Note: 'Not built yet (planned). \'34m boom pump $250/h, 4 h min\', \'Extra hose $2/ft\'.'
 }
 
 Table work_tickets {
-  id uuid [pk, note: 'gen_random_uuid()']
-  company_id uuid [not null, ref: > companies.id, note: 'tenant']
-  job_id uuid [not null, unique, ref: > jobs.id]
-  ticket_number text [not null]
-  status ticket_status [not null]
-  operator_id uuid [ref: > employees.id]
-  equipment_id uuid [ref: > equipment.id]
-  arrived_at timestamptz [note: 'actual, UTC']
-  pumping_started_at timestamptz
-  pumping_ended_at timestamptz
-  departed_at timestamptz
-  billed_hours "numeric(8,2)"
-  pumped_yards "numeric(10,2)"
-  delay_minutes integer
-  overran_next_job boolean [not null, note: 'late-finish flag']
-  customer_signer_name text
+  id uuid [pk, note: 'default gen_random_uuid()']
+  company_id uuid [not null, ref: > companies.id, note: 'default private.company_id()']
+  job_id uuid [not null, ref: > jobs.id]
+  employee_id uuid [not null, ref: > employees.id]
+  status work_ticket_status [not null, note: 'default \'draft\'']
+  arrived_on_site_at timestamptz
+  started_pour_at timestamptz
+  finished_pour_at timestamptz
+  departed_site_at timestamptz
+  yards_pumped "numeric(10,2)"
+  hose_3in_ft "numeric(8,2)"
+  hose_4in_ft "numeric(8,2)"
+  comments text [not null, note: 'default \'\'']
+  signer_name text
   signature_path text
-  signature_sha256 text [note: 'tamper evidence']
   signed_at timestamptz
-  payment_method ticket_payment_method [not null, default: 'none']
-  payment_amount "numeric(12,2)" [note: '0..100000, optional']
-  check_number text [note: 'max 40 chars, check only']
-  check_photo_path text [note: 'private check-photos bucket: <company_id>/<job_id>.jpg']
   submitted_at timestamptz
-  approved_at timestamptz
-  approved_by uuid [ref: > app_users.id]
-  version integer [not null]
-  setup_started_at timestamptz
-  cleanup_ended_at timestamptz
-  travel_minutes integer [note: 'billed, after office adjustment']
-  prep_minutes integer [note: 'billed']
-  pump_minutes integer [note: 'billed']
-  cleanup_minutes integer [note: 'billed']
-  travel_miles "numeric(10,2)"
-  concrete_temperature_f "numeric(5,1)" [note: 'degrees F']
-  weather_notes text
-  washout_location text
-  delay_reason text
-  operator_notes text
-  customer_notes text
-  created_at timestamptz [not null, note: 'now()']
-  updated_at timestamptz [not null, note: 'now(), trigger']
+  submitted_by uuid [ref: > app_users.id]
+  created_at timestamptz [not null, note: 'default now()']
+  updated_at timestamptz [not null, note: 'default now()']
+  payment_method ticket_payment_method [not null, note: 'default \'none\'']
+  payment_amount "numeric(12,2)"
+  check_number text
+  check_photo_path text
 
-  Note: 'What really happened. Read-only after approval.'
+  Note: 'One per job. A draft until the operator submits it, then it never changes.'
 }
 
 Table work_ticket_line_items {
@@ -1128,7 +1135,7 @@ Table work_ticket_line_items {
   item_code text
   created_at timestamptz [not null, note: 'now()']
 
-  Note: 'Prices frozen at approval.'
+  Note: 'Not built yet (planned). Prices frozen at approval.'
 }
 
 Table invoices {
@@ -1159,7 +1166,7 @@ Table invoices {
   created_at timestamptz [not null, note: 'now()']
   updated_at timestamptz [not null, note: 'now(), trigger']
 
-  Note: 'Bill-to details are copied at issue so later customer edits never change it.'
+  Note: 'Not built yet (planned). Bill-to details are copied at issue so later customer edits never change it.'
 }
 
 Table invoice_items {
@@ -1178,7 +1185,7 @@ Table invoice_items {
   tax_rate "numeric(7,4)" [not null]
   created_at timestamptz [not null, note: 'now()']
 
-  Note: 'Copied from approved ticket lines.'
+  Note: 'Not built yet (planned). Copied from approved ticket lines.'
 }
 
 Table payments {
@@ -1197,7 +1204,7 @@ Table payments {
   updated_at timestamptz [not null, note: 'now(), trigger']
   created_at timestamptz [not null, note: 'now()']
 
-  Note: 'Money received.'
+  Note: 'Not built yet (planned). Money received.'
 }
 
 Table payment_allocations {
@@ -1208,7 +1215,7 @@ Table payment_allocations {
   amount "numeric(12,2)" [not null]
   created_at timestamptz [not null, note: 'now()']
 
-  Note: 'One payment split across invoices.'
+  Note: 'Not built yet (planned). One payment split across invoices.'
 }
 
 // ── Lists and settings ──────────────────────────────────────────
@@ -1220,6 +1227,8 @@ Table pour_types {
   is_favorite boolean [not null]
   sort_order integer [not null]
   is_active boolean [not null, note: 'default true; soft delete']
+  created_at timestamptz [not null, note: 'default now()']
+  updated_at timestamptz [not null, note: 'default now()']
 
   Note: 'Footings, house slab, ICF wall...'
 }
@@ -1247,7 +1256,7 @@ Table customer_tags {
     (customer_id, tag_id) [pk]
   }
 
-  Note: 'Join table.'
+  Note: 'Not built yet (planned). Join table.'
 }
 
 Table job_tags {
@@ -1259,7 +1268,7 @@ Table job_tags {
     (job_id, tag_id) [pk]
   }
 
-  Note: 'Join table.'
+  Note: 'Not built yet (planned). Join table.'
 }
 
 Table contact_tags {
@@ -1271,21 +1280,20 @@ Table contact_tags {
     (contact_id, tag_id) [pk]
   }
 
-  Note: 'Join table.'
+  Note: 'Not built yet (planned). Join table.'
 }
 
 Table notification_rules {
-  id uuid [pk, note: 'gen_random_uuid()']
-  company_id uuid [not null, ref: > companies.id, note: 'tenant']
-  audience rule_audience [not null]
-  event_type text [not null]
-  channel notification_channel [not null]
-  offset_minutes integer [note: '-60 = 60 min before arrival']
-  recipients text
-  is_enabled boolean [not null]
-  updated_at timestamptz [not null, note: 'now(), trigger']
+  company_id uuid [not null, ref: > companies.id, note: 'default private.company_id()']
+  event text [not null]
+  enabled boolean [not null]
+  updated_at timestamptz [not null, note: 'default now()']
 
-  Note: 'Which message goes out when.'
+  indexes {
+    (company_id, event) [pk]
+  }
+
+  Note: 'Which automatic customer texts the company sends. No row means the default.'
 }
 
 // ── Platform ────────────────────────────────────────────────────
@@ -1306,6 +1314,7 @@ Table sms_messages {
   error_message text
   sent_by uuid [ref: > app_users.id]
   created_at timestamptz [not null, note: 'now()']
+  notification_event text
 
   indexes {
     (company_id, job_id, created_at)
@@ -1370,31 +1379,27 @@ Table notifications {
   read_at timestamptz
   created_at timestamptz [not null, note: 'now()']
 
-  Note: 'In-app alerts per user.'
+  Note: 'Not built yet (planned). In-app alerts per user.'
 }
 
 Table notification_deliveries {
-  id uuid [pk, note: 'uuidv7']
-  company_id uuid [not null, ref: > companies.id, note: 'tenant']
-  event_id uuid [not null]
-  job_id uuid [ref: > jobs.id]
-  job_version integer [note: 'job.version when queued; stale = skipped']
+  id uuid [pk, note: 'default gen_random_uuid()']
+  company_id uuid [not null, ref: > companies.id, note: 'default private.company_id()']
+  job_id uuid [not null, ref: > jobs.id]
+  event text [not null]
   contact_id uuid [ref: > contacts.id]
-  recipient text [not null, note: 'E.164 or email']
-  channel notification_channel [not null]
-  template text [not null]
-  status delivery_status [not null]
-  provider_message_id text
-  error text
-  sent_at timestamptz
-  delivered_at timestamptz
-  created_at timestamptz [not null, note: 'now()']
+  customer_id uuid [ref: > customers.id]
+  to_phone text
+  status text [not null, note: 'default \'pending\'']
+  skip_reason text
+  attempts integer [not null, note: 'default 0']
+  next_attempt_at timestamptz [not null, note: 'default now()']
+  claimed_at timestamptz
+  sms_message_id uuid [ref: > sms_messages.id]
+  created_at timestamptz [not null, note: 'default now()']
+  processed_at timestamptz
 
-  indexes {
-    (event_id, recipient, channel) [unique]
-  }
-
-  Note: 'Every text and email. Unique per event, recipient and channel.'
+  Note: 'Outbox of automatic customer texts, one per job, event and person.'
 }
 
 Table job_alerts {
@@ -1408,7 +1413,7 @@ Table job_alerts {
     (job_id, rule_key) [unique]
   }
 
-  Note: 'Office alerts already fired.'
+  Note: 'Not built yet (planned). Office alerts already fired.'
 }
 
 Table sms_opt_outs {
@@ -1417,7 +1422,7 @@ Table sms_opt_outs {
   phone text [not null, note: 'E.164']
   opted_out_at timestamptz [not null]
 
-  Note: 'STOP replies.'
+  Note: 'Not built yet (planned). STOP replies.'
 }
 
 Table idempotency_keys {
@@ -1427,7 +1432,7 @@ Table idempotency_keys {
   result jsonb
   created_at timestamptz [not null, note: 'now()']
 
-  Note: 'A double-click books once. Purged after 48 h.'
+  Note: 'Not built yet (planned). A double-click books once. Purged after 48 h.'
 }
 
 Table import_batches {
@@ -1441,7 +1446,7 @@ Table import_batches {
   created_by uuid [ref: > app_users.id]
   created_at timestamptz [not null, note: 'now()']
 
-  Note: 'CreteSuite imports.'
+  Note: 'Not built yet (planned). CreteSuite imports.'
 }
 
 Table integration_connections {
@@ -1452,6 +1457,69 @@ Table integration_connections {
   vault_secret_id uuid [note: 'Supabase Vault']
   connected_at timestamptz
 
-  Note: 'QuickBooks, Stripe (Phase 2). Secrets in Vault.'
+  Note: 'Not built yet (planned). QuickBooks, Stripe (Phase 2). Secrets in Vault.'
 }
 
+Table confirmation_rate_hits {
+  key text [not null]
+  at timestamptz [not null, note: 'default now()']
+
+  Note: 'Counts tries on the confirmation page and Google lookups per person (0059). Old rows are cleared.'
+}
+
+Table customer_notification_prefs {
+  company_id uuid [not null, ref: > companies.id, note: 'default private.company_id()']
+  customer_id uuid [not null, ref: > customers.id]
+  event text [not null]
+  enabled boolean [not null]
+  updated_at timestamptz [not null, note: 'default now()']
+
+  indexes {
+    (customer_id, event) [pk]
+  }
+
+  Note: 'No longer read since migration 0046 (choices are per contact). Kept for its old rows.'
+}
+
+Table job_confirmation_links {
+  id uuid [pk, note: 'default gen_random_uuid()']
+  company_id uuid [not null, ref: > companies.id]
+  job_id uuid [not null, ref: > jobs.id]
+  token_hash text [not null]
+  created_at timestamptz [not null, note: 'default now()']
+  expires_at timestamptz [not null]
+  revoked_at timestamptz
+  responded_at timestamptz
+  response text
+  response_ip text
+  response_user_agent text
+  terms_url text
+  dispatch_alerted_at timestamptz
+
+  Note: 'The secret link a customer confirms a pour with. Only the hash of its token is kept.'
+}
+
+Table ticket_extras {
+  id uuid [pk, note: 'default gen_random_uuid()']
+  company_id uuid [not null, ref: > companies.id, note: 'default private.company_id()']
+  code text [not null]
+  label text [not null]
+  sort_order integer [not null, note: 'default 0']
+  is_active boolean [not null, note: 'default true']
+  created_at timestamptz [not null, note: 'default now()']
+  updated_at timestamptz [not null, note: 'default now()']
+
+  Note: 'The extras an operator can tick on a work ticket.'
+}
+
+Table work_ticket_extras {
+  company_id uuid [not null, ref: > companies.id, note: 'default private.company_id()']
+  ticket_id uuid [not null, ref: > work_tickets.id]
+  extra_code text [not null, ref: > ticket_extras.code]
+
+  indexes {
+    (ticket_id, extra_code) [pk]
+  }
+
+  Note: 'Extras ticked on one ticket.'
+}

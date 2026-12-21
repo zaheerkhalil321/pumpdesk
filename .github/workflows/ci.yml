@@ -1,10 +1,13 @@
 name: Production CI Pipeline
 
 on:
+  # The live site is deployed from feature branches, so they are checked too, not only main.
   push:
-    branches: [main]
+    branches: [main, 'feature/**']
   pull_request:
-    branches: [main]
+
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -55,3 +58,22 @@ jobs:
 
       - name: Build Next.js Application
         run: npm run build
+
+  database-tests:
+    name: Database Tests (pgTAP)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: 2.121.0
+
+      # A fresh database with every migration and the seed, so the tests never see anyone's own data.
+      - name: Start the database
+        run: supabase db start
+
+      - name: Run database tests
+        run: supabase test db

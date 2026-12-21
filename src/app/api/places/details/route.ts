@@ -3,6 +3,8 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { parseLocation } from '@/features/places/coords';
 import { getSession } from '@/server/session';
 import { errorFields, log } from '@/server/log';
+import { mayAskGoogle } from '@/server/rate-limit';
+import { createClient } from '@/server/supabase';
 
 const DETAILS_URL = 'https://places.googleapis.com/v1/places';
 /** Place ids are URL-safe text. Anything else is not a Google place id. */
@@ -23,6 +25,7 @@ export async function GET(request: NextRequest) {
   if (!apiKey || !PLACE_ID.test(placeId)) return NextResponse.json({ location: null });
 
   try {
+    if (!(await mayAskGoogle(await createClient()))) return NextResponse.json({ location: null });
     const url = new URL(`${DETAILS_URL}/${encodeURIComponent(placeId)}`);
     if (sessionToken) url.searchParams.set('sessionToken', sessionToken);
     const response = await fetch(url, {

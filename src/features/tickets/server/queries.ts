@@ -12,9 +12,6 @@ import type { TicketItem } from '@/features/tickets/types';
 const TICKET_COLUMNS =
   'id, job_id, employee_id, status, arrived_on_site_at, started_pour_at, finished_pour_at, departed_site_at, yards_pumped, hose_3in_ft, hose_4in_ft, comments, payment_method, payment_amount, check_number, check_photo_path, signer_name, signature_path, signed_at, submitted_at, updated_at';
 
-/** Signed links to check photos last 10 minutes, in seconds. */
-const CHECK_PHOTO_LINK_SECONDS = 600;
-
 /**
  * Work tickets with their order, customer, site, pump and operator. Newest turned-in first, drafts last.
  * Read through the user client, so RLS keeps it to the signed-in company.
@@ -75,21 +72,6 @@ async function loadTickets(jobId?: string): Promise<TicketItem[]> {
     extrasByTicket.set(row.ticket_id, list);
   }
 
-  const checkPhotoPaths = [
-    ...new Set(tickets.flatMap((t) => (t.check_photo_path ? [t.check_photo_path] : []))),
-  ];
-  const checkPhotoUrlByPath = new Map<string, string>();
-  if (checkPhotoPaths.length > 0) {
-    const { data: signed } = await supabase.storage
-      .from('check-photos')
-      .createSignedUrls(checkPhotoPaths, CHECK_PHOTO_LINK_SECONDS);
-    for (const entry of signed ?? []) {
-      if (entry.path && entry.signedUrl) {
-        checkPhotoUrlByPath.set(entry.path, entry.signedUrl);
-      }
-    }
-  }
-
   return tickets.flatMap((t): TicketItem[] => {
     const h = jobById.get(t.job_id);
     if (!h) return [];
@@ -133,7 +115,6 @@ async function loadTickets(jobId?: string): Promise<TicketItem[]> {
         paymentAmount: t.payment_amount === null ? null : Number(t.payment_amount),
         checkNumber: t.check_number,
         hasCheckPhoto: Boolean(t.check_photo_path),
-        checkPhotoUrl: t.check_photo_path ? (checkPhotoUrlByPath.get(t.check_photo_path) ?? null) : null,
         signerName: t.signer_name,
         hasSignature: Boolean(t.signature_path),
         signatureRequired: signsTickets.get(job.customer_id) ?? false,

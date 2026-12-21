@@ -27,6 +27,7 @@ import {
   type HydratedJob,
   type JobRow,
 } from '@/features/orders/mappers';
+import { orderListArgs, parseOrderList, type OrderListFilters, type OrderListPage } from '@/features/orders/order-list';
 import type { ScheduleBooking } from '@/components/schedule/schedule-types';
 import { dayPartsOf, onBranchBoard } from '@/features/orders/board-day';
 import type {
@@ -39,7 +40,6 @@ import type {
   OrderFormOperator,
   OrderFormOptions,
   OrderFormPump,
-  OrderItem,
   OrderFormBranch,
 } from '@/features/orders/types';
 
@@ -287,17 +287,22 @@ export async function hydrate(jobs: JobRow[]): Promise<HydratedJob[]> {
   });
 }
 
-/** All orders, newest first, for the Orders list. */
-export async function listOrders(): Promise<OrderItem[]> {
+/** One page of the Orders list. The database searches and counts all orders, however old. */
+export async function listOrders(filters: OrderListFilters): Promise<OrderListPage> {
   await requireSession();
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from('jobs')
-    .select(JOB_COLUMNS)
-    .order('scheduled_start', { ascending: false })
-    .limit(500);
+  const { data: answer, error } = await supabase.rpc('list_orders', orderListArgs(filters));
   if (error) throw error;
-  return (await hydrate((data ?? []) as JobRow[])).map(toOrderItem);
+  const { ids, ...counts } = parseOrderList(answer);
+  if (ids.length === 0) return { orders: [], ...counts };
+
+  const { data, error: jobsError } = await supabase.from('jobs').select(JOB_COLUMNS).in('id', ids);
+  if (jobsError) throw jobsError;
+  const place = new Map(ids.map((id, index) => [id, index]));
+  const orders = (await hydrate((data ?? []) as JobRow[]))
+    .map(toOrderItem)
+    .sort((a, b) => (place.get(a.jobId) ?? 0) - (place.get(b.jobId) ?? 0));
+  return { orders, ...counts };
 }
 
 /** One order by its number (ORD-1001), or null when it does not exist. */

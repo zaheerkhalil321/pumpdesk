@@ -123,3 +123,17 @@ describe('mfaReturnPath', () => {
     expect(mfaReturnPath(undefined)).toBe('/schedule');
   });
 });
+
+describe("mfaStep before a password change", () => {
+  const passkey = { sub: "u1", aal: "aal1", amr: [{ method: "passkey" }] };
+
+  it("asks someone who came in with a passkey for the code, which Supabase needs", () => {
+    expect(mfaStep(passkey, true, true)).toBe("verify");
+    expect(mfaStep({ ...passkey, aal: "aal2" }, true, true)).toBe("done");
+  });
+
+  it("changes nothing elsewhere, or for someone with no authenticator app", () => {
+    expect(mfaStep(passkey, true)).toBe("done");
+    expect(mfaStep(passkey, false, true)).toBe("done");
+  });
+});

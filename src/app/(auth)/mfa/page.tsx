@@ -22,7 +22,7 @@ export default async function MfaPage({ searchParams }: { searchParams: Promise<
   const { data: factors } = await supabase.auth.mfa.listFactors();
   const factor = factors?.totp[0];
 
-  const step = mfaStep(claims, Boolean(factor));
+  const step = mfaStep(claims, Boolean(factor), redirectTo === '/reset-password');
   if (step === 'done') redirect(redirectTo);
   if (step === 'verify' && factor) return <MfaVerifyScreen factorId={factor.id} redirectTo={redirectTo} />;
   return <MfaEnrollScreen />;

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Banknote, FileCheck, Loader2, Maximize2 } from 'lucide-react';
 
 import {
@@ -39,7 +39,6 @@ interface TicketPaymentProps {
   paymentAmount: number | null;
   checkNumber: string | null;
   hasCheckPhoto: boolean;
-  initialCheckPhotoUrl: string | null;
 }
 
 /**
@@ -53,12 +52,27 @@ export function TicketPayment({
   paymentAmount,
   checkNumber,
   hasCheckPhoto,
-  initialCheckPhotoUrl,
 }: TicketPaymentProps) {
-  const [photoUrl, setPhotoUrl] = useState<string | null>(initialCheckPhotoUrl);
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
+  const needsPhoto = paymentMethod === 'check' && hasCheckPhoto;
+  const [refreshing, setRefreshing] = useState(needsPhoto);
   const [failed, setFailed] = useState(false);
+
+  // The link to the photo is made when the ticket is opened, not for every ticket in the list.
+  useEffect(() => {
+    if (!needsPhoto) return;
+    let isGone = false;
+    void getTicketCheckPhotoUrl({ ticketId }).then((result) => {
+      if (isGone) return;
+      setRefreshing(false);
+      if (result.ok) setPhotoUrl(result.data.url);
+      else setFailed(true);
+    });
+    return () => {
+      isGone = true;
+    };
+  }, [needsPhoto, ticketId]);
 
   const label = formatTicketPaymentLabel(paymentMethod, paymentAmount, checkNumber);
 
@@ -95,7 +109,7 @@ export function TicketPayment({
             className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 shadow-2xs transition-colors hover:bg-slate-50 disabled:opacity-60 print:hidden"
           >
             {refreshing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Maximize2 className="h-3.5 w-3.5" />}
-            Load photo
+            {refreshing ? 'Loading photo' : 'Load photo'}
           </button>
         )}
       </div>

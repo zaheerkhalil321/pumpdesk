@@ -74,8 +74,12 @@ export function mfaReturnPath(next: unknown): string {
 
 export type MfaStep = 'done' | 'verify' | 'enroll';
 
-/** What the code screen shows: a user with a verified app gets the code prompt, everyone else sets one up. */
-export function mfaStep(claims: GuardClaims, hasVerifiedFactor: boolean): MfaStep {
-  if (hasFullSession(claims)) return 'done';
+/**
+ * What the code screen shows: a user with a verified app gets the code prompt, everyone else sets one up.
+ * Changing the password asks for the code itself: Supabase refuses it in a session that came in with a passkey.
+ */
+export function mfaStep(claims: GuardClaims, hasVerifiedFactor: boolean, isForPassword = false): MfaStep {
+  const isDone = isForPassword && hasVerifiedFactor ? claims?.aal === 'aal2' : hasFullSession(claims);
+  if (isDone) return 'done';
   return hasVerifiedFactor ? 'verify' : 'enroll';
 }

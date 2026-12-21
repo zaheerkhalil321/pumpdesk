@@ -18,7 +18,7 @@ export default async function ResetPasswordPage() {
   const { data } = await supabase.auth.getClaims();
   if (isSignedIn(data?.claims)) {
     const { data: factors } = await supabase.auth.mfa.listFactors();
-    if (mfaStep(data?.claims, Boolean(factors?.totp[0])) === 'verify') {
+    if (mfaStep(data?.claims, Boolean(factors?.totp[0]), true) === 'verify') {
       redirect(`${MFA_PATH}?next=/reset-password`);
     }
   }

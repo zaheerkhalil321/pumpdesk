@@ -231,7 +231,7 @@ select throws_ok(format($j$select public.record_job_step('%s', 'arrived_shop', n
 select is(public.get_work_ticket(current_setting('app.j2')::uuid), null, 'no ticket yet returns null');
 select is(jsonb_array_length(public.ticket_extras()), 4, 'the extras list holds Midcoast''s three standard extras and its own');
 select is(public.ticket_extras() -> 0 ->> 'code', 'offsite_washout', 'sorted: Off-site washout first');
-select is(pg_temp.err(format($j$select public.save_work_ticket('{"jobId": "%s", "yardsPumped": 5000}'::jsonb)$j$, current_setting('app.j2'))),
+select is(pg_temp.err(format($j$select public.save_work_ticket('{"jobId": "%s", "yardsPumped": 50000}'::jsonb)$j$, current_setting('app.j2'))),
   'invalid_ticket|invalid: yardsPumped', 'too many yards is an invalid ticket');
 select is(pg_temp.err(format($j$select public.save_work_ticket('{"jobId": "%s", "extras": ["testco_only"]}'::jsonb)$j$, current_setting('app.j2'))),
   'invalid_ticket|invalid: extras:testco_only', 'another company''s extra is not accepted');

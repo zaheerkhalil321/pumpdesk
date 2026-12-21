@@ -79,6 +79,16 @@ describe('sendSms', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it('says the text was not sent when the keys are missing on the live site', async () => {
+    vi.stubEnv('TWILIO_ACCOUNT_SID', '');
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('TWILIO_DRY_RUN', '');
+    const { sendSms } = await import('@/features/sms/server/twilio');
+    expect(await sendSms('+12075550110', 'Hi')).toMatchObject({ status: 'failed', errorCode: 'not_configured' });
+    vi.stubEnv('TWILIO_DRY_RUN', 'true');
+    expect((await sendSms('+12075550110', 'Hi')).status).toBe('dry_run');
+  });
+
   it('reports Twilio as queued with its message id', async () => {
     vi.stubEnv('TWILIO_ACCOUNT_SID', 'ACtest');
     vi.stubEnv('TWILIO_AUTH_TOKEN', 'token');
