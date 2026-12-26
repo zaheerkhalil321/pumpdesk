@@ -7,7 +7,7 @@ Keep it under 50 lines, and only write what the code and git history don't alrea
 
 | Part | Code | State |
 |---|---|---|
-| Dashboard | this folder, branch `feature/v1-step-4-feedback` | Live at https://pumpdesk-xi.vercel.app. Newer work in this folder (schedule search over every day, summary line and clock, tickets table, empty pour type, links with an impossible date or a bad contact id no longer break the page, browser tests brought up to date) is not committed or live yet; it needs no database change |
+| Dashboard | this folder, branch `feature/v1-step-4-feedback` | Live at https://pumpdesk-xi.vercel.app. Everything in this folder up to 2026-12-26 is live (schedule search over every day, clearer tables, bad links no longer break the page) |
 | Database | `supabase/migrations` | Live up to `0059_growth_limits` |
 | Operator phone app | branch `feature/operator-app`, folder `mobile/` (checked out beside this one as `pumpdesk-operator-app`) | Works in development. Not on the operators' phones: no release build yet |
 
