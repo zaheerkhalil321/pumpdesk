@@ -9,18 +9,30 @@ async function fillNewOrder(page: Page) {
   await page.getByText("Select customer *").click();
   await page.getByText("Accurate Concrete", { exact: true }).click();
   await page.getByText("Select type").click();
-  await page.getByText("Footings", { exact: true }).click();
+  await page.getByText("Footers", { exact: true }).click();
   await page.getByText("Select minimum pump size").click();
   await page.getByText("34 m", { exact: true }).click();
   await page.getByText("Unassigned", { exact: true }).first().click();
   await page.getByText(/^01 · 34M/).first().click();
 }
 
+/** Presses a save button. Test orders share one pump and time, so the overlap question may come up: keep the time. */
+async function saveOrder(page: Page, button: "Create order" | "Save changes") {
+  const keep = page.getByRole("button", { name: /^Keep .* anyway/ });
+  const saved = page.getByText(/ORD-\d+ saved as|Order changes saved|Someone else changed this|You don't have permission/);
+  // Pressed before the pump's other jobs are known, the form asks to try again in a moment.
+  await expect(async () => {
+    await page.getByRole("button", { name: button }).first().click({ timeout: 1000 });
+    await expect(keep.or(saved).first()).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 15000 });
+  if (await keep.isVisible()) await keep.click();
+}
+
 test.describe("Orders", () => {
   test("dispatcher books an order, sees it on the schedule, edits it and cancels it", async ({ page }) => {
     await login(page, "dispatcher@midcoast.test");
     await fillNewOrder(page);
-    await page.getByRole("button", { name: "Create order" }).first().click();
+    await saveOrder(page, "Create order");
     // The toast names the new order, e.g. "Accurate Concrete • ORD-1007 saved as Pending."
     const toastText = await page.getByText(/ORD-\d+ saved as/).innerText();
     const orderNumber = toastText.match(/ORD-\d+/)![0];
@@ -40,9 +52,9 @@ test.describe("Orders", () => {
     // Edit the volume.
     await page.getByRole("button", { name: "Edit order" }).click();
     await page.locator('input[type="number"]').first().fill("75");
-    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await saveOrder(page, "Save changes");
     await expect(page.getByText("Order changes saved")).toBeVisible();
-    await expect(page.getByText("75 yd³").first()).toBeVisible();
+    await expect(page.getByText(/^75 (yd³|yards)/).first()).toBeVisible();
 
     // Cancel it.
     await page.getByRole("button", { name: "Cancel order" }).first().click();
@@ -58,7 +70,7 @@ test.describe("Orders", () => {
     const a = await context.newPage();
     await login(a, "dispatcher@midcoast.test");
     await fillNewOrder(a);
-    await a.getByRole("button", { name: "Create order" }).first().click();
+    await saveOrder(a, "Create order");
     // The toast names the new order, e.g. "Accurate Concrete • ORD-1007 saved as Pending."
     const toastText = await a.getByText(/ORD-\d+ saved as/).innerText();
     const orderNumber = toastText.match(/ORD-\d+/)![0];
@@ -72,10 +84,10 @@ test.describe("Orders", () => {
       await page.getByRole("button", { name: "Edit order" }).click();
       await page.locator('input[type="number"]').first().fill(volume);
     }
-    await a.getByRole("button", { name: "Save", exact: true }).click();
+    await saveOrder(a, "Save changes");
     await expect(a.getByText("Order changes saved")).toBeVisible();
-    await b.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(b.getByText(/Someone else changed this order/)).toBeVisible();
+    await saveOrder(b, "Save changes");
+    await expect(b.getByText(/Someone else changed this/)).toBeVisible();
     await context.close();
   });
 
@@ -86,16 +98,15 @@ test.describe("Orders", () => {
     await page.getByText("Select customer *").click();
     await page.getByText("Accurate Concrete", { exact: true }).click();
 
-    // One Add contact button, and it opens the contact form right here.
-    await expect(page.getByRole("button", { name: "Add contact" })).toHaveCount(1);
-    await expect(page.getByText("Additional contact")).toHaveCount(0);
-    await page.getByRole("button", { name: "Add contact" }).click();
+    // The contact list ends with Add new contact, and it opens the contact form right here.
+    await page.getByRole("button", { name: "Alex Morgan" }).click();
+    await page.getByRole("menuitem", { name: "Add new contact" }).click();
     const dialog = page.getByRole("dialog");
-    await dialog.getByPlaceholder("Alex", { exact: true }).fill(first);
-    await dialog.getByPlaceholder("Morgan", { exact: true }).fill("Tester");
-    await dialog.getByPlaceholder("(207) 555-0100").fill("2075559" + String(Date.now()).slice(-3));
-    await dialog.getByRole("button", { name: "Save contact" }).click();
-    await expect(page.getByText(/Contact created/)).toBeVisible();
+    await dialog.getByLabel("First name").fill(first);
+    await dialog.getByLabel("Last name").fill("Tester");
+    await dialog.getByLabel("Phone").fill("2075559" + String(Date.now()).slice(-3));
+    await dialog.getByRole("button", { name: "Add contact" }).click();
+    await expect(page.getByText("Contact added")).toBeVisible();
 
     // We are still on the order form, and the new contact is the selected job contact.
     await expect(page).toHaveURL(/\/orders\/new/);
@@ -118,19 +129,20 @@ test.describe("Orders", () => {
     await expect(page.locator('input[placeholder*="town, cross streets"]')).toHaveValue(new RegExp(`${town}, ME`));
 
     await page.getByText("Select type").click();
-    await page.getByText("Footings", { exact: true }).click();
+    await page.getByText("Footers", { exact: true }).click();
     await page.getByText("Select minimum pump size").click();
     await page.getByText("34 m", { exact: true }).click();
 
     // Maximum size restriction, extra items, additional operator.
-    await page.getByRole("button", { name: "Maximum size restriction" }).click();
     await page.getByText("Select maximum pump size").click();
     await page.getByText("28 m", { exact: true }).click();
 
-    await page.getByLabel("Item 1", { exact: true }).fill("Extra hose");
-    await page.getByLabel("Quantity 1", { exact: true }).fill("2");
+    await page.getByText("Select item").first().click();
+    await page.getByRole("menuitem", { name: '4" Hose', exact: true }).click();
+    await page.getByLabel("Length 1", { exact: true }).fill("2");
     await page.getByRole("button", { name: "Add item" }).click();
-    await page.getByLabel("Item 2", { exact: true }).fill("Primer pack");
+    await page.getByText("Select item").first().click();
+    await page.getByRole("menuitem", { name: "Hose Saucers" }).click();
 
     await page.getByRole("button", { name: "Additional operator" }).click();
     await page.getByText("None", { exact: true }).click();
@@ -138,15 +150,15 @@ test.describe("Orders", () => {
 
     await page.getByText("Unassigned", { exact: true }).first().click();
     await page.getByText(/^01 · 34M/).first().click();
-    await page.getByRole("button", { name: "Create order" }).first().click();
+    await saveOrder(page, "Create order");
     const toastText = await page.getByText(/ORD-\d+ saved as/).innerText();
     const orderNumber = toastText.match(/ORD-\d+/)![0];
 
     // The order page shows all of it.
     await page.goto(`/orders/${orderNumber}`);
-    await expect(page.getByText("Extra hose").first()).toBeVisible();
-    await expect(page.getByText("× 2")).toBeVisible();
-    await expect(page.getByText("Primer pack").first()).toBeVisible();
+    await expect(page.getByText('4" Hose').first()).toBeVisible();
+    await expect(page.getByText(/2 ft/).first()).toBeVisible();
+    await expect(page.getByText("Hose Saucers").first()).toBeVisible();
     await expect(page.getByText("Maximum pump size").first()).toBeVisible();
     await expect(page.getByText("Additional operator").first()).toBeVisible();
     await expect(page.getByText("Dave Smith").first()).toBeVisible();
@@ -202,7 +214,7 @@ test.describe("Orders", () => {
   test("read_only can open the order form but the save is refused", async ({ page }) => {
     await login(page, "readonly@midcoast.test");
     await fillNewOrder(page);
-    await page.getByRole("button", { name: "Create order" }).first().click();
+    await saveOrder(page, "Create order");
     await expect(page.getByText("You don't have permission to do that.")).toBeVisible();
   });
 });

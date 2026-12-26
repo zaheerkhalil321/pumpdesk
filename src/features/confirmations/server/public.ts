@@ -9,6 +9,7 @@ import { formatInTimeZone } from 'date-fns-tz';
 import { createAdminClient } from '@/server/supabase-admin';
 import { formatVolume, toVolumeUnit } from '@/features/company/volume';
 import { formatE164 } from '@/lib/phone';
+import { DEFAULT_TIMEZONE } from '@/lib/us-timezones';
 import { CONFIRMATION_TOKEN_PATTERN } from '@/features/confirmations/link';
 import type { ConfirmationDetails, ConfirmationPageState } from '@/features/confirmations/types';
 
@@ -62,7 +63,7 @@ function text(value: unknown): string | null {
 
 /** Turns the database answer into what the page shows, in the order's time zone. */
 export function toDetails(row: Record<string, unknown>): ConfirmationDetails {
-  const tz = text(row.timezone) ?? 'America/New_York';
+  const tz = text(row.timezone) ?? DEFAULT_TIMEZONE;
   const start = String(row.scheduled_start);
   const arrive = text(row.arrive_by);
   const yards = Number(row.estimated_yards ?? 0);

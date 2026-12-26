@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { after } from 'next/server';
 import { formatInTimeZone } from 'date-fns-tz';
-import { timezoneForState } from '@/lib/us-timezones';
+import { DEFAULT_TIMEZONE, timezoneForState } from '@/lib/us-timezones';
 
 import { authedAction } from '@/server/action';
 import { NotFoundError } from '@/server/errors';
@@ -17,10 +17,11 @@ import {
   dayBlocksSchema,
   dayCountsSchema,
   driveTimeSchema,
+  jobSearchSchema,
   operatorJobsSchema,
   updateOrderSchema,
 } from '@/features/orders/schemas';
-import { listDayBlocks, listDayCounts, listOperatorJobs } from '@/features/orders/server/queries';
+import { findJobs, listDayBlocks, listDayCounts, listOperatorJobs } from '@/features/orders/server/queries';
 import { previousBlock, type PumpSlot } from '@/features/orders/travel';
 import { estimateDriveMinutes } from '@/features/orders/server/drive-time';
 import {
@@ -585,7 +586,7 @@ export const getOrderWork = authedAction({
     return {
       operatorName: [operator?.first_name, operator?.last_name].filter(Boolean).join(' ') || 'The operator',
       where: STEP_WORDS[last.step] ?? 'working on it',
-      since: formatInTimeZone(last.at, job.data?.timezone ?? 'America/New_York', 'h:mm a'),
+      since: formatInTimeZone(last.at, job.data?.timezone ?? DEFAULT_TIMEZONE, 'h:mm a'),
     };
   },
 });
@@ -595,6 +596,13 @@ export const getDayCounts = authedAction({
   schema: dayCountsSchema,
   roles: ['owner', 'admin', 'dispatcher', 'office', 'operator', 'mechanic', 'accountant', 'read_only'],
   run: async ({ input }) => listDayCounts(input.from, input.to, input.branchId),
+});
+
+/** Jobs of any day for the schedule's search. Read only. */
+export const searchJobs = authedAction({
+  schema: jobSearchSchema,
+  roles: ['owner', 'admin', 'dispatcher', 'office', 'operator', 'mechanic', 'accountant', 'read_only'],
+  run: async ({ input }) => findJobs(input.query),
 });
 
 /** The pours already on pumps that day, so the order form can warn about an overlap. Read only. */

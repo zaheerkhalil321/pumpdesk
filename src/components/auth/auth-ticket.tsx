@@ -16,7 +16,7 @@ function TicketPerforation() {
 interface AuthTicketProps {
   /** Short screen label printed in the ticket header, e.g. "Sign In" or "Reset 1/2" */
   label?: string;
-  /** Content for the tear-off stub under the perforation */
+  /** Content for the tear-off stub under the perforation. Without it the card ends after the body. */
   stub?: React.ReactNode;
   children: React.ReactNode;
   className?: string;
@@ -24,7 +24,7 @@ interface AuthTicketProps {
 
 /**
  * Card shell for every auth screen, modelled on a paper pour ticket:
- * header strip, main body, perforation, and a small stub with the live clock.
+ * header strip, main body and, when a stub is given, a perforation and a small stub with the live clock.
  */
 export function AuthTicket({ label, stub, children, className }: AuthTicketProps) {
   return (
@@ -50,12 +50,16 @@ export function AuthTicket({ label, stub, children, className }: AuthTicketProps
 
       <div className="px-6 pb-8 pt-7 sm:px-8">{children}</div>
 
-      <TicketPerforation />
+      {stub && (
+        <>
+          <TicketPerforation />
 
-      <footer className="flex min-h-12 items-center justify-between gap-4 px-6 pb-4 pt-2 text-xs text-muted-foreground sm:px-8">
-        <div className="min-w-0">{stub}</div>
-        <LocalClock className="shrink-0" />
-      </footer>
+          <footer className="flex min-h-12 items-center justify-between gap-4 px-6 pb-4 pt-2 text-xs text-muted-foreground sm:px-8">
+            <div className="min-w-0">{stub}</div>
+            <LocalClock className="shrink-0" />
+          </footer>
+        </>
+      )}
     </section>
   );
 }

@@ -12,7 +12,7 @@ test.describe("Dispatch Control Tower Smoke Tests", () => {
   test("Schedule page loads with Midcoast Pumping branding and rig lanes", async ({ page }) => {
     await page.goto("/schedule");
     await expect(page).toHaveTitle(/PumpDesk/i);
-    await expect(page.getByText("Midcoast Pumping")).toBeVisible();
+    await expect(page.getByText("Midcoast Concrete Pumping").first()).toBeVisible();
     // Lanes come from the real pumps in the database (seeded pump 01).
     await expect(page.getByText("Putzmeister 34Z").first()).toBeVisible();
     await expect(page.getByText("Orders", { exact: true }).first()).toBeVisible();

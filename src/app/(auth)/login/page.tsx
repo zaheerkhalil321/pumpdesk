@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import { LoginForm } from '@/components/auth/login-form';
 
 export const metadata: Metadata = {
-  title: 'Sign In · PumpDesk',
+  title: 'Sign in · PumpDesk',
 };
 
 /** Fields that must never stay in the address bar (an old sign-in that went out as GET put them there). */

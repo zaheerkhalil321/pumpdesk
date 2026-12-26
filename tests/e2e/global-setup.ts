@@ -1,5 +1,8 @@
 import { execFileSync } from "node:child_process";
 
+import type { FullConfig } from "@playwright/test";
+
+import { saveSessions } from "./support/login";
 import { E2E_USERS, readFactors, totpCode, writeFactors } from "./support/two-step";
 
 type Factor = { id: string; factor_type: string; status: string };
@@ -24,7 +27,7 @@ function localStack() {
  * Gives every e2e user one verified authenticator app (TOTP) and saves its key, so specs can
  * pass the code step. A user whose saved key still matches its factor is left as it is.
  */
-export default async function globalSetup() {
+export default async function globalSetup(config: FullConfig) {
   const password = process.env.E2E_PASSWORD;
   if (!password) return; // login() explains what is missing.
   const stack = localStack();
@@ -66,4 +69,5 @@ export default async function globalSetup() {
     saved[email] = { factorId: enrolled.id, secret: enrolled.totp.secret };
   }
   writeFactors(saved);
+  await saveSessions(config.projects[0].use.baseURL ?? "http://localhost:3000", password);
 }

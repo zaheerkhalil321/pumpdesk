@@ -21,7 +21,7 @@ import { US_STATES } from '@/features/company/states';
 import { parseUsAddress } from '@/features/orders/address';
 import type { Coords } from '@/features/places/coords';
 import { reportAction } from '@/lib/action-feedback';
-import { timezoneForState, US_TIMEZONE_OPTIONS } from '@/lib/us-timezones';
+import { DEFAULT_TIMEZONE, timezoneForState, US_TIMEZONE_OPTIONS } from '@/lib/us-timezones';
 
 interface BranchDialogProps {
   open: boolean;
@@ -40,7 +40,7 @@ const valuesOf = (branch: BranchItem | null, isFirst: boolean): BranchFormValues
   city: branch?.city ?? '',
   state: branch?.state ?? 'ME',
   zipCode: branch?.zipCode ?? '',
-  timezone: branch?.timezone ?? timezoneForState(branch?.state ?? 'ME') ?? 'America/New_York',
+  timezone: branch?.timezone ?? timezoneForState(branch?.state ?? 'ME') ?? DEFAULT_TIMEZONE,
   latitude: branch?.latitude ?? null,
   longitude: branch?.longitude ?? null,
   phone: branch?.phone ?? '',
@@ -189,7 +189,7 @@ export function BranchDialog({ open, onOpenChange, branch, isFirst, onSaved }: B
                   render={({ field }) => (
                     <AppSelect
                       id="branch-timezone"
-                      value={field.value ?? 'America/New_York'}
+                      value={field.value ?? DEFAULT_TIMEZONE}
                       onChange={field.onChange}
                       options={[...US_TIMEZONE_OPTIONS]}
                       className="h-10 w-full text-sm"

@@ -3,7 +3,7 @@
 import { formatInTimeZone, getTimezoneOffset } from 'date-fns-tz';
 
 import { useCompanyTimezone } from '@/components/providers/timezone-provider';
-import { useNow } from '@/components/schedule/use-board-clock';
+import { useNow } from '@/hooks/use-now';
 import { timezoneShort } from '@/lib/us-timezones';
 import { cn } from '@/lib/utils';
 

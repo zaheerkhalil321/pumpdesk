@@ -1,13 +1,13 @@
 # PumpDesk status
 
-Last updated: 2026-12-21. Read this before starting work. Update it when something goes live, is finished, or is decided.
+Last updated: 2026-12-26. Read this before starting work. Update it when something goes live, is finished, or is decided.
 Keep it under 50 lines, and only write what the code and git history don't already say. No passwords, keys or customer data.
 
 ## Where things are
 
 | Part | Code | State |
 |---|---|---|
-| Dashboard | this folder, branch `feature/v1-step-4-feedback` | Live at https://pumpdesk-xi.vercel.app |
+| Dashboard | this folder, branch `feature/v1-step-4-feedback` | Live at https://pumpdesk-xi.vercel.app. Newer work in this folder (schedule search over every day, summary line and clock, tickets table, empty pour type, links with an impossible date or a bad contact id no longer break the page, browser tests brought up to date) is not committed or live yet; it needs no database change |
 | Database | `supabase/migrations` | Live up to `0059_growth_limits` |
 | Operator phone app | branch `feature/operator-app`, folder `mobile/` (checked out beside this one as `pumpdesk-operator-app`) | Works in development. Not on the operators' phones: no release build yet |
 
@@ -19,6 +19,7 @@ Keep it under 50 lines, and only write what the code and git history don't alrea
 - `npm run dev` also sends real texts when `.env.local` has Twilio keys.
 - To test without texts, start the server with the Twilio keys empty (`TWILIO_ACCOUNT_SID= npm run dev`). A local production build also needs `TWILIO_DRY_RUN=true`. That setting alone does not stop texts when the keys are there.
 - Going live, committing and pushing each need the user's clear yes, every time.
+- Live has no test operator: the developer's operator login was removed on 2026-12-23. Testing the phone app on live needs a new one.
 
 ## Going live
 

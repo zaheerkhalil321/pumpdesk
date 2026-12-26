@@ -1,6 +1,6 @@
 'use client';
 
-import { Truck, Clock, MapPin, Plus, CheckCheck, CheckCircle2, AlertCircle, HardHat, Zap } from 'lucide-react';
+import { Clock, MapPin, Plus, CheckCheck, CheckCircle2, AlertCircle, HardHat, Zap } from 'lucide-react';
 import * as m from 'motion/react-m';
 import { listItemMotion } from '@/lib/motion';
 import { cn } from '@/lib/utils';
@@ -9,10 +9,14 @@ import { clockFromHour } from '@/features/orders/mappers';
 import { useVolumeUnit } from '@/components/providers/volume-unit-provider';
 import { BookedByBadge } from './booked-by-badge';
 import { BookingLiveBadge } from './booking-live-badge';
+import { pumpDayOf } from './pump-day';
+import { PumpIconTile } from './pump-icon-tile';
 
 interface MobileRigCardViewProps {
   pumps: PumpLane[];
   bookings: ScheduleBooking[];
+  /** The day's jobs before the search and filters, so a hidden job is not read as a free pump. */
+  dayBookings: ScheduleBooking[];
   onBookingClick: (booking: ScheduleBooking) => void;
   onSlotClick: (pumpId: string, hour: number) => void;
   /** The board's timezone, for the crew's live stage on each card. */
@@ -22,6 +26,7 @@ interface MobileRigCardViewProps {
 export function MobileRigCardView({
   pumps,
   bookings,
+  dayBookings,
   onBookingClick,
   onSlotClick,
   timezone,
@@ -32,6 +37,7 @@ export function MobileRigCardView({
       {pumps.map((pump) => {
         const pumpBookings = bookings.filter((b) => b.pumpId === pump.id);
         const hasBookings = pumpBookings.length > 0;
+        const pumpDay = pumpDayOf(pump.id, dayBookings);
 
         return (
           <div
@@ -41,7 +47,7 @@ export function MobileRigCardView({
             {/* ── RIG HEADER CARD ── */}
             <div className="p-3.5 bg-slate-50/70 border-b border-slate-100 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
-                <Truck className="h-5 w-5 text-slate-500 shrink-0" />
+                <PumpIconTile isBusy={pumpDay.isBusy} className="size-9 rounded-lg" />
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-extrabold text-base sm:text-lg text-slate-900 tracking-tight truncate">
@@ -181,7 +187,7 @@ export function MobileRigCardView({
                 /* Empty state for this Rig */
                 <div className="p-3.5 rounded-xl border border-dashed border-slate-200 text-center flex items-center justify-between gap-2">
                   <span className="text-xs text-slate-400 font-medium">
-                    No pours scheduled today
+                    {pumpDay.isBusy ? `No matches (${pumpDay.label})` : 'No pours scheduled'}
                   </span>
                   <button
                     type="button"

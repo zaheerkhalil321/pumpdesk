@@ -133,9 +133,9 @@ export function LoginForm() {
   const isBusy = isSubmitting || isRedirecting || isPasskeyBusy;
 
   return (
-    <AuthTicket stub="Invite only. Ask your admin for access.">
+    <AuthTicket>
       <div className="flex flex-col gap-7">
-        <AuthHeader title="Sign In" />
+        <AuthHeader title="Sign in" />
 
         <form method="post" onSubmit={handleSubmit(onSubmit)} noValidate className="flex flex-col gap-5">
           <AuthFormAlert message={formError} />
@@ -163,7 +163,7 @@ export function LoginForm() {
                 href="/forgot-password"
                 className="text-xs font-medium text-muted-foreground underline decoration-border underline-offset-4 transition-colors hover:text-foreground hover:decoration-foreground"
               >
-                Forgot Password?
+                Forgot password?
               </Link>
             }
           >
@@ -186,13 +186,13 @@ export function LoginForm() {
                   id="rememberMe"
                   checked={field.value}
                   onCheckedChange={field.onChange}
-                  className="focus-visible:ring-0"
+                  className="focus-visible:ring-0 aria-[checked=true]:border-foreground aria-[checked=true]:bg-foreground"
                 />
                 <label
                   htmlFor="rememberMe"
                   className="cursor-pointer select-none text-sm text-muted-foreground"
                 >
-                  Keep Me Signed In On This Device
+                  Keep me signed in
                 </label>
               </div>
             )}
@@ -201,8 +201,8 @@ export function LoginForm() {
           <AuthSubmitButton
             isLoading={isSubmitting || (isRedirecting && !isPasskeyBusy)}
             disabled={isBusy}
-            label="Sign In"
-            loadingLabel="Signing In..."
+            label="Sign in"
+            loadingLabel="Signing in..."
           />
 
           {hasDevicePasskey && (
@@ -225,7 +225,7 @@ export function LoginForm() {
                 ) : (
                   <Fingerprint className="size-4" />
                 )}
-                {isPasskeyBusy ? `Waiting for ${biometricName()}...` : `Sign In with ${biometricName()}`}
+                {isPasskeyBusy ? `Waiting for ${biometricName()}...` : `Sign in with ${biometricName()}`}
               </Button>
 
               {showPasskeyHint && (

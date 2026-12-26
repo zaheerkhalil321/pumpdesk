@@ -16,13 +16,15 @@ interface WeekBoardProps {
   bookings: ScheduleBooking[];
   /** False while the week's jobs are still loading. */
   loaded: boolean;
+  /** A search or filter is on, so an empty day is not a free day. */
+  isFiltered: boolean;
   onBookingClick: (booking: ScheduleBooking) => void;
   /** Called with the day to open: a week earlier or later, or today. */
   onDateChange: (date: Date) => void;
 }
 
 /** The week view: one column per day on wide screens, one stacked section per day on small ones. No hour grid. */
-export function WeekBoard({ date, todayIso, bookings, loaded, onBookingClick, onDateChange }: WeekBoardProps) {
+export function WeekBoard({ date, todayIso, bookings, loaded, isFiltered, onBookingClick, onDateChange }: WeekBoardProps) {
   const { days } = weekRange(date);
   const byDay = groupByDay(bookings, days);
   const first = parseISO(days[0]);
@@ -65,6 +67,7 @@ export function WeekBoard({ date, todayIso, bookings, loaded, onBookingClick, on
             isPast={day < todayIso}
             jobs={byDay[day]}
             loaded={loaded}
+            isFiltered={isFiltered}
             onBookingClick={onBookingClick}
           />
         ))}

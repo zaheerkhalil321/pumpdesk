@@ -5,7 +5,7 @@ import { Check, CheckCheck, Clock, FileText, GripVertical, Moon, TriangleAlert, 
 
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { clockFromHour } from '@/features/orders/mappers';
-import { timezoneShort } from '@/lib/us-timezones';
+import { otherZoneLabel } from '@/lib/us-timezones';
 import { cn } from '@/lib/utils';
 
 import { BookedByBadge } from './booked-by-badge';
@@ -60,8 +60,7 @@ export function TimelineCardContent({
   timeLabel,
   boardTimezone,
 }: TimelineCardContentProps) {
-  const showTzBadge = Boolean(booking.timezone && boardTimezone && booking.timezone !== boardTimezone);
-  const tzBadge = showTzBadge && booking.timezone ? timezoneShort(booking.timezone) : null;
+  const tzBadge = boardTimezone ? otherZoneLabel(booking.timezone, boardTimezone) : null;
   const start = withoutPeriod(clockFromHour(booking.pourHour));
   const end = withoutPeriod(clockFromHour(booking.pourHour + booking.pourHours));
   // The after-midnight card of an overnight order: it began the day before.

@@ -27,6 +27,7 @@ import {
   type HydratedJob,
   type JobRow,
 } from '@/features/orders/mappers';
+import { comingFirst, JOB_SEARCH_LIMIT, toJobMatch, type JobSearchResult } from '@/features/orders/job-search';
 import { orderListArgs, parseOrderList, type OrderListFilters, type OrderListPage } from '@/features/orders/order-list';
 import type { ScheduleBooking } from '@/components/schedule/schedule-types';
 import { dayPartsOf, onBranchBoard } from '@/features/orders/board-day';
@@ -303,6 +304,36 @@ export async function listOrders(filters: OrderListFilters): Promise<OrderListPa
     .map(toOrderItem)
     .sort((a, b) => (place.get(a.jobId) ?? 0) - (place.get(b.jobId) ?? 0));
   return { orders, ...counts };
+}
+
+/**
+ * The schedule's search: jobs of any day, found by the same words as the Orders list. Cancelled ones are
+ * left out, since the board does not show them. Coming jobs are first.
+ */
+export async function findJobs(query: string): Promise<JobSearchResult> {
+  const session = await requireSession();
+  const supabase = await createClient();
+  const { data: answer, error } = await supabase.rpc('list_orders', {
+    ...orderListArgs({ tab: 'all', search: query, sort: 'desc', page: 1 }),
+    // The latest hundred, to pick the coming ones from.
+    p_limit: 100,
+  });
+  if (error) throw error;
+  const { ids, found } = parseOrderList(answer);
+  if (ids.length === 0) return { matches: [], hasMore: false };
+
+  const { data, error: jobsError } = await supabase
+    .from('jobs')
+    .select(JOB_COLUMNS)
+    .in('id', ids)
+    .neq('booking_status', 'cancelled');
+  if (jobsError) throw jobsError;
+  const jobs = comingFirst((data ?? []) as JobRow[], todayIn(session.timezone));
+  const shown = await hydrate(jobs.slice(0, JOB_SEARCH_LIMIT));
+  return {
+    matches: shown.map((job) => toJobMatch(toBooking(job))),
+    hasMore: jobs.length > JOB_SEARCH_LIMIT || found > ids.length,
+  };
 }
 
 /** One order by its number (ORD-1001), or null when it does not exist. */

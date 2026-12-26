@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { ScheduleBoard } from '@/components/schedule/schedule-board';
 import type { PumpLane, ScheduleBooking, ScheduleViewMode } from '@/components/schedule/schedule-types';
 import { boardDay, isInWindow, weekKey } from '@/features/orders/board-day';
+import { isIsoDay } from '@/lib/date';
 
 /** What the board gets worked out here from the loaded weeks; the rest passes straight through. */
 type DerivedProps =
@@ -34,7 +35,7 @@ interface ScheduleDaysProps extends Omit<ComponentProps<typeof ScheduleBoard>, D
   allBranches: { id: string; name: string }[];
 }
 
-const isDate = (value: string | null): value is string => value !== null && /^\d{4}-\d{2}-\d{2}$/.test(value);
+const isDate = (value: string | null): value is string => value !== null && isIsoDay(value);
 const isView = (value: string | null): value is ScheduleViewMode => value === 'day' || value === 'week' || value === 'list';
 
 /**

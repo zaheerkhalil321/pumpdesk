@@ -13,13 +13,14 @@ import {
   X,
   LayoutGrid,
   Table as TableIcon,
+  Truck,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { PageHeader } from '@/components/ui/page-header';
 import { AppSelect } from '@/components/ui/app-select';
-import { Checkbox } from '@/components/ui/checkbox';
 import { toast } from 'sonner';
+import { RowBadge } from '@/components/layout/row-badge';
 import { cn } from '@/lib/utils';
 import { useIsMobile, useIsTablet } from '@/hooks/use-mobile';
 import { getPumpDisplayName } from '@/features/fleet/format';
@@ -70,9 +71,6 @@ export function PumpsDirectory({
     if (!selectedPumpId) return null;
     return pumps.find((p) => p.id === selectedPumpId) || null;
   }, [pumps, selectedPumpId]);
-
-  // Checkbox selection state
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
   const searchInputRef = useRef<HTMLInputElement>(null);
   const maintenanceSectionRef = useRef<HTMLDivElement>(null);
@@ -128,33 +126,6 @@ export function PumpsDirectory({
   const dueSoonCount = useMemo(() => {
     return pumps.filter((p) => p.nextInspection.dueSoon).length;
   }, [pumps]);
-
-  // Checkbox handlers
-  const allSelected =
-    filteredPumps.length > 0 &&
-    filteredPumps.every((p) => selectedIds.has(p.id));
-  const someSelected =
-    filteredPumps.some((p) => selectedIds.has(p.id)) && !allSelected;
-
-  const handleSelectAll = (checked: boolean) => {
-    if (checked) {
-      setSelectedIds(new Set(filteredPumps.map((p) => p.id)));
-    } else {
-      setSelectedIds(new Set());
-    }
-  };
-
-  const handleToggleSelect = (id: string) => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) {
-        next.delete(id);
-      } else {
-        next.add(id);
-      }
-      return next;
-    });
-  };
 
   const handleOpenDetail = (pump: PumpItem, inspection = false) => {
     setIsInspectionMode(inspection);
@@ -458,15 +429,6 @@ export function PumpsDirectory({
             <table className="w-full text-left border-collapse text-xs sm:text-sm">
               <thead>
                 <tr className="border-b border-slate-100 bg-slate-50/70 text-slate-500 font-semibold select-none">
-                  {/* Select All Checkbox */}
-                  <th className="py-3 px-4 w-10">
-                    <Checkbox
-                      aria-label="Select all pumps"
-                      checked={allSelected}
-                      indeterminate={someSelected}
-                      onCheckedChange={handleSelectAll}
-                    />
-                  </th>
                   <th className="py-3 px-4 w-[19%]">Pump</th>
                   <th className="py-3 px-4 w-[17%]">Type &amp; size</th>
                   <th className="py-3 px-4 w-[12%]">Horizontal reach</th>
@@ -479,39 +441,30 @@ export function PumpsDirectory({
 
               <tbody className="divide-y divide-slate-100">
                 {filteredPumps.map((pump) => {
-                  const isChecked = selectedIds.has(pump.id);
-
                   return (
                     <tr
                       key={pump.id}
                       onClick={() => handleOpenDetail(pump, false)}
-                      className={cn(
-                        'hover:bg-slate-50/80 transition-colors group cursor-pointer',
-                        isChecked ? 'bg-slate-50/60' : ''
-                      )}
+                      className="hover:bg-slate-50/80 transition-colors group cursor-pointer"
                     >
-                      {/* 1. Checkbox */}
-                      <td className="py-3.5 px-4" onClick={(e) => e.stopPropagation()}>
-                        <Checkbox
-                          aria-label={`Select ${pump.unitNumber}`}
-                          checked={isChecked}
-                          onCheckedChange={() => handleToggleSelect(pump.id)}
-                        />
-                      </td>
-
-                      {/* 2. Pump Name & Make (Matching Typography) */}
+                      {/* Pump Name & Make (Matching Typography) */}
                       <td className="py-3.5 px-4">
-                        <div className="flex flex-col min-w-0">
-                          <span className="font-semibold text-slate-900 group-hover:text-brand underline underline-offset-2 transition-colors truncate text-xs sm:text-sm">
-                            {getPumpDisplayName(pump)}
-                          </span>
-                          <span className="text-[11px] text-slate-500 mt-0.5 truncate">
-                            {pump.make}
-                          </span>
+                        <div className="flex items-center gap-3">
+                          <RowBadge>
+                            <Truck className="size-4.5" />
+                          </RowBadge>
+                          <div className="flex flex-col min-w-0">
+                            <span className="font-semibold text-slate-900 group-hover:text-brand underline underline-offset-2 transition-colors truncate text-xs sm:text-sm">
+                              {getPumpDisplayName(pump)}
+                            </span>
+                            <span className="text-[11px] text-slate-500 mt-0.5 truncate">
+                              {pump.make}
+                            </span>
+                          </div>
                         </div>
                       </td>
 
-                      {/* 3. Type & size */}
+                      {/* Type & size */}
                       <td className="py-3.5 px-4 font-normal text-slate-700 whitespace-nowrap text-xs sm:text-sm">
                         <span>{pump.typeLabel}</span>
                       </td>
@@ -521,7 +474,7 @@ export function PumpsDirectory({
                         {pump.horizontalReach ? <span>{pump.horizontalReach} ft</span> : <span className="text-slate-400">Not set</span>}
                       </td>
 
-                      {/* 4. Default operator */}
+                      {/* Default operator */}
                       <td className="py-3.5 px-4 whitespace-nowrap">
                         <div className="flex flex-col items-start">
                           <span className="font-semibold text-slate-900 group-hover:text-brand transition-colors text-xs sm:text-sm">
@@ -535,7 +488,7 @@ export function PumpsDirectory({
                         </div>
                       </td>
 
-                      {/* 5. Today Availability */}
+                      {/* Today Availability */}
                       <td className="py-3.5 px-4 whitespace-nowrap">
                         {pump.todayStatus.type === 'booked' ? (
                           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-teal-50 text-teal-800 border border-teal-200/70 shadow-2xs">
@@ -555,7 +508,7 @@ export function PumpsDirectory({
                         )}
                       </td>
 
-                      {/* 6. Next inspection */}
+                      {/* Next inspection */}
                       <td className="py-3.5 px-4 whitespace-nowrap">
                         <div className="flex flex-col items-start">
                           <span className="text-xs sm:text-sm text-slate-700">{pump.nextInspection.date}</span>
@@ -567,7 +520,7 @@ export function PumpsDirectory({
                         </div>
                       </td>
 
-                      {/* 7. Actions */}
+                      {/* Actions */}
                       <td className="py-3.5 px-4 text-right pr-6 whitespace-nowrap">
                         <ChevronRight className="h-4 w-4 text-slate-400 group-hover:text-brand group-hover:translate-x-0.5 transition-all inline-block" />
                       </td>

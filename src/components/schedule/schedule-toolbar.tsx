@@ -6,8 +6,6 @@ import {
   ChevronRight,
   Calendar as CalendarIcon,
   SlidersHorizontal,
-  Search,
-  X,
 } from "lucide-react";
 import { formatInTimeZone } from "date-fns-tz";
 import { addDays, subDays } from "date-fns";
@@ -15,19 +13,25 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Calendar } from "@/components/ui/calendar";
 import { ActivePill } from "@/components/ui/active-pill";
 import { AppSelect } from "@/components/ui/app-select";
-import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { PumpLane, ScheduleViewMode } from "./schedule-types";
 import { MobileFilterSheet } from "./mobile-filter-sheet";
 import { ScheduleDateHeader } from "./schedule-date-header";
+import { ScheduleDaySummary } from "./schedule-day-summary";
+import { ScheduleSearch } from "./schedule-search";
+import type { JobMatch } from "@/features/orders/job-search";
 import type { DayCounts } from "@/features/orders/types";
 import { useCompanyTimezone } from "@/components/providers/timezone-provider";
 import { timezoneName, timezoneShort } from "@/lib/us-timezones";
-import { useNow } from "@/components/schedule/use-board-clock";
 
 
 interface ScheduleToolbarProps {
   currentDate: Date;
+  /** The day shown and today, both yyyy-MM-dd in the board's timezone. */
+  date: string;
+  todayIso: string;
+  /** The shown day's jobs are still loading. */
+  isLoading: boolean;
   onDateChange: (date: Date) => void;
   /** Orders per day around the shown day, for the calendar. */
   dayCounts: DayCounts;
@@ -44,8 +48,10 @@ interface ScheduleToolbarProps {
   onSelectPump: (pumpId: string) => void;
   selectedOperator: string;
   onSelectOperator: (operator: string) => void;
-  searchQuery?: string;
-  onSearchChange?: (query: string) => void;
+  searchQuery: string;
+  onSearchChange: (query: string) => void;
+  /** A job found by the search, on any day, was picked. */
+  onPickJob: (match: JobMatch) => void;
   /** Active timezone of the board (selected branch's timezone, or company HQ timezone). */
   timezone?: string;
   /** Active branches for multi-branch switching. */
@@ -56,6 +62,9 @@ interface ScheduleToolbarProps {
 
 export function ScheduleToolbar({
   currentDate,
+  date,
+  todayIso,
+  isLoading,
   onDateChange,
   dayCounts,
   bookingCount,
@@ -70,8 +79,9 @@ export function ScheduleToolbar({
   onSelectPump,
   selectedOperator,
   onSelectOperator,
-  searchQuery = "",
+  searchQuery,
   onSearchChange,
+  onPickJob,
   timezone: timezoneProp,
   branches = [],
   selectedBranchId = "all",
@@ -79,7 +89,6 @@ export function ScheduleToolbar({
 }: ScheduleToolbarProps) {
   const companyTimezone = useCompanyTimezone();
   const timezone = timezoneProp ?? companyTimezone;
-  const now = useNow();
   // One id per toolbar, so each toggle's highlight slides only within its own buttons.
   const pillId = useId();
   const [isMobileCalendarOpen, setIsMobileCalendarOpen] = useState(false);
@@ -107,7 +116,7 @@ export function ScheduleToolbar({
   const handleResetFilters = () => {
     onSelectPump("all");
     onSelectOperator("all");
-    onSearchChange?.("");
+    onSearchChange("");
   };
 
   return (
@@ -280,71 +289,23 @@ export function ScheduleToolbar({
           className="self-start min-[1400px]:hidden"
         />
 
-
-        {/* Booking count and dispatch health */}
-        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 font-normal pl-0.5">
-          <span>
-            {bookingCount === 0
-              ? "No bookings for this day"
-              : `${bookingCount} ${bookingCount === 1 ? "booking" : "bookings"} scheduled`}
-          </span>
-
-          <span className="text-slate-300">•</span>
-          <span className="text-[11px] font-medium text-slate-500">
-            {timezoneName(timezone)}
-            {/* The board's clock: the picked branch's time, or the company's for all branches */}
-            {now !== null && (
-              <span className="tabular-nums before:mx-1 before:text-slate-300 before:content-['·']">
-                {formatInTimeZone(now, timezone, "h:mm a")}
-              </span>
-            )}
-          </span>
-
-          {bookingCount > 0 && (
-            <>
-              <span className="text-slate-300">•</span>
-              {dispatchedCount > 0 && (
-                <span className="inline-flex items-center gap-1 font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-1.5 py-0.2 rounded text-[11px]">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                  {dispatchedCount} dispatched
-                </span>
-              )}
-              {draftCount > 0 && (
-                <span className="inline-flex items-center gap-1 font-semibold text-amber-800 bg-amber-50 border border-amber-200/80 px-1.5 py-0.2 rounded text-[11px]">
-                  <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" />
-                  {draftCount} draft
-                </span>
-              )}
-              {needsOperatorCount > 0 && (
-                <span className="inline-flex items-center gap-1 font-semibold text-rose-700 bg-rose-50 border border-rose-200/80 px-1.5 py-0.2 rounded text-[11px]">
-                  <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />
-                  {needsOperatorCount} needs operator
-                </span>
-              )}
-            </>
-          )}
-        </div>
+        <ScheduleDaySummary
+          date={date}
+          todayIso={todayIso}
+          isWeek={viewMode === "week"}
+          isLoading={isLoading}
+          isFiltered={activeFilterCount > 0}
+          timezone={timezone}
+          jobCount={bookingCount}
+          dispatchedCount={dispatchedCount}
+          draftCount={draftCount}
+          needsOperatorCount={needsOperatorCount}
+        />
 
         {/* Search, view and filters in one bar, like Orders and Customers */}
         <div className="bg-white p-2.5 rounded-xl border border-slate-200/90 shadow-2xs flex flex-wrap items-center gap-3">
-          <div className="relative flex-1 min-w-[220px] group">
-            <Search className="h-4 w-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none group-focus-within:text-brand transition-colors" />
-            <Input
-              value={searchQuery}
-              onChange={(e) => onSearchChange?.(e.target.value)}
-              placeholder="Search orders, customers, or job sites"
-              className="pl-9.5 pr-9 h-10 text-xs sm:text-sm bg-slate-50/50 border-slate-200 focus-visible:bg-white focus-visible:border-brand outline-none rounded-lg shadow-none transition-all placeholder:text-slate-400"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => onSearchChange?.("")}
-                className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
-                title="Clear search"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
+          <div className="min-w-[220px] flex-1">
+            <ScheduleSearch value={searchQuery} onChange={onSearchChange} onPick={onPickJob} todayIso={todayIso} />
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
@@ -438,7 +399,12 @@ export function ScheduleToolbar({
       isOpen={isMobileFilterOpen}
       onOpenChange={setIsMobileFilterOpen}
       searchQuery={searchQuery}
-      onSearchChange={onSearchChange || (() => {})}
+      onSearchChange={onSearchChange}
+      onPickJob={(match) => {
+        setIsMobileFilterOpen(false);
+        onPickJob(match);
+      }}
+      todayIso={todayIso}
       pumps={pumps}
       selectedPumpId={selectedPumpId}
       onSelectPump={onSelectPump}

@@ -1,34 +1,50 @@
-import { expect, type Page } from "@playwright/test";
+import { chromium, expect, type BrowserContext, type Page } from "@playwright/test";
 
-import { readFactors, totpCode } from "./two-step";
+import { E2E_USERS, readFactors, readSessions, totpCode, writeSessions } from "./two-step";
 
-/**
- * Signs in with the seeded password, then passes the code step with the key from global-setup.
- * When a parallel test passes the code step for the same user, Supabase ends this
- * password-only session, so the whole sign-in is tried again.
- */
-export async function login(page: Page, email: string) {
-  const password = process.env.E2E_PASSWORD ?? "";
-  if (!password) throw new Error("Set E2E_PASSWORD (the seeded local test password).");
+/** Signs in as a real person would: the seeded password, then the code from the authenticator app. */
+async function signIn(page: Page, email: string, password: string) {
   const factor = readFactors()[email];
   if (!factor) throw new Error(`No authenticator key for ${email}. Add the user to E2E_USERS in support/two-step.ts.`);
 
-  for (let attempt = 1; ; attempt++) {
-    await page.context().clearCookies();
-    await page.goto("/login");
-    await page.getByPlaceholder("you@company.com").fill(email);
-    await page.locator('input[type="password"]').fill(password);
-    await page.getByRole("button", { name: "Sign In" }).click();
-    await page.waitForURL("**/mfa");
-    await expect(page.getByRole("heading", { name: "Enter Your Code" })).toBeVisible();
-    await page.getByLabel("6-Digit Code").fill(totpCode(factor.secret));
-    await page.getByRole("button", { name: "Verify" }).click();
+  await page.goto("/login");
+  await page.getByPlaceholder("you@company.com").fill(email);
+  await page.locator('input[type="password"]').fill(password);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.waitForURL("**/mfa");
+  await expect(page.getByRole("heading", { name: "Enter Your Code" })).toBeVisible();
+  await page.getByLabel("6-Digit Code").fill(totpCode(factor.secret));
+  await page.getByRole("button", { name: "Verify" }).click();
 
-    const passed = await page
-      .waitForURL("**/schedule", { timeout: 10_000 })
-      .then(() => true)
-      .catch(() => false);
-    if (passed) return;
-    if (attempt === 3) throw new Error(`Code step failed 3 times for ${email}.`);
-  }
+  // A device that can use Touch ID is offered it once, right after the code.
+  const offer = page.getByRole("button", { name: "Not now" });
+  await expect(offer.or(page.getByRole("heading", { name: "Schedule" }))).toBeVisible({ timeout: 15_000 });
+  if (await offer.isVisible()) await offer.click();
+  await page.waitForURL("**/schedule");
+}
+
+/** Signs every e2e user in once, before the specs, and keeps the sessions for login(). */
+export async function saveSessions(baseURL: string, password: string) {
+  const browser = await chromium.launch();
+  const sessions: ReturnType<typeof readSessions> = {};
+  await Promise.all(
+    [...new Set(E2E_USERS)].map(async (email) => {
+      const context = await browser.newContext({ baseURL });
+      await signIn(await context.newPage(), email, password);
+      sessions[email] = await context.cookies();
+    }),
+  );
+  await browser.close();
+  writeSessions(sessions);
+}
+
+/** Opens the schedule as this user, with the session made in global-setup. */
+export async function login(page: Page, email: string) {
+  const cookies = readSessions()[email];
+  if (!cookies) throw new Error(`No session for ${email}. Set E2E_PASSWORD (the seeded local test password).`);
+  const context: BrowserContext = page.context();
+  await context.clearCookies();
+  await context.addCookies(cookies);
+  await page.goto("/schedule");
+  await page.waitForURL("**/schedule");
 }

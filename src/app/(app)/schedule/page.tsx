@@ -12,6 +12,7 @@ import {
   listScheduleWindow,
   listUnassignedJobs,
 } from '@/features/orders/server/queries';
+import { isIsoDay } from '@/lib/date';
 import { requireSession } from '@/server/session';
 
 /**
@@ -37,7 +38,7 @@ export default async function SchedulePage({
   const boardTimezone = chosenBranch?.timezone ?? session.timezone;
 
   const requested = typeof params.date === 'string' ? params.date : '';
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(requested) ? requested : todayIn(boardTimezone);
+  const date = isIsoDay(requested) ? requested : todayIn(boardTimezone);
   const window = scheduleWindowFor(date);
   const countsRange = windowCountsRange(window);
 

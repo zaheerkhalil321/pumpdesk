@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { AppSelect } from "@/components/ui/app-select";
 import { toast } from "sonner";
 import { readScheduleReturn, scheduleHref } from "@/lib/schedule-return";
+import { isIsoDay } from "@/lib/date";
 import { cn } from "@/lib/utils";
 import { createOrder, updateOrder } from "@/features/orders/server/actions";
 import { clashTimeLabel, findOverlap } from "@/features/orders/conflicts";
@@ -311,7 +312,7 @@ export function OrderForm({ options, todayIso, order, onClose }: OrderFormProps)
           jobContact: options.customers.find((c) => c.id === paramCustomerId)?.contacts[0]?.name ?? "",
           jobSite: initialJobSite,
           jobName: "",
-          date: paramDate && /^\d{4}-\d{2}-\d{2}$/.test(paramDate) ? paramDate : todayIso,
+          date: paramDate && isIsoDay(paramDate) ? paramDate : todayIso,
           pourTime: initialPourTime,
           arriveBy: initialCalculatedTimes.arriveBy,
           estimatedFinish: initialCalculatedTimes.estimatedFinish,

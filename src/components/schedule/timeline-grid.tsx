@@ -5,7 +5,6 @@ import { DndContext, DragOverlay, pointerWithin, type DragEndEvent, type DragMov
 import {
   ChevronLeft,
   ChevronRight,
-  Truck,
   Plus,
 } from 'lucide-react';
 import { DraggableCard, DroppableLane, useTimelineSensors } from './timeline-dnd';
@@ -17,11 +16,13 @@ import { findOverlap, pourHourForSlot } from '@/features/orders/conflicts';
 import { formatDuration, PREP_MINUTES } from '@/features/orders/duration';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { TimelineCardContent } from './timeline-card-content';
+import { pumpDayOf } from './pump-day';
+import { PumpIconTile } from './pump-icon-tile';
 import { boardNowIn, liveStateOf, progressStepOf, stageLabelOf, stageToneOf } from './live-status';
 import { useBoardClock } from './use-board-clock';
 import { useVolumeUnit } from '@/components/providers/volume-unit-provider';
 import { formatInTimeZone } from 'date-fns-tz';
-import { timezoneName, timezoneShort } from '@/lib/us-timezones';
+import { otherZoneLabel, timezoneName } from '@/lib/us-timezones';
 
 /** "7:00 - 10:00 AM": a span between two hours, shortened when both are in the same half of the day. */
 function hourRangeLabel(startHour: number, endHour: number): string {
@@ -197,11 +198,11 @@ function StripLabel({
 }) {
   return (
     <div
-      className={cn('flex shrink-0 flex-col items-center justify-center overflow-hidden px-0.5 text-center', HATCH, STRIP_BASIS[percent], className)}
+      className={cn('flex shrink-0 flex-col items-center justify-center overflow-hidden px-px text-center', HATCH, STRIP_BASIS[percent], className)}
       title={`${kind} ${range}`}
     >
-      {hours >= 0.4 && <span className="text-[10.5px] font-bold leading-tight text-slate-700">{kind}</span>}
-      {hours >= 0.45 && <span className="text-[9.5px] font-medium leading-tight text-slate-600">{range.replace(' - ', '–').replace(/ (AM|PM)$/, '')}</span>}
+      {hours >= 0.4 && <span className="text-[11px] font-extrabold leading-tight text-slate-900">{kind}</span>}
+      {hours >= 0.45 && <span className="text-[9.5px] font-bold leading-tight tracking-tight text-slate-700">{range.replace(' - ', '–').replace(/ (AM|PM)$/, '')}</span>}
     </div>
   );
 }
@@ -310,8 +311,12 @@ interface TimelineGridProps {
   timezone: string;
   /** Each pump's branch timezone, when it differs from the board's: its lane's "now" line follows it. */
   laneTimezones?: Record<string, string>;
+  /** A job picked in the search: the board scrolls sideways to its card. */
+  focusJob?: { id: string } | null;
   pumps: PumpLane[];
   bookings: ScheduleBooking[];
+  /** Every job of the day, also those a search or filter hides: each pump's day total counts them all. */
+  dayBookings: ScheduleBooking[];
   /** The next day's pours on this day's hours past midnight (24+): a late card that runs into one shows the overlap. */
   nextDayBookings?: ScheduleBooking[];
   onSlotClick: (pumpId: string, hour: number) => void;
@@ -327,8 +332,10 @@ export function TimelineGrid({
   date,
   timezone,
   laneTimezones,
+  focusJob = null,
   pumps,
   bookings,
+  dayBookings,
   nextDayBookings = [],
   onSlotClick,
   onBookingClick,
@@ -383,6 +390,17 @@ export function TimelineGrid({
       if (rafId) window.cancelAnimationFrame(rafId);
     };
   }, [date]);
+
+  // After the scroll above, so the picked job wins over the remembered place.
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    const card = focusJob && el?.querySelector<HTMLElement>(`[data-booking-id="${CSS.escape(focusJob.id)}"]`);
+    if (!el || !card) return;
+    const labelWidth = el.querySelector<HTMLElement>('[data-lane-label]')?.offsetWidth ?? 0;
+    // The hour before the job stays in view, with its prep.
+    const before = (el.scrollWidth - labelWidth) / TIMELINE_HOURS.length;
+    el.scrollLeft += card.getBoundingClientRect().left - el.getBoundingClientRect().left - labelWidth - before;
+  }, [focusJob, date]);
 
   // ── Dragging a card (mouse, or hold-then-drag on a tablet) ──
   const dndId = useId();
@@ -493,8 +511,10 @@ export function TimelineGrid({
               const pumpBookings = bookings.filter((b) => b.pumpId === pump.id);
               // A pump in another branch's zone: its lane shows that zone's clock, like its cards.
               const laneZone = laneTimezones?.[pump.id];
+              const laneZoneLabel = otherZoneLabel(laneZone, timezone);
               const laneNow = now && now.at !== undefined && laneZone && laneZone !== timezone ? boardNowIn(laneZone, now.at) : now;
               const { ordered, trackOf, tracks } = assignTracks(pumpBookings);
+              const pumpDay = pumpDayOf(pump.id, dayBookings);
 
               return (
                 <div
@@ -506,7 +526,7 @@ export function TimelineGrid({
                 >
                   {/* Left Column: Pump Specs (Frozen Left) */}
                   <div className="w-[110px] sm:w-[180px] shrink-0 px-2 sm:px-3 py-3 border-r border-slate-200 bg-white group-hover:bg-slate-50/60 sticky left-0 z-20 flex items-center gap-1.5 sm:gap-2.5 transition-colors shadow-[2px_0_4px_-2px_rgba(0,0,0,0.03)]">
-                    <Truck className="h-4 w-4 sm:h-5 sm:w-5 text-slate-500 shrink-0" />
+                    <PumpIconTile isBusy={pumpDay.isBusy} />
 
                     <div className="min-w-0 flex-1">
                       <p className="font-bold text-sm text-slate-900 truncate tracking-tight">
@@ -518,6 +538,15 @@ export function TimelineGrid({
                       >
                         {pump.name}
                       </p>
+                      <p
+                        className={cn(
+                          'mt-0.5 truncate text-[11px] tabular-nums',
+                          pumpDay.isBusy ? 'font-semibold text-brand' : 'font-medium text-slate-500',
+                        )}
+                      >
+                        {pumpDay.label}
+                        {pumpDay.volume > 0 && <span className="hidden sm:inline"> · {volume.short(pumpDay.volume)}</span>}
+                      </p>
                       {/* Another branch's truck, here for this branch's jobs: say whose it is */}
                       {pump.sharedFrom && (
                         <p className="mt-0.5 truncate text-[10.5px] font-medium text-slate-400" title={`Default branch: ${pump.sharedFrom}`}>
@@ -525,13 +554,13 @@ export function TimelineGrid({
                         </p>
                       )}
                       {/* A pump in another zone: its yard's clock, since its cards run on that time */}
-                      {laneZone && laneZone !== timezone && now?.at !== undefined && (
+                      {laneZone && laneZoneLabel && now?.at !== undefined && (
                         <p
                           className="mt-0.5 truncate text-[11px] font-medium tabular-nums text-slate-500"
                           title={`${timezoneName(laneZone)}: this pump's jobs run on this clock`}
                         >
                           {formatInTimeZone(now.at, laneZone, 'h:mm a')}{' '}
-                          <span className="font-semibold text-orange-600">{timezoneShort(laneZone)}</span>
+                          <span className="font-semibold text-orange-600">{laneZoneLabel}</span>
                         </p>
                       )}
                     </div>

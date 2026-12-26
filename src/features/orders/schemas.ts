@@ -1,7 +1,9 @@
 import { z } from 'zod';
 
 import { MAX_COUNT_QUANTITY, MAX_LENGTH_QUANTITY } from '@/features/orders/extra-items';
+import { JOB_SEARCH_MAX, JOB_SEARCH_MIN } from '@/features/orders/job-search';
 import { optionalCoordsFields } from '@/features/places/coords';
+import { isIsoDay } from '@/lib/date';
 
 /** Shared by the order forms and the Server Actions. Times are what the forms show, e.g. "7:30 AM". */
 
@@ -12,7 +14,7 @@ const clock = z
   .trim()
   .regex(/^(0?[1-9]|1[0-2]):[0-5]\d\s?(AM|PM)$/i, 'Use a time like 7:30 AM');
 
-const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Pick a date');
+const isoDate = z.string().refine(isIsoDay, 'Pick a date');
 
 /** Optional text: empty becomes null, so an update can clear it. */
 function text(max: number) {
@@ -154,6 +156,9 @@ export const driveTimeSchema = z.object({
   /** The operator on the order. Their home yard is where the drive starts when the job is not linked. */
   operatorId: uuid.optional(),
 });
+
+/** What the schedule's search looks for, on every day. */
+export const jobSearchSchema = z.object({ query: z.string().trim().min(JOB_SEARCH_MIN).max(JOB_SEARCH_MAX) });
 
 /** One operator, to list the jobs they are on. */
 export const operatorJobsSchema = z.object({ id: uuid });

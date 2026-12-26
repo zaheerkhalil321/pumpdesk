@@ -8,7 +8,9 @@ import {
 import { ModalCloseButton } from '@/components/ui/modal-close-button';
 import { Button } from '@/components/ui/button';
 import { AppSelect } from '@/components/ui/app-select';
-import { Search, X, SlidersHorizontal, Check, RotateCcw } from 'lucide-react';
+import type { JobMatch } from '@/features/orders/job-search';
+import { SlidersHorizontal, Check, RotateCcw } from 'lucide-react';
+import { ScheduleSearch } from './schedule-search';
 import { PumpLane } from './schedule-types';
 
 interface MobileFilterSheetProps {
@@ -16,6 +18,9 @@ interface MobileFilterSheetProps {
   onOpenChange: (open: boolean) => void;
   searchQuery: string;
   onSearchChange: (query: string) => void;
+  /** A job found by the search, on any day, was picked. */
+  onPickJob: (match: JobMatch) => void;
+  todayIso: string;
   pumps: PumpLane[];
   selectedPumpId: string;
   onSelectPump: (pumpId: string) => void;
@@ -31,6 +36,8 @@ export function MobileFilterSheet({
   onOpenChange,
   searchQuery,
   onSearchChange,
+  onPickJob,
+  todayIso,
   pumps,
   selectedPumpId,
   onSelectPump,
@@ -83,28 +90,8 @@ export function MobileFilterSheet({
         <div className="p-4 space-y-4 overflow-y-auto">
           {/* 1. Search Query */}
           <div>
-            <label className="text-xs font-semibold text-slate-700 block mb-1.5">
-              Search Jobs
-            </label>
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => onSearchChange(e.target.value)}
-                placeholder="Search order #, customer, address..."
-                className="w-full h-10 pl-9 pr-3 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-brand shadow-2xs"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => onSearchChange('')}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </div>
+            <p className="mb-1.5 text-xs font-semibold text-slate-700">Search Jobs</p>
+            <ScheduleSearch value={searchQuery} onChange={onSearchChange} onPick={onPickJob} todayIso={todayIso} isInline />
           </div>
 
           {/* 2. Pump Selection */}

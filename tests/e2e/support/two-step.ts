@@ -3,6 +3,8 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import type { Cookie } from "@playwright/test";
+
 /**
  * Every dashboard user must pass two-step sign-in. global-setup gives each seeded e2e user an
  * authenticator app and keeps its key here, so login() can make a code like a phone would.
@@ -19,6 +21,18 @@ export function readFactors(): Record<string, StoredFactor> {
 
 export function writeFactors(factors: Record<string, StoredFactor>) {
   writeFileSync(SECRETS_FILE, JSON.stringify(factors, null, 2), { mode: 0o600 });
+}
+
+const SESSIONS_FILE = path.join(tmpdir(), "pumpdesk-e2e-sessions.json");
+
+/** Signed-in cookies by email, made once per run. */
+export function readSessions(): Record<string, Cookie[]> {
+  if (!existsSync(SESSIONS_FILE)) return {};
+  return JSON.parse(readFileSync(SESSIONS_FILE, "utf8")) as Record<string, Cookie[]>;
+}
+
+export function writeSessions(sessions: Record<string, Cookie[]>) {
+  writeFileSync(SESSIONS_FILE, JSON.stringify(sessions), { mode: 0o600 });
 }
 
 function base32Decode(input: string): Buffer {

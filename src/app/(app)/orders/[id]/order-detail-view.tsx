@@ -52,7 +52,7 @@ import { useVolumeUnit } from '@/components/providers/volume-unit-provider';
 import type { OrderDelivery } from '@/features/notifications/events';
 import { ORDER_STATUS_STYLE } from '@/features/orders/statuses';
 import { formatExtraItem } from '@/features/orders/extra-items';
-import { timezoneShort } from '@/lib/us-timezones';
+import { otherZoneLabel } from '@/lib/us-timezones';
 
 interface OrderDetailViewProps {
   order: FullOrderData;
@@ -80,7 +80,7 @@ export function OrderDetailView({
   const router = useRouter();
   const searchParams = useSearchParams();
   // An order in another branch's zone: its times are that zone's local time, so say which.
-  const zoneLabel = order.timezone && order.timezone !== timezone ? timezoneShort(order.timezone) : null;
+  const zoneLabel = otherZoneLabel(order.timezone, timezone);
   const [isSaving, startSaving] = useTransition();
   const { isEditing, openEdit, closeEdit } = useEditInUrl();
   const [isCancelOpen, setIsCancelOpen] = useState(false);

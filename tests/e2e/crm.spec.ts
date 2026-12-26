@@ -8,8 +8,16 @@ const MIDCOAST_CUSTOMER_ID = "e1000000-0000-4000-8000-000000000101";
 async function openCustomer(page: Page, name: string) {
   await page.goto("/customers");
   await page.getByText(name, { exact: true }).first().click();
-  await page.getByRole("link", { name: "View details" }).click();
   await page.waitForURL(/\/customers\/[0-9a-f-]{36}$/);
+}
+
+/** The box of one saved site in the customer's Contacts & sites tab: the innermost one with its name and button. */
+function siteCard(page: Page, name: string) {
+  return page
+    .locator("div")
+    .filter({ hasText: name })
+    .filter({ has: page.getByRole("button", { name: "Edit site" }) })
+    .last();
 }
 
 test.describe("CRM: customers", () => {
@@ -23,7 +31,7 @@ test.describe("CRM: customers", () => {
     await page.getByPlaceholder("e.g. John Doe").fill("Nora Fields");
     await page.getByPlaceholder("(207) 555-0188").fill("2075550188");
     await page.getByRole("button", { name: "Add customer" }).click();
-    await expect(page.getByText("Customer account created")).toBeVisible();
+    await expect(page.getByText("Customer added")).toBeVisible();
     await expect(page.getByText(name, { exact: true }).first()).toBeVisible();
 
     await openCustomer(page, name);
@@ -31,13 +39,13 @@ test.describe("CRM: customers", () => {
     const dialog = page.getByRole("dialog");
     await dialog.locator("input").first().fill(`${name} Renamed`);
     await dialog.getByRole("button", { name: "Save changes" }).click();
-    await expect(page.getByText("Customer details updated")).toBeVisible();
+    await expect(page.getByText("Customer saved")).toBeVisible();
     await expect(page.getByRole("heading", { level: 1, name: `${name} Renamed` })).toBeVisible();
 
     await page.getByRole("button", { name: /Edit/ }).first().click();
     await page.getByRole("dialog").getByRole("switch", { name: "Customer is active" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Save changes" }).click();
-    await expect(page.getByText("Customer details updated")).toBeVisible();
+    await expect(page.getByText("Customer saved")).toBeVisible();
     await expect(page.getByText("Inactive").first()).toBeVisible();
   });
 
@@ -55,9 +63,9 @@ test.describe("CRM: customers", () => {
       const dialog = page.getByRole("dialog");
       await dialog.locator("input[type='email']").fill(`tab${tier.toLowerCase()}@granite.example`);
       await dialog.getByRole("button", { name: "Save changes" }).click();
-      if (tier === "A") await expect(page.getByText("Customer details updated")).toBeVisible();
+      if (tier === "A") await expect(page.getByText("Customer saved")).toBeVisible();
     }
-    await expect(b.getByText(/Someone else changed this customer/)).toBeVisible();
+    await expect(b.getByText(/Someone else changed this/)).toBeVisible();
     await context.close();
   });
 
@@ -67,7 +75,7 @@ test.describe("CRM: customers", () => {
     await expect(page.getByText("Lakeshore Builders").first()).toBeVisible();
     await expect(page.getByText("Accurate Concrete")).toHaveCount(0);
     await page.goto(`/customers/${MIDCOAST_CUSTOMER_ID}`);
-    await expect(page.getByText(/could not be found/i)).toBeVisible();
+    await expect(page.getByRole("heading", { name: "We could not find that" })).toBeVisible();
   });
 
   test("read_only can read but saves are refused", async ({ page }) => {
@@ -84,6 +92,7 @@ test.describe("CRM: customers", () => {
     await login(page, "dispatcher@midcoast.test");
     await openCustomer(page, "Accurate Concrete");
 
+    await page.getByRole("button", { name: /Contacts & sites/ }).click();
     await page.getByRole("button", { name: "Add site" }).first().click();
     const add = page.getByRole("dialog");
     await add.getByPlaceholder("e.g. Rockland Medical Plaza").fill(site);
@@ -92,14 +101,14 @@ test.describe("CRM: customers", () => {
     await add.getByRole("button", { name: "Add job site" }).click();
     await expect(page.getByText("Job site added")).toBeVisible();
 
-    await page.getByRole("button", { name: new RegExp(site) }).first().click();
+    await siteCard(page, site).getByRole("button", { name: "Edit site" }).click();
     const edit = page.getByRole("dialog");
     await edit.locator("input").first().fill(`${site} v2`);
     await edit.getByRole("button", { name: "Save site" }).click();
     await expect(page.getByText("Job site updated")).toBeVisible();
     await expect(page.getByText(`${site} v2`).first()).toBeVisible();
 
-    await page.getByRole("button", { name: new RegExp(`${site} v2`) }).first().click();
+    await siteCard(page, `${site} v2`).getByRole("button", { name: "Edit site" }).click();
     await page.getByRole("button", { name: "Delete site" }).click();
     await expect(page.getByText("Job site deleted")).toBeVisible();
     await expect(page.getByText(`${site} v2`)).toHaveCount(0);
@@ -117,7 +126,7 @@ test.describe("CRM: contacts", () => {
     await add.getByPlaceholder("Alex", { exact: true }).fill(first);
     await add.getByPlaceholder("Morgan", { exact: true }).fill("Tester");
     await add.getByPlaceholder("(207) 555-0100").fill("2075550177");
-    await add.getByPlaceholder("alex@accurate.example").fill("e2e@test.example");
+    await add.getByLabel(/Email address/).fill("e2e@test.example");
     await add.getByRole("button", { name: "Save contact" }).click();
     await expect(page.getByText(/Contact created/)).toBeVisible();
 

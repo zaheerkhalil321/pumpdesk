@@ -15,11 +15,13 @@ interface WeekDayColumnProps {
   isPast: boolean;
   jobs: ScheduleBooking[];
   loaded: boolean;
+  /** A search or filter is on, so an empty column does not mean a free day. */
+  isFiltered: boolean;
   onBookingClick: (booking: ScheduleBooking) => void;
 }
 
 /** One day of the week view: a round date, the weekday and the day's yards, a job count chip, then the jobs. */
-export function WeekDayColumn({ day, isToday, isPast, jobs, loaded, onBookingClick }: WeekDayColumnProps) {
+export function WeekDayColumn({ day, isToday, isPast, jobs, loaded, isFiltered, onBookingClick }: WeekDayColumnProps) {
   const volume = useVolumeUnit();
   const date = parseISO(day);
   const yards = jobs.reduce((sum, job) => sum + (job.volumeYards > 0 ? job.volumeYards : 0), 0);
@@ -40,7 +42,7 @@ export function WeekDayColumn({ day, isToday, isPast, jobs, loaded, onBookingCli
             {isToday ? 'Today' : format(date, 'EEE')}
           </p>
           <p className="truncate text-[11px] text-muted-foreground">
-            {jobs.length === 0 ? 'No jobs' : yards > 0 ? volume.short(yards) : format(date, 'MMM d')}
+            {jobs.length === 0 ? (isFiltered ? 'No matches' : 'No jobs') : yards > 0 ? volume.short(yards) : format(date, 'MMM d')}
           </p>
         </div>
         {jobs.length > 0 && (

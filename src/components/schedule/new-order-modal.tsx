@@ -223,9 +223,8 @@ function NewOrderModalForm({
   const [siteCoords, setSiteCoords] = useState<Coords | null>(null);
 
   // Pour Type & Estimated Volume States
-  const [pourType, setPourType] = useState(
-    () => editingBooking?.pourType || 'Foundation',
-  );
+  // A new order starts with no pour type: each company edits its own list, so no name is safe to assume.
+  const [pourType, setPourType] = useState(() => editingBooking?.pourType ?? '');
   const [volumeYards, setVolumeYards] = useState<number | string>(
     () => editingBooking?.volumeYards || '',
   );

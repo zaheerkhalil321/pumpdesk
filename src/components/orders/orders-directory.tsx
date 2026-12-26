@@ -489,11 +489,11 @@ export function OrdersDirectory({ filters, list }: { filters: OrderListFilters; 
                     className="hover:bg-slate-50/80 transition-colors cursor-pointer group"
                   >
                     {/* Order ID */}
-                    <td className="py-3.5 px-4 sm:px-6 font-semibold text-brand group-hover:underline">
+                    <td className="py-3.5 px-4 sm:px-6">
                       <Link
                         href={`/orders/${order.id}`}
                         onClick={(e) => e.stopPropagation()}
-                        className="font-semibold text-sm inline-flex items-center gap-1 text-brand hover:underline"
+                        className="font-semibold text-sm whitespace-nowrap text-brand underline underline-offset-2"
                       >
                         {order.id}
                       </Link>

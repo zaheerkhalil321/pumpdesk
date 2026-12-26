@@ -241,7 +241,7 @@ describe("order validation", () => {
       customerId: ID,
       jobSiteId: null,
       siteLabel: "Searsport",
-      pourType: "Foundation",
+      pourType: "",
       supplierName: "",
       estimatedYards: 40,
       minPumpSize: "",
@@ -261,6 +261,8 @@ describe("order validation", () => {
       contactId: null,
     });
     expect(quick.success).toBe(true);
+    // No pour type picked: saved as not set, never as a made-up one.
+    expect(quick.data?.pourType).toBeNull();
   });
 
   it("only allows new orders to be pending or confirmed", () => {

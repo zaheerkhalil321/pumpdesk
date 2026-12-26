@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { formatInTimeZone } from 'date-fns-tz';
+import { z } from 'zod';
 
 import { requireSession } from '@/server/session';
 import { createClient } from '@/server/supabase';
@@ -30,6 +31,7 @@ export async function listNotificationRules(): Promise<NotificationRuleRow[]> {
 /** One contact's customer texts: the company rule, the contact's own choice, and what applies. */
 export async function listContactNotificationRows(contactId: string): Promise<ContactNotificationRow[]> {
   await requireSession();
+  if (!z.string().uuid().safeParse(contactId).success) return [];
   const supabase = await createClient();
   const [rules, prefs] = await Promise.all([
     listNotificationRules(),

@@ -13,6 +13,10 @@ interface TicketsTableProps {
   onOpen: (ticket: TicketItem) => void;
 }
 
+// On narrower screens the lesser columns step aside, so the status is never pushed out of view. The ticket itself shows them all.
+const FROM_XL = 'hidden xl:table-cell';
+const FROM_WIDE = 'hidden min-[1400px]:table-cell';
+
 const day = (iso: string) => format(parseISO(iso), 'MMM d');
 
 /** The tickets as a table on wide screens and as cards on phones. A row or card opens the ticket modal. */
@@ -67,21 +71,21 @@ export function TicketsTable({ tickets, onOpen }: TicketsTableProps) {
         })}
       </ul>
 
-      {/* Wider screens: a table */}
-      <div className="hidden overflow-hidden rounded-xl border border-slate-200/90 bg-white shadow-2xs md:block">
-        <table className="w-full border-collapse text-left text-xs">
+      {/* Wider screens: a table, in the same text sizes as the other directories */}
+      <div className="hidden overflow-x-auto rounded-2xl border border-slate-200/90 bg-white shadow-xs md:block">
+        <table className="w-full border-collapse text-left text-sm">
           <thead>
-            <tr className="border-b border-slate-200 bg-slate-50/80 text-[11px] font-semibold text-slate-500">
-              <th className="px-4 py-3">Date</th>
-              <th className="px-4 py-3">Order</th>
-              <th className="px-4 py-3">Customer &amp; site</th>
-              <th className="px-4 py-3">Operator &amp; pump</th>
-              <th className="px-4 py-3 text-right">{volumeHeading}</th>
-              <th className="px-4 py-3 text-right">Pump hrs</th>
-              <th className="px-4 py-3 text-center">Payment</th>
-              <th className="px-4 py-3 text-center">Signed</th>
-              <th className="px-4 py-3">Status</th>
-              <th className="w-8 px-2 py-3" aria-label="Open" />
+            <tr className="border-b border-slate-100 bg-slate-50/70 font-semibold whitespace-nowrap text-slate-500 select-none">
+              <th className="py-3 pr-3 pl-5">Date</th>
+              <th className="px-2 py-3 xl:px-3">Order</th>
+              <th className="px-2 py-3 xl:px-3">Customer &amp; site</th>
+              <th className="px-2 py-3 xl:px-3">Operator &amp; pump</th>
+              <th className="px-2 py-3 xl:px-3 text-right">{volumeHeading}</th>
+              <th className={cn('px-2 py-3 xl:px-3 text-right', FROM_XL)}>Pump hrs</th>
+              <th className={cn('px-2 py-3 xl:px-3 text-center', FROM_WIDE)}>Payment</th>
+              <th className={cn('px-2 py-3 xl:px-3 text-center', FROM_XL)}>Signed</th>
+              <th className="px-2 py-3 xl:px-3">Status</th>
+              <th className={cn('w-8 py-3 pr-4 pl-1', FROM_XL)} aria-label="Open" />
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -100,59 +104,59 @@ export function TicketsTable({ tickets, onOpen }: TicketsTableProps) {
                     t.state === 'needs_review' && 'bg-amber-50/30',
                   )}
                 >
-                  <td className="whitespace-nowrap px-4 py-3 font-semibold text-slate-700">{day(t.serviceDate)}</td>
-                  <td className="whitespace-nowrap px-4 py-3 font-mono text-[11px] font-semibold text-slate-600">
+                  <td className="whitespace-nowrap py-3.5 pr-3 pl-5 font-semibold text-slate-900">{day(t.serviceDate)}</td>
+                  <td className="whitespace-nowrap px-2 py-3.5 xl:px-3 font-semibold text-brand underline underline-offset-2">
                     {t.orderNumber}
                   </td>
-                  <td className="max-w-[16rem] px-4 py-3">
-                    <p className="truncate font-bold text-slate-900">{t.customerName}</p>
-                    <p className="truncate text-[11px] text-slate-500">{t.siteAddress || '—'}</p>
+                  <td className="max-w-40 px-2 py-3.5 xl:max-w-64 xl:px-3">
+                    <p className="truncate leading-tight font-semibold text-slate-900">{t.customerName}</p>
+                    <p className="mt-0.5 truncate text-[11px] text-slate-500">{t.siteAddress || '—'}</p>
                   </td>
-                  <td className="px-4 py-3">
-                    <p className="truncate font-semibold text-slate-800">{t.operatorName}</p>
-                    <p className="text-[11px] text-slate-500">{t.pumpCode ? `Pump ${t.pumpCode}` : 'No pump'}</p>
+                  <td className="px-2 py-3.5 xl:px-3">
+                    <p className="truncate leading-tight font-semibold text-slate-900">{t.operatorName}</p>
+                    <p className="mt-0.5 text-[11px] text-slate-500">{t.pumpCode ? `Pump ${t.pumpCode}` : 'No pump'}</p>
                   </td>
-                  <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">
-                    <span className={cn('font-bold', isOver ? 'text-amber-700' : 'text-slate-900')}>
+                  <td className="whitespace-nowrap px-2 py-3.5 xl:px-3 text-right tabular-nums">
+                    <span className={cn('font-semibold', isOver ? 'text-amber-700' : 'text-slate-900')}>
                       {pumpedDisplay}
                     </span>
                     {estDisplay !== null && <span className="text-slate-400"> / {estDisplay}</span>}
                   </td>
-                  <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums text-slate-800">
+                  <td className={cn('whitespace-nowrap px-2 py-3.5 xl:px-3 text-right font-semibold tabular-nums text-slate-900', FROM_XL)}>
                     {t.pumpHours ?? '—'}
                   </td>
-                  <td className="px-4 py-3 text-center">
+                  <td className={cn('px-2 py-3.5 xl:px-3 text-center', FROM_WIDE)}>
                     {t.paymentMethod === 'cash' ? (
-                      <span title="Cash payment" className="inline-flex justify-center">
-                        <Banknote className="h-3.5 w-3.5 text-emerald-600" aria-label="Cash payment" />
+                      <span title="Cash payment" className="inline-flex justify-center align-middle">
+                        <Banknote className="h-4 w-4 text-emerald-600" aria-label="Cash payment" />
                       </span>
                     ) : t.paymentMethod === 'check' ? (
-                      <span title={t.checkNumber ? `Check #${t.checkNumber}` : 'Check payment'} className="inline-flex justify-center">
-                        <FileCheck className="h-3.5 w-3.5 text-brand" aria-label="Check payment" />
+                      <span title={t.checkNumber ? `Check #${t.checkNumber}` : 'Check payment'} className="inline-flex justify-center align-middle">
+                        <FileCheck className="h-4 w-4 text-brand" aria-label="Check payment" />
                       </span>
                     ) : (
                       <span className="text-slate-300">—</span>
                     )}
                   </td>
-                  <td className="px-4 py-3 text-center">
+                  <td className={cn('px-2 py-3.5 xl:px-3 text-center', FROM_XL)}>
                     {t.hasSignature ? (
-                      <PenLine className="mx-auto h-3.5 w-3.5 text-emerald-600" aria-label="Signed" />
+                      <PenLine className="mx-auto h-4 w-4 text-emerald-600" aria-label="Signed" />
                     ) : !t.signatureRequired ? (
                       <span title="This customer does not sign work tickets" className="text-slate-300">
                         —
                       </span>
                     ) : t.state === 'needs_review' ? (
-                      <span title="Not signed by customer" className="inline-flex justify-center">
-                        <AlertTriangle className="h-3.5 w-3.5 text-amber-500" aria-label="Unsigned" />
+                      <span title="Not signed by customer" className="inline-flex justify-center align-middle">
+                        <AlertTriangle className="h-4 w-4 text-amber-500" aria-label="Unsigned" />
                       </span>
                     ) : (
                       <span className="text-slate-300">—</span>
                     )}
                   </td>
-                  <td className="px-4 py-3">
-                    <TicketStatusBadge state={t.state} cancelled={t.orderCancelled} />
+                  <td className="px-2 py-3.5 xl:px-3">
+                    <TicketStatusBadge state={t.state} cancelled={t.orderCancelled} className="text-xs" />
                   </td>
-                  <td className="px-2 py-3 text-slate-300 transition-colors group-hover:text-brand">
+                  <td className={cn('py-3.5 pr-4 pl-1 text-slate-300 transition-colors group-hover:text-brand', FROM_XL)}>
                     <ChevronRight className="h-4 w-4" />
                   </td>
                 </tr>

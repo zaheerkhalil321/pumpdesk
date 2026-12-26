@@ -2,10 +2,10 @@
 
 import { createContext, useContext, type ReactNode } from 'react';
 
-/** Used only outside the signed-in app, where no company is known yet. */
-const FALLBACK_TIMEZONE = 'America/Chicago';
+import { DEFAULT_TIMEZONE } from '@/lib/us-timezones';
 
-const TimezoneContext = createContext<string>(FALLBACK_TIMEZONE);
+// The default is used only outside the signed-in app, where no company is known yet.
+const TimezoneContext = createContext<string>(DEFAULT_TIMEZONE);
 
 /** Shares the company's timezone (set from its main branch) with every screen, so "today" is the shop's today. */
 export function TimezoneProvider({ timezone, children }: { timezone: string; children: ReactNode }) {

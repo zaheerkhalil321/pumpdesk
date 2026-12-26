@@ -19,8 +19,9 @@ import { openCall, openText } from '@/lib/reach-out';
 import { Input } from '@/components/ui/input';
 import { PageHeader } from '@/components/ui/page-header';
 import { AppSelect } from '@/components/ui/app-select';
-import { Checkbox } from '@/components/ui/checkbox';
 import { toast } from 'sonner';
+import { RowBadge } from '@/components/layout/row-badge';
+import { monogramOf } from '@/features/branches/code';
 import { cn } from '@/lib/utils';
 import * as m from 'motion/react-m';
 import { listItemMotion } from '@/lib/motion';
@@ -56,9 +57,6 @@ export function OperatorsDirectory({
   const [statusFilter, setStatusFilter] = useState<StatusFilterOption>('Active');
   const [availabilityFilter, setAvailabilityFilter] = useState<AvailabilityFilterOption>('all');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
-
-  // Checkbox selection state
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
   const searchInputRef = useRef<HTMLInputElement>(null);
 
@@ -106,33 +104,6 @@ export function OperatorsDirectory({
   const activeCount = useMemo(() => {
     return operators.filter((op) => op.status === 'Active').length;
   }, [operators]);
-
-  // Checkbox handlers
-  const allSelected =
-    filteredOperators.length > 0 &&
-    filteredOperators.every((op) => selectedIds.has(op.id));
-  const someSelected =
-    filteredOperators.some((op) => selectedIds.has(op.id)) && !allSelected;
-
-  const handleSelectAll = (checked: boolean) => {
-    if (checked) {
-      setSelectedIds(new Set(filteredOperators.map((op) => op.id)));
-    } else {
-      setSelectedIds(new Set());
-    }
-  };
-
-  const handleToggleSelect = (id: string) => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) {
-        next.delete(id);
-      } else {
-        next.add(id);
-      }
-      return next;
-    });
-  };
 
   // Actions
   const handleCopyPhone = (e: React.MouseEvent, phone: string, name: string) => {
@@ -343,15 +314,6 @@ export function OperatorsDirectory({
             <table className="w-full table-fixed sm:table-auto text-left border-collapse text-xs sm:text-sm">
               <thead>
                 <tr className="border-b border-slate-100 bg-slate-50/70 text-slate-500 font-semibold select-none">
-                  {/* Select All Checkbox */}
-                  <th className="py-3 pl-4 pr-1 sm:px-4 w-12 sm:w-10">
-                    <Checkbox
-                      aria-label="Select all operators"
-                      checked={allSelected}
-                      indeterminate={someSelected}
-                      onCheckedChange={handleSelectAll}
-                    />
-                  </th>
                   <th className="py-3 pl-4 pr-2 sm:px-4 sm:w-[24%]">Operator</th>
                   <th className="hidden sm:table-cell py-3 px-2 sm:px-4 w-[18%]">Phone</th>
                   <th className="hidden sm:table-cell py-3 px-2 sm:px-4 w-[20%]">Default pump</th>
@@ -362,7 +324,6 @@ export function OperatorsDirectory({
 
               <tbody className="divide-y divide-slate-100">
                 {filteredOperators.map((op) => {
-                  const isChecked = selectedIds.has(op.id);
                   const isInactive = op.status === 'Inactive';
 
                   return (
@@ -372,36 +333,29 @@ export function OperatorsDirectory({
                       onClick={() => router.push(`/operators/${op.id}`)}
                       className={cn(
                         'hover:bg-slate-50/80 transition-colors group cursor-pointer',
-                        isChecked ? 'bg-slate-50/60' : '',
                         isInactive ? 'bg-slate-50/30' : ''
                       )}
                     >
-                      {/* 1. Checkbox */}
-                      <td className="py-3.5 pl-4 pr-1 sm:px-4" onClick={(e) => e.stopPropagation()}>
-                        <Checkbox
-                          aria-label={`Select ${op.name}`}
-                          checked={isChecked}
-                          onCheckedChange={() => handleToggleSelect(op.id)}
-                        />
-                      </td>
-
-                      {/* 2. Operator Name & Role */}
+                      {/* Operator Name & Role */}
                       <td className="py-3.5 pl-4 pr-2 sm:px-4">
-                        <div className="flex flex-col min-w-0">
-                          <Link
-                            href={`/operators/${op.id}`}
-                            onClick={(e) => e.stopPropagation()}
-                            className="font-semibold text-slate-900 group-hover:text-brand underline underline-offset-2 transition-colors truncate"
-                          >
-                            {op.name}
-                          </Link>
-                          <span className="text-[11px] text-slate-500 mt-0.5 truncate">
-                            {op.role}
-                          </span>
+                        <div className="flex items-center gap-3">
+                          <RowBadge>{monogramOf(op.name)}</RowBadge>
+                          <div className="flex flex-col min-w-0">
+                            <Link
+                              href={`/operators/${op.id}`}
+                              onClick={(e) => e.stopPropagation()}
+                              className="font-semibold text-slate-900 group-hover:text-brand underline underline-offset-2 transition-colors truncate"
+                            >
+                              {op.name}
+                            </Link>
+                            <span className="text-[11px] text-slate-500 mt-0.5 truncate">
+                              {op.role}
+                            </span>
+                          </div>
                         </div>
                       </td>
 
-                      {/* 3. Phone */}
+                      {/* Phone */}
                       <td className="hidden sm:table-cell py-3.5 px-2 sm:px-4 font-normal text-slate-700 whitespace-nowrap">
                         {op.phone && (
                           <button
@@ -416,7 +370,7 @@ export function OperatorsDirectory({
                         )}
                       </td>
 
-                      {/* 4. Default Pump Badge */}
+                      {/* Default Pump Badge */}
                       <td className="hidden sm:table-cell py-3.5 px-2 sm:px-4 whitespace-nowrap">
                         {op.defaultPump && op.defaultPump !== 'None' && op.defaultPump !== 'No default pump' ? (
                           <span className="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium bg-slate-100 text-slate-800 border border-slate-200/80">
@@ -429,7 +383,7 @@ export function OperatorsDirectory({
                         )}
                       </td>
 
-                      {/* 5. Today Availability Status */}
+                      {/* Today Availability Status */}
                       <td className="hidden sm:table-cell py-3.5 px-2 sm:px-4 whitespace-nowrap">
                         {op.todayStatus.type === 'available' ? (
                           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/60 shadow-2xs">
@@ -449,7 +403,7 @@ export function OperatorsDirectory({
                         )}
                       </td>
 
-                      {/* 6. Actions Column — Left/Start aligned */}
+                      {/* Actions Column — Left/Start aligned */}
                       <td
                         className="py-3.5 px-2 sm:px-4 text-left sm:pr-6 whitespace-nowrap"
                         onClick={(e) => e.stopPropagation()}

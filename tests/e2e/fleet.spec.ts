@@ -38,7 +38,7 @@ test.describe("Fleet: pumps", () => {
     await page.getByRole("button", { name: "Delete pump" }).first().click();
     await page.getByRole("dialog").filter({ hasText: `Delete unit ${unit}` }).getByRole("button", { name: "Delete pump" }).click();
     await expect(page.getByText("Pump deleted")).toBeVisible();
-    await expect(page.getByText(`${unit} · 38M`)).toHaveCount(0);
+    await expect(page.getByRole("row").filter({ hasText: unit })).toHaveCount(0);
   });
 
   test("Test Co owner sees only its own fleet", async ({ page }) => {
@@ -61,6 +61,8 @@ test.describe("Fleet: pumps", () => {
 test.describe("Fleet: operators", () => {
   test("dispatcher adds an operator, edits the profile and marks them inactive", async ({ page }) => {
     const first = `E2E${Date.now() % 100000}`;
+    // Each run needs its own number: two operators can't share one.
+    const last4 = String(Date.now() % 10000).padStart(4, "0");
     await login(page, "dispatcher@midcoast.test");
 
     await page.goto("/operators");
@@ -68,13 +70,13 @@ test.describe("Fleet: operators", () => {
     const add = page.getByRole("dialog");
     await add.getByPlaceholder("e.g. Rob", { exact: true }).fill(first);
     await add.getByPlaceholder("e.g. Black", { exact: true }).fill("Tester");
-    await add.getByPlaceholder("(207) 555-0168").fill("2075550166");
+    await add.getByPlaceholder("(207) 555-0168").fill(`207555${last4}`);
     await add.getByRole("button", { name: "Add operator" }).click();
     await expect(page.getByText("Operator added successfully")).toBeVisible();
 
     await page.getByRole("link", { name: `${first} Tester` }).first().click();
     await page.waitForURL(/\/operators\/[0-9a-f-]{36}$/);
-    await expect(page.getByText("(207) 555-0166").first()).toBeVisible();
+    await expect(page.getByText(`(207) 555-${last4}`).first()).toBeVisible();
 
     await page.getByRole("button", { name: /Edit profile/ }).first().click();
     const edit = page.getByRole("dialog");

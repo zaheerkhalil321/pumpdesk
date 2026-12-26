@@ -1,4 +1,12 @@
 /**
+ * The app's one place for timezone settings. Each branch keeps its own timezone in the database, the
+ * company uses its main branch's, and an order keeps the one it was booked in. Nothing else names a zone.
+ */
+
+/** Used only when no company, branch or order timezone is known. */
+export const DEFAULT_TIMEZONE = 'America/New_York';
+
+/**
  * The timezone most of each US state keeps, as an IANA name. A few states straddle two zones
  * (e.g. Tennessee, Kentucky, Florida's panhandle); they get the zone most of their people use.
  */
@@ -35,30 +43,18 @@ export function isTimezone(value: string): boolean {
   }
 }
 
-const ZONE_NAMES: Record<string, string> = {
-  'America/New_York': 'Eastern Time',
-  'America/Detroit': 'Eastern Time',
-  'America/Indiana/Indianapolis': 'Eastern Time',
-  'America/Chicago': 'Central Time',
-  'America/Denver': 'Mountain Time',
-  'America/Boise': 'Mountain Time',
-  'America/Phoenix': 'Mountain Time (Arizona)',
-  'America/Los_Angeles': 'Pacific Time',
-  'America/Anchorage': 'Alaska Time',
-  'Pacific/Honolulu': 'Hawaii Time',
-};
-
-const ZONE_SHORT: Record<string, string> = {
-  'America/New_York': 'ET',
-  'America/Detroit': 'ET',
-  'America/Indiana/Indianapolis': 'ET',
-  'America/Chicago': 'CT',
-  'America/Denver': 'MT',
-  'America/Boise': 'MT',
-  'America/Phoenix': 'AZ',
-  'America/Los_Angeles': 'PT',
-  'America/Anchorage': 'AKT',
-  'Pacific/Honolulu': 'HT',
+/** What each US timezone is called on screen. */
+const ZONE_LABELS: Record<string, { name: string; short: string }> = {
+  'America/New_York': { name: 'Eastern Time', short: 'ET' },
+  'America/Detroit': { name: 'Eastern Time', short: 'ET' },
+  'America/Indiana/Indianapolis': { name: 'Eastern Time', short: 'ET' },
+  'America/Chicago': { name: 'Central Time', short: 'CT' },
+  'America/Denver': { name: 'Mountain Time', short: 'MT' },
+  'America/Boise': { name: 'Mountain Time', short: 'MT' },
+  'America/Phoenix': { name: 'Mountain Time (Arizona)', short: 'AZ' },
+  'America/Los_Angeles': { name: 'Pacific Time', short: 'PT' },
+  'America/Anchorage': { name: 'Alaska Time', short: 'AKT' },
+  'Pacific/Honolulu': { name: 'Hawaii Time', short: 'HT' },
 };
 
 /** Select options for US branch timezones. */
@@ -74,10 +70,20 @@ export const US_TIMEZONE_OPTIONS = [
 
 /** "Eastern Time" for "America/New_York"; the IANA name itself for a zone not listed. */
 export function timezoneName(timezone: string): string {
-  return ZONE_NAMES[timezone] ?? timezone;
+  return ZONE_LABELS[timezone]?.name ?? timezone;
 }
 
 /** Short badge label, e.g. "ET" or "CT". */
 export function timezoneShort(timezone: string): string {
-  return ZONE_SHORT[timezone] ?? timezone;
+  return ZONE_LABELS[timezone]?.short ?? timezone;
+}
+
+/**
+ * The short label to show beside a time from another zone, e.g. "CT" on an Eastern board. Null when both
+ * keep the same clock (New York and Detroit are both "ET"), so a label appears only where it matters.
+ */
+export function otherZoneLabel(timezone: string | null | undefined, baseTimezone: string): string | null {
+  if (!timezone) return null;
+  const label = timezoneShort(timezone);
+  return label === timezoneShort(baseTimezone) ? null : label;
 }

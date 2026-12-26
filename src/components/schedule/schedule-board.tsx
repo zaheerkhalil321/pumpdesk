@@ -7,12 +7,15 @@ import { ScheduleHeader } from "@/components/schedule/schedule-header";
 import { ScheduleToolbar } from "@/components/schedule/schedule-toolbar";
 import { TimelineGrid } from "@/components/schedule/timeline-grid";
 import { WeekBoard } from "@/components/schedule/week-board";
+import { onBranchBoard } from "@/features/orders/board-day";
+import type { JobMatch } from "@/features/orders/job-search";
 import { filterBookings } from "@/features/orders/week";
 import { MobileRigCardView } from "@/components/schedule/mobile-rig-card-view";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { findOverlap } from "@/features/orders/conflicts";
 import { findTravelClash } from "@/features/orders/travel";
 import { ScheduleEmptyState } from "@/components/schedule/schedule-empty-state";
+import { ScheduleNoMatches } from "@/components/schedule/schedule-no-matches";
 import { BranchNoPumpsState } from "@/components/schedule/branch-no-pumps-state";
 import { UnassignedJobsDrawer } from "@/components/schedule/unassigned-jobs-drawer";
 import { ScheduleLegend } from "@/components/schedule/schedule-legend";
@@ -32,7 +35,7 @@ import { reportAction } from "@/lib/action-feedback";
 import { toast } from "sonner";
 import { CredentialAlertBanner } from "@/components/schedule/credential-alert-banner";
 import type { CredentialAlertItem } from "@/features/fleet/types";
-import { scheduleHref, type ScheduleReturn } from "@/lib/schedule-return";
+import { scheduleHref, scheduleReturnParams, type ScheduleReturn } from "@/lib/schedule-return";
 import type { DayCounts, OrderFormOperator, OrderFormOptions } from "@/features/orders/types";
 import { AlertTriangle, Loader2, X, Plus } from "lucide-react";
 
@@ -162,6 +165,12 @@ export function ScheduleBoard({
   };
   const [selectedPumpId, setSelectedPumpId] = useState("all");
   const [selectedOperator, setSelectedOperator] = useState("all");
+  const isFiltered = selectedPumpId !== "all" || selectedOperator !== "all" || searchQuery.trim() !== "";
+  const clearFilters = () => {
+    setSelectedPumpId("all");
+    setSelectedOperator("all");
+    setSearchQuery("");
+  };
 
   // Quick Booking Drawer State
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
@@ -477,6 +486,7 @@ export function ScheduleBoard({
 
   const [selectedBookingId, setSelectedBookingId] = useState<string | null>(null);
   const [isDossierOpen, setIsDossierOpen] = useState(false);
+  const [focusJob, setFocusJob] = useState<{ id: string } | null>(null);
 
   const selectedCard = selectedBookingId
     ? bookings.find((b) => b.id === selectedBookingId) ||
@@ -491,6 +501,24 @@ export function ScheduleBoard({
   const handleBookingClick = (booking: ScheduleBooking) => {
     setSelectedBookingId(booking.id);
     setIsDossierOpen(true);
+  };
+
+  /** A job from the search list, on any day: its day opens with the job's details, and the search is done. */
+  const openFoundJob = (match: JobMatch) => {
+    // A job without a pump is on no lane of its day: its own page opens instead.
+    if (!match.pumpId) {
+      router.push(`/orders/${match.orderNumber}?${new URLSearchParams(scheduleReturnParams(board)).toString()}`);
+      return;
+    }
+    clearFilters();
+    setFocusJob({ id: match.id });
+    setSelectedBookingId(match.id);
+    setIsDossierOpen(true);
+    const homePumpIds = new Set(bookablePumps.filter((p) => p.branchId === selectedBranchId).map((p) => p.id));
+    const isOnThisBoard = selectedBranchId === "all" || onBranchBoard([match], selectedBranchId, homePumpIds).length > 0;
+    if (isOnThisBoard) onNavigate(scheduleUrl(match.date, userViewMode), "push");
+    // Another branch's job: the board of all branches has it.
+    else router.push(scheduleUrl(match.date, userViewMode, "all"));
   };
 
   const handleQuickEditFromDossier = (booking: ScheduleBooking) => {
@@ -512,6 +540,9 @@ export function ScheduleBoard({
       {/* ── 2. Toolbar (Date navigator, View toggle, Filter dropdowns, V2 Expand) ── */}
       <ScheduleToolbar
         currentDate={currentDate}
+        date={date}
+        todayIso={todayIso}
+        isLoading={isLoading}
         onDateChange={setCurrentDate}
         dayCounts={dayCounts}
         bookingCount={shownBookings.length}
@@ -528,6 +559,7 @@ export function ScheduleBoard({
         onSelectOperator={setSelectedOperator}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
+        onPickJob={openFoundJob}
         timezone={timezone}
         branches={branches}
         selectedBranchId={selectedBranchId}
@@ -575,6 +607,7 @@ export function ScheduleBoard({
           todayIso={todayIso}
           bookings={filteredWeekBookings}
           loaded={!isLoading}
+          isFiltered={isFiltered}
           onBookingClick={handleBookingClick}
           onDateChange={setCurrentDate}
         />
@@ -591,6 +624,7 @@ export function ScheduleBoard({
         <MobileRigCardView
           pumps={filteredPumps}
           bookings={filteredBookings}
+          dayBookings={bookings}
           onBookingClick={handleBookingClick}
           onSlotClick={(pumpId, hour) => handleOpenNewBooking(pumpId, hour)}
           timezone={timezone}
@@ -600,8 +634,10 @@ export function ScheduleBoard({
           date={date}
           timezone={timezone}
           laneTimezones={laneTimezones}
+          focusJob={focusJob}
           pumps={filteredPumps}
           bookings={filteredBookings}
+          dayBookings={bookings}
           nextDayBookings={nextDayBookings}
           onSlotClick={(pumpId, hour) => handleOpenNewBooking(pumpId, hour)}
           onBookingClick={handleBookingClick}
@@ -611,7 +647,11 @@ export function ScheduleBoard({
 
       {/* ── 4. Empty State Card (Visible when schedule is clear for the day in Grid view) ── */}
       {!pickedBranchHasNoPumps && viewMode !== "week" && !isLoading && filteredBookings.length === 0 && (
-        <ScheduleEmptyState onNewBookingClick={() => handleOpenNewBooking()} />
+        bookings.length > 0 ? (
+          <ScheduleNoMatches onClear={clearFilters} />
+        ) : (
+          <ScheduleEmptyState onNewBookingClick={() => handleOpenNewBooking()} />
+        )
       )}
 
       {/* ── 5. Unassigned Jobs Accordion ── */}

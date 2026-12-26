@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { isIsoDay } from '@/lib/date';
 import { toE164 } from '@/lib/phone';
 
 /** Shared by the forms and the Server Actions. Only editable fields are listed. */
@@ -26,7 +27,7 @@ const requiredText = (label: string, max: number) =>
 const isoDate = z
   .string()
   .trim()
-  .refine((v) => v === '' || /^\d{4}-\d{2}-\d{2}$/.test(v), 'Enter a valid date')
+  .refine((v) => v === '' || isIsoDay(v), 'Enter a valid date')
   .transform((v) => (v === '' ? null : v));
 
 const phone = z

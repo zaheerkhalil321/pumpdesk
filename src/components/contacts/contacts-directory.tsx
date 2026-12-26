@@ -19,6 +19,8 @@ import { Input } from '@/components/ui/input';
 import { PageHeader } from '@/components/ui/page-header';
 import { AppSelect } from '@/components/ui/app-select';
 import { toast } from 'sonner';
+import { RowBadge } from '@/components/layout/row-badge';
+import { monogramOf } from '@/features/branches/code';
 import { cn } from '@/lib/utils';
 import * as m from 'motion/react-m';
 import { listItemMotion } from '@/lib/motion';
@@ -181,14 +183,6 @@ export function ContactsDirectory({
         description: `${email} (${name})`,
       });
     }
-  };
-
-  const getInitials = (name: string) => {
-    const parts = name.split(' ');
-    if (parts.length >= 2) {
-      return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-    }
-    return name.slice(0, 2).toUpperCase();
   };
 
   return (
@@ -433,9 +427,7 @@ export function ContactsDirectory({
                       {/* 1. Contact (Name & Title with Monogram Avatar) */}
                       <td className="py-3.5 px-4 sm:px-6">
                         <div className="flex items-center gap-3">
-                          <div className="h-8.5 w-8.5 rounded-lg bg-slate-100 border border-slate-200/80 flex items-center justify-center text-slate-700 font-bold text-xs shrink-0 group-hover:border-brand/40 group-hover:bg-brand-light/50 group-hover:text-brand transition-colors">
-                            {getInitials(contact.name)}
-                          </div>
+                          <RowBadge>{monogramOf(contact.name)}</RowBadge>
                           <div className="flex flex-col min-w-0">
                             <Link
                               href={`/contacts/${contact.id}`}
