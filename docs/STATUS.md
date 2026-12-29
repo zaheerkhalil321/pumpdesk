@@ -1,13 +1,13 @@
 # PumpDesk status
 
-Last updated: 2026-12-26. Read this before starting work. Update it when something goes live, is finished, or is decided.
+Last updated: 2026-12-29. Read this before starting work. Update it when something goes live, is finished, or is decided.
 Keep it under 50 lines, and only write what the code and git history don't already say. No passwords, keys or customer data.
 
 ## Where things are
 
 | Part | Code | State |
 |---|---|---|
-| Dashboard | this folder, branch `feature/v1-step-4-feedback` | Live at https://pumpdesk-xi.vercel.app. Everything in this folder up to 2026-12-26 is live (schedule search over every day, clearer tables, bad links no longer break the page) |
+| Dashboard | this folder, branch `feature/v1-step-4-feedback` | Live at https://pumpdesk-xi.vercel.app. Everything in this folder up to 2026-12-29 is live, including where each truck is now, on the schedule and the Map page, from the operator's steps (not GPS). The Map page shows OpenStreetMap until `NEXT_PUBLIC_GOOGLE_MAPS_KEY` is set (a browser key locked to our sites and the Maps JavaScript API; `NEXT_PUBLIC_GOOGLE_MAP_ID` for our own style), then Google Maps |
 | Database | `supabase/migrations` | Live up to `0059_growth_limits` |
 | Operator phone app | branch `feature/operator-app`, folder `mobile/` (checked out beside this one as `pumpdesk-operator-app`) | Works in development. Not on the operators' phones: no release build yet |
 
@@ -39,7 +39,7 @@ With no database change, `vercel deploy --prod --yes` is enough.
 ## Waiting for a decision
 
 - Pumps edited before 2026-12-21 may have a made-up $195 rate or 4 hour minimum saved: the client needs to check them.
-- Hide the unfinished Map and Invoices pages, and mark Settings > Pricing "Coming soon"?
+- Hide the unfinished Invoices page (the Map page shows trucks now), and mark Settings > Pricing "Coming soon"?
 - New packages: photo resizing, crash reports, secure storage for the phone sign-in.
 - App release: Expo, Apple and Google accounts, the final domain, and working Terms and Privacy links.
 - A paid Vercel plan. The AI review check on GitHub fails until it gets an OpenAI key or is removed.
