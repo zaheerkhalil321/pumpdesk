@@ -7,8 +7,12 @@ import { getNavCounts } from '@/features/orders/server/queries';
 import { getWorkspace } from '@/features/branches/server/queries';
 import { requireSession } from '@/server/session';
 
+/** The time before anything on the page is read. */
+const readTime = async () => Date.now();
+
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const session = await requireSession();
+  const readAt = await readTime();
   const [navCounts, logoUrl, workspace, volumeUnit, brandTheme] = await Promise.all([
     getNavCounts(),
     getCompanyLogoUrl(),
@@ -21,6 +25,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       <LiveUpdates
         companyId={session.companyId}
         timezone={session.timezone}
+        readAt={readAt}
         hasCrewNews={['owner', 'admin', 'dispatcher', 'office'].includes(session.role)}
       />
       {children}

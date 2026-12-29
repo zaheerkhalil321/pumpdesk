@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 
+import { HoldWhileLoading } from '@/components/skeletons/hold-while-loading';
 import { cn } from '@/lib/utils';
 
 interface SkeletonPageProps {
@@ -21,6 +22,7 @@ export function SkeletonPage({ label, className, padded = true, children }: Skel
       aria-busy="true"
       className={cn(padded && 'p-4 sm:p-6 lg:p-8 space-y-6 w-full', className)}
     >
+      <HoldWhileLoading />
       <span className="sr-only">{label}</span>
       {children}
     </div>

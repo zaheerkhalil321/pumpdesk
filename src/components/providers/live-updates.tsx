@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useTransition } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 
@@ -20,6 +20,8 @@ import { createClient } from '@/lib/supabase-browser';
 
 const CHECK_MS = 60_000;
 const POPUP_MS = 8_000;
+// Signals this long before the page was read are asked for again: their change may have been saved just after.
+const MISSED_OVERLAP_MS = 5_000;
 // The signals an operator's acknowledge, step or ticket sends; other changes have no pop-up to look for.
 const CREW_TABLES: readonly unknown[] = ['job_employee_assignments', 'job_step_events', 'work_tickets'];
 
@@ -54,21 +56,28 @@ function showCrewNews(news: CrewNewsItem[], openOrder: (orderNumber: string) => 
  * channel whenever an order, its crew, steps or ticket change (migration 0056), from the operator app or
  * from another dispatcher. The open page then re-reads its data; the signal itself carries none. Pages without
  * orders on them do so at most once a minute, and a change they left waiting is read as soon as one with orders opens.
+ * On joining, the server sends the signals the page missed since it was read, so nothing is read twice for nothing.
  * With `hasCrewNews`, the crew's steps also show as pop-ups and ring a bell, on any page and over open forms.
  */
 export function LiveUpdates({
   companyId,
   timezone,
+  readAt,
   hasCrewNews,
 }: {
   companyId: string;
   timezone: string;
+  /** When the server read the open page's data, in milliseconds. */
+  readAt: number;
   hasCrewNews: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname();
   const pathRef = useRef(pathname);
+  const readAtRef = useRef(readAt);
   const gateRef = useRef<ReturnType<typeof createRefreshGate> | null>(null);
+  const [isRefreshing, startRefresh] = useTransition();
+  const isRefreshingRef = useRef(false);
   // Settings screens are forms from top to bottom, and nothing on them comes from the operator app.
   useHoldLiveUpdates(pathname.startsWith('/settings'));
 
@@ -78,15 +87,28 @@ export function LiveUpdates({
   }, [pathname]);
 
   useEffect(() => {
+    readAtRef.current = readAt;
+  }, [readAt]);
+
+  // One refresh at a time: a new one would throw away the answer of the last.
+  useEffect(() => {
+    isRefreshingRef.current = isRefreshing;
+    if (!isRefreshing) gateRef.current?.wake();
+  }, [isRefreshing]);
+
+  useEffect(() => {
     const supabase = createClient();
-    const channel = supabase.channel(`company:${companyId}:live`, { config: { private: true } });
+    const channel = supabase.channel(`company:${companyId}:live`, {
+      config: { private: true, broadcast: { replay: { since: readAtRef.current - MISSED_OVERLAP_MS, limit: 25 } } },
+    });
     const gate = createRefreshGate(
-      () => router.refresh(),
-      () => document.visibilityState === 'visible' && !areLiveUpdatesHeld(),
+      () => startRefresh(() => router.refresh()),
+      () => document.visibilityState === 'visible' && !areLiveUpdatesHeld() && !isRefreshingRef.current,
       () => refreshGapFor(pathRef.current),
     );
     gateRef.current = gate;
     let isConnected = false;
+    let hasJoined = false;
     let isStopped = false;
 
     const openOrder = (orderNumber: string) => {
@@ -128,8 +150,10 @@ export function LiveUpdates({
       if (isStopped) return;
       channel.subscribe((status) => {
         isConnected = status === 'SUBSCRIBED';
-        // Signals sent before joining, or while the connection was down, were missed: read once.
-        if (isConnected) signalAll();
+        if (!isConnected) return;
+        // The first time, missed signals are sent again (replay). After a lost connection, read once.
+        if (hasJoined) signalAll();
+        hasJoined = true;
       });
     });
 
