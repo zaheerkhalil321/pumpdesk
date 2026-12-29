@@ -13,11 +13,12 @@ import { cn } from '@/lib/utils';
 import { PumpLane, ScheduleBooking } from './schedule-types';
 import { clockFromHour } from '@/features/orders/mappers';
 import { findOverlap, pourHourForSlot } from '@/features/orders/conflicts';
-import { formatDuration, PREP_MINUTES } from '@/features/orders/duration';
+import { formatDuration, formatDurationShort, PREP_MINUTES } from '@/features/orders/duration';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { TimelineCardContent } from './timeline-card-content';
 import { pumpDayOf } from './pump-day';
 import { PumpIconTile } from './pump-icon-tile';
+import { TruckPlaceLine } from './truck-place-line';
 import { boardNowIn, liveStateOf, progressStepOf, stageLabelOf, stageToneOf } from './live-status';
 import { useBoardClock } from './use-board-clock';
 import { useVolumeUnit } from '@/components/providers/volume-unit-provider';
@@ -263,7 +264,7 @@ function TravelConnectors({ ordered, trackOf }: { ordered: ScheduleBooking[]; tr
     const short = gapMinutes < booking.travelMinutes;
     const span = Math.min(free, drawnTravelQuarters(booking.travelMinutes));
     const label = `Travel ${formatDuration(booking.travelMinutes)}`;
-    const shownLabel = compactLabel ? formatDuration(booking.travelMinutes) : label;
+    const shownLabel = compactLabel ? formatDurationShort(booking.travelMinutes) : label;
 
     items.push(
       <div
@@ -317,6 +318,8 @@ interface TimelineGridProps {
   bookings: ScheduleBooking[];
   /** Every job of the day, also those a search or filter hides: each pump's day total counts them all. */
   dayBookings: ScheduleBooking[];
+  /** The day's jobs of every branch, for where each truck is now. */
+  allBookings: ScheduleBooking[];
   /** The next day's pours on this day's hours past midnight (24+): a late card that runs into one shows the overlap. */
   nextDayBookings?: ScheduleBooking[];
   onSlotClick: (pumpId: string, hour: number) => void;
@@ -336,6 +339,7 @@ export function TimelineGrid({
   pumps,
   bookings,
   dayBookings,
+  allBookings,
   nextDayBookings = [],
   onSlotClick,
   onBookingClick,
@@ -547,6 +551,7 @@ export function TimelineGrid({
                         {pumpDay.label}
                         {pumpDay.volume > 0 && <span className="hidden sm:inline"> · {volume.short(pumpDay.volume)}</span>}
                       </p>
+                      <TruckPlaceLine pumpId={pump.id} bookings={allBookings} timezone={timezone} className="mt-1" />
                       {/* Another branch's truck, here for this branch's jobs: say whose it is */}
                       {pump.sharedFrom && (
                         <p className="mt-0.5 truncate text-[10.5px] font-medium text-slate-400" title={`Default branch: ${pump.sharedFrom}`}>

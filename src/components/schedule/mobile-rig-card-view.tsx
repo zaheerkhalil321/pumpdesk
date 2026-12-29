@@ -11,12 +11,15 @@ import { BookedByBadge } from './booked-by-badge';
 import { BookingLiveBadge } from './booking-live-badge';
 import { pumpDayOf } from './pump-day';
 import { PumpIconTile } from './pump-icon-tile';
+import { TruckPlaceLine } from './truck-place-line';
 
 interface MobileRigCardViewProps {
   pumps: PumpLane[];
   bookings: ScheduleBooking[];
   /** The day's jobs before the search and filters, so a hidden job is not read as a free pump. */
   dayBookings: ScheduleBooking[];
+  /** The day's jobs of every branch, for where each truck is now. */
+  allBookings: ScheduleBooking[];
   onBookingClick: (booking: ScheduleBooking) => void;
   onSlotClick: (pumpId: string, hour: number) => void;
   /** The board's timezone, for the crew's live stage on each card. */
@@ -27,6 +30,7 @@ export function MobileRigCardView({
   pumps,
   bookings,
   dayBookings,
+  allBookings,
   onBookingClick,
   onSlotClick,
   timezone,
@@ -63,6 +67,7 @@ export function MobileRigCardView({
                     {pump.name}
                     {pump.sharedFrom && <span className="text-slate-400"> · From {pump.sharedFrom}</span>}
                   </p>
+                  <TruckPlaceLine pumpId={pump.id} bookings={allBookings} timezone={timezone} className="mt-1 text-xs" />
                 </div>
               </div>
 

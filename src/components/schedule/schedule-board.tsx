@@ -625,6 +625,7 @@ export function ScheduleBoard({
           pumps={filteredPumps}
           bookings={filteredBookings}
           dayBookings={bookings}
+          allBookings={allBookings}
           onBookingClick={handleBookingClick}
           onSlotClick={(pumpId, hour) => handleOpenNewBooking(pumpId, hour)}
           timezone={timezone}
@@ -638,6 +639,7 @@ export function ScheduleBoard({
           pumps={filteredPumps}
           bookings={filteredBookings}
           dayBookings={bookings}
+          allBookings={allBookings}
           nextDayBookings={nextDayBookings}
           onSlotClick={(pumpId, hour) => handleOpenNewBooking(pumpId, hour)}
           onBookingClick={handleBookingClick}

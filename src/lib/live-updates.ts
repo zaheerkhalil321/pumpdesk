@@ -6,7 +6,7 @@
 const BURST_MS = 300;
 
 /** The pages that show orders, crews or tickets. A change reaches them at once. */
-const ORDER_PAGES = ['/schedule', '/orders', '/tickets', '/dashboard'];
+const ORDER_PAGES = ['/schedule', '/orders', '/tickets', '/dashboard', '/map'];
 const ORDER_PAGE_GAP_MS = 2_000;
 const OTHER_PAGE_GAP_MS = 60_000;
 

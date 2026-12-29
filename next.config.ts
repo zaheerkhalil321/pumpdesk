@@ -7,16 +7,16 @@ const localHttp = process.env.LOCAL_HTTP === "1";
 const supabaseOrigin = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "http://127.0.0.1:54321").origin;
 const supabaseSocket = supabaseOrigin.replace(/^http/, "ws");
 
-// What the browser may load. Scripts and styles only from this site, data only from
-// this site and Supabase, maps only from Google or OpenStreetMap, and no other site
-// may show PumpDesk inside a frame. Inline scripts stay allowed because Next.js needs them.
+// What the browser may load. Scripts, styles and data only from this site, Supabase and Google Maps.
+// Map pictures and frames may also come from OpenStreetMap. No other site may show PumpDesk inside
+// a frame. Inline scripts stay allowed because Next.js needs them.
 const contentSecurityPolicy = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
-  "style-src 'self' 'unsafe-inline'",
-  `img-src 'self' data: blob: ${supabaseOrigin}`,
-  "font-src 'self' data:",
-  `connect-src 'self' ${supabaseOrigin} ${supabaseSocket}`,
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""} https://maps.googleapis.com`,
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  `img-src 'self' data: blob: ${supabaseOrigin} https://*.googleapis.com https://*.gstatic.com https://tile.openstreetmap.org`,
+  "font-src 'self' data: https://fonts.gstatic.com",
+  `connect-src 'self' ${supabaseOrigin} ${supabaseSocket} https://*.googleapis.com https://*.gstatic.com`,
   "frame-src https://www.google.com https://www.openstreetmap.org",
   "object-src 'none'",
   "base-uri 'self'",

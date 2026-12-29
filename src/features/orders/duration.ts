@@ -23,3 +23,10 @@ export function formatDuration(totalMinutes: number): string {
   if (hours === 0) return `${minutes} min`;
   return minutes === 0 ? `${hours} hr` : `${hours} hr ${minutes} min`;
 }
+
+/** "1h 26m", "2h", "45 min": for a gap too narrow for the full words. */
+export function formatDurationShort(totalMinutes: number): string {
+  if (totalMinutes < 60) return formatDuration(totalMinutes);
+  const minutes = totalMinutes % 60;
+  return `${Math.floor(totalMinutes / 60)}h${minutes === 0 ? '' : ` ${minutes}m`}`;
+}

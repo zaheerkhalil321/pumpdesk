@@ -27,7 +27,7 @@ export function boardNowIn(timezone: string, at: number = Date.now()): BoardNow 
  * The board's clock read in the order's own zone. A card sits at its local time ("7:00 AM CT"), so it is
  * late or under way by that zone's clock, not the office's.
  */
-function nowForBooking(booking: ScheduleBooking, now: BoardNow | null): BoardNow | null {
+export function nowForBooking(booking: ScheduleBooking, now: BoardNow | null): BoardNow | null {
   if (!now || !booking.timezone || !now.timezone || now.at === undefined || booking.timezone === now.timezone) return now;
   return boardNowIn(booking.timezone, now.at);
 }
