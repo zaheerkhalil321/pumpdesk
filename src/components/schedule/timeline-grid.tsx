@@ -529,7 +529,7 @@ export function TimelineGrid({
                   )}
                 >
                   {/* Left Column: Pump Specs (Frozen Left) */}
-                  <div className="w-[110px] sm:w-[180px] shrink-0 px-2 sm:px-3 py-3 border-r border-slate-200 bg-white group-hover:bg-slate-50/60 sticky left-0 z-20 flex items-center gap-1.5 sm:gap-2.5 transition-colors shadow-[2px_0_4px_-2px_rgba(0,0,0,0.03)]">
+                  <div className="w-[110px] sm:w-[180px] shrink-0 px-2 sm:px-3 py-3 border-r border-slate-200 bg-white group-hover:bg-slate-50 sticky left-0 z-20 flex items-center gap-1.5 sm:gap-2.5 transition-colors shadow-[2px_0_4px_-2px_rgba(0,0,0,0.03)]">
                     <PumpIconTile isBusy={pumpDay.isBusy} />
 
                     <div className="min-w-0 flex-1">
