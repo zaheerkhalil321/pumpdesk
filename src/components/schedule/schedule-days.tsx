@@ -3,6 +3,7 @@
 import { useEffect, useRef, useTransition, type ComponentProps } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 
+import { useKeepSchedule } from '@/components/schedule/last-schedule';
 import { ScheduleBoard } from '@/components/schedule/schedule-board';
 import type { PumpLane, ScheduleBooking, ScheduleViewMode } from '@/components/schedule/schedule-types';
 import { boardDay, isInWindow, weekKey } from '@/features/orders/board-day';
@@ -43,15 +44,15 @@ const isView = (value: string | null): value is ScheduleViewMode => value === 'd
  * the orders are already here, so the board shows the day at once. Reaching another week loads the weeks
  * around it in the background, so the next click is instant too.
  */
-export function ScheduleDays({ loadedDate, loadedWindow, bookings, pumps, allBranches, ...board }: ScheduleDaysProps) {
+export function ScheduleDays(props: ScheduleDaysProps) {
+  const { loadedDate, ...shown } = props;
+  useKeepSchedule(props);
   const router = useRouter();
   const params = useSearchParams();
   const [, startLoading] = useTransition();
 
   const addressDate = params.get('date');
-  const addressView = params.get('view');
   const date = isDate(addressDate) ? addressDate : loadedDate;
-  const view = isView(addressView) ? addressView : null;
   const week = weekKey(date);
   const loadedWeek = weekKey(loadedDate);
 
@@ -67,6 +68,21 @@ export function ScheduleDays({ loadedDate, loadedWindow, bookings, pumps, allBra
     // Reads the address as it is now, so the answer is centred on the open day.
     startLoading(() => router.refresh());
   }, [week, loadedWeek, router]);
+
+  return <ScheduleDaysView {...shown} date={date} />;
+}
+
+/** The board for one of the loaded days, in the view the address asks for. */
+export function ScheduleDaysView({
+  date,
+  loadedWindow,
+  bookings,
+  pumps,
+  allBranches,
+  ...board
+}: Omit<ScheduleDaysProps, 'loadedDate'> & { date: string }) {
+  const addressView = useSearchParams().get('view');
+  const view = isView(addressView) ? addressView : null;
 
   const day = boardDay({
     date,

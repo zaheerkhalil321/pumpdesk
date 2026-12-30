@@ -1,10 +1,5 @@
-import { SkeletonPage } from '@/components/skeletons/skeleton-page';
-import { ScheduleSkeleton } from '@/components/skeletons/schedule-skeleton';
+import { ScheduleLoading } from '@/components/schedule/schedule-loading';
 
 export default function Loading() {
-  return (
-    <SkeletonPage label="Loading schedule" className="space-y-4">
-      <ScheduleSkeleton />
-    </SkeletonPage>
-  );
+  return <ScheduleLoading />;
 }

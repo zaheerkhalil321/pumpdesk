@@ -47,7 +47,7 @@ Every new conversation tab MUST adhere to the following scope boundaries:
   - Framework: `next` (16.x App Router), `react` (19.x), `typescript` (5.x).
   - UI & Styling: `tailwindcss` (v4), `shadcn/ui`, `lucide-react`, `sonner`.
   - Forms & Validation: `react-hook-form`, `@hookform/resolvers`, `zod`.
-  - State & Dates: `nuqs`, `date-fns`, `date-fns-tz`.
+  - State & Dates: `@tanstack/react-query` (keeps pages already shown), `nuqs`, `date-fns`, `date-fns-tz`.
   - Database: `@supabase/supabase-js`.
   - Testing: `@playwright/test`, `vitest`.
 - If a new package is genuinely needed, you MUST ask the user and receive confirmation BEFORE installing it.
