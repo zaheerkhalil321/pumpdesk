@@ -7,7 +7,7 @@ Keep it under 50 lines, and only write what the code and git history don't alrea
 
 | Part | Code | State |
 |---|---|---|
-| Dashboard | this folder, branch `feature/v1-step-4-feedback` | Live at https://pumpdesk-xi.vercel.app. Everything in this folder up to 2026-12-29 is live, including where each truck is now, on the schedule and the Map page, from the operator's steps (not GPS). The Map page shows OpenStreetMap until `NEXT_PUBLIC_GOOGLE_MAPS_KEY` is set (a browser key locked to our sites and the Maps JavaScript API; `NEXT_PUBLIC_GOOGLE_MAP_ID` for our own style), then Google Maps. Pushed but not live yet: the time line no longer shows through a pump's name on hover, and coming back to the schedule shows the board as last seen (TanStack Query, in memory only) until the new data arrives; Orders and Tickets are next if it works out |
+| Dashboard | this folder, branch `feature/v1-step-4-feedback` | Live at https://pumpdesk-xi.vercel.app. Everything in this folder up to 2026-12-30 is live, including where each truck is now, on the schedule and the Map page, from the operator's steps (not GPS). The Map page shows OpenStreetMap until `NEXT_PUBLIC_GOOGLE_MAPS_KEY` is set (a browser key locked to our sites and the Maps JavaScript API; `NEXT_PUBLIC_GOOGLE_MAP_ID` for our own style), then Google Maps. Coming back to the schedule shows the board as last seen (TanStack Query, in memory only) until the new data arrives; Orders and Tickets are next if it works out |
 | Database | `supabase/migrations` | Live up to `0059_growth_limits` |
 | Operator phone app | branch `feature/operator-app`, folder `mobile/` (checked out beside this one as `pumpdesk-operator-app`) | Works in development. Not on the operators' phones: no release build yet |
 
