@@ -1,6 +1,9 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
+
 import { LoginForm } from '@/components/auth/login-form';
+import { MFA_DEFAULT_RETURN } from '@/lib/auth/guard';
+import { getSession } from '@/server/session';
 
 export const metadata: Metadata = {
   title: 'Sign in · PumpDesk',
@@ -24,5 +27,8 @@ export default async function LoginPage({
     const query = kept.toString();
     redirect(query ? `/login?${query}` : '/login');
   }
+  // Already signed in, in another tab for example. The same check as the board's, so the two never send
+  // someone without an active account back and forth.
+  if (await getSession()) redirect(MFA_DEFAULT_RETURN);
   return <LoginForm />;
 }
